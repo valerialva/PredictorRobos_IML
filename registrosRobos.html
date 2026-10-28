@@ -1,0 +1,1125 @@
+<!DOCTYPE html><html lang="es" style=""><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Mapa de riesgo estimado de robos reportados — León, Guanajuato</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<style>
+@layer base {
+  html, body { margin: 0; padding: 0; }
+  body { overscroll-behavior: none; }
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f2ede5; }
+::-webkit-scrollbar-thumb { background: #c4c6d1; border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: #747780; }
+</style>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      "colors": {
+        "on-error": "#ffffff",
+        "surface-container": "#f2ede5",
+        "inverse-on-surface": "#f5f0e8",
+        "primary-container": "#1b3b6f",
+        "tertiary": "#002553",
+        "on-primary-container": "#8aa7e1",
+        "on-tertiary-fixed": "#001b3f",
+        "on-background": "#1d1c17",
+        "on-error-container": "#93000a",
+        "on-secondary-container": "#44587f",
+        "inverse-surface": "#32302b",
+        "secondary-container": "#bbcffd",
+        "on-tertiary": "#ffffff",
+        "outline": "#747780",
+        "surface-bright": "#fef9f0",
+        "on-secondary": "#ffffff",
+        "surface-container-low": "#f8f3eb",
+        "on-primary-fixed-variant": "#28467b",
+        "secondary": "#4b5e86",
+        "secondary-fixed-dim": "#b3c6f4",
+        "tertiary-fixed": "#d7e2ff",
+        "error": "#ba1a1a",
+        "on-secondary-fixed-variant": "#33466d",
+        "on-tertiary-container": "#7ea6f1",
+        "background": "#fef9f0",
+        "on-primary-fixed": "#001a41",
+        "surface-dim": "#ded9d2",
+        "on-tertiary-fixed-variant": "#12458a",
+        "surface-variant": "#e7e2da",
+        "surface-container-highest": "#e7e2da",
+        "tertiary-fixed-dim": "#abc7ff",
+        "surface-container-high": "#ede7df",
+        "inverse-primary": "#acc7ff",
+        "on-surface": "#1d1c17",
+        "primary": "#002555",
+        "primary-fixed-dim": "#acc7ff",
+        "surface-tint": "#415e94",
+        "on-secondary-fixed": "#021a3f",
+        "surface": "#fef9f0",
+        "on-primary": "#ffffff",
+        "tertiary-container": "#003a7c",
+        "surface-container-lowest": "#ffffff",
+        "primary-fixed": "#d8e2ff",
+        "on-surface-variant": "#43474f",
+        "error-container": "#ffdad6",
+        "outline-variant": "#c4c6d1",
+        "secondary-fixed": "#d8e2ff"
+      },
+      "borderRadius": {
+        "DEFAULT": "0.25rem",
+        "lg": "0.5rem",
+        "xl": "0.75rem",
+        "full": "9999px"
+      },
+      "spacing": {
+        "space-sm": "0.5rem",
+        "space-md": "0.75rem",
+        "margin": "1.25rem",
+        "space-lg": "1rem",
+        "gutter": "1rem",
+        "space-xs": "0.25rem",
+        "margin-lg": "2rem",
+        "gutter-lg": "1.5rem",
+        "space-xl": "1.5rem"
+      },
+      "fontFamily": {
+        "body-lg": ["Plus Jakarta Sans"],
+        "label-md": ["Plus Jakarta Sans"],
+        "display-lg": ["Plus Jakarta Sans"],
+        "body-md": ["Plus Jakarta Sans"],
+        "headline-lg-mobile": ["Plus Jakarta Sans"],
+        "headline-lg": ["Plus Jakarta Sans"],
+        "label-sm": ["Plus Jakarta Sans"],
+        "title-sm": ["Plus Jakarta Sans"],
+        "headline-md": ["Plus Jakarta Sans"],
+        "title-lg": ["Plus Jakarta Sans"],
+        "data-mono": ["Plus Jakarta Sans"]
+      },
+      "fontSize": {
+        "body-lg": ["15px", { "lineHeight": "24px", "fontWeight": "400" }],
+        "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+        "display-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+        "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+        "headline-lg-mobile": ["22px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+        "headline-lg": ["28px", { "lineHeight": "36px", "letterSpacing": "-0.02em", "fontWeight": "600" }],
+        "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }],
+        "title-sm": ["14px", { "lineHeight": "20px", "fontWeight": "600" }],
+        "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+        "title-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600" }],
+        "data-mono": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+      }
+    }
+  }
+}
+</script>
+<meta content="web_standard" name="shell-type"></head>
+<body class="bg-background font-body-md text-on-surface antialiased min-h-screen flex flex-col selection:bg-secondary-container selection:text-primary">
+<!-- BARRA SUPERIOR INSTITUCIONAL AZUL -->
+<header class="fixed top-0 left-0 right-0 z-50 bg-[#1F4B7A] shadow-md border-b border-[#16375A]">
+<div class="h-16 max-w-[1920px] mx-auto px-margin-lg flex items-center justify-between gap-space-lg">
+<!-- Identidad Institucional y Académica -->
+<div class="flex items-center gap-space-md shrink-0">
+<div class="h-10 w-10 rounded-lg bg-surface-container-lowest text-[#1F4B7A] flex items-center justify-center shadow-xs shrink-0">
+<span class="material-symbols-outlined text-2xl">account_balance</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs">
+<h1 class="font-title-lg text-title-lg text-white tracking-tight leading-snug">
+            Mapa de riesgo estimado de robos reportados
+          </h1>
+<span class="hidden sm:inline-flex items-center px-space-xs py-0.5 rounded text-label-sm font-label-sm bg-white/15 text-white border border-white/20">
+            Académico
+          </span>
+</div>
+<p class="font-label-sm text-label-sm text-white/80 leading-tight">
+          León, Guanajuato · Proyecto académico
+        </p>
+</div>
+</div>
+<!-- Navegación entre Módulos: Modelo Predictivo vs Registros de Robos -->
+<nav class="flex items-center bg-black/20 p-1 rounded-lg border border-white/15">
+<a class="px-space-md py-1.5 rounded-md text-label-md font-label-md text-white/85 hover:text-white hover:bg-white/10 transition-colors cursor-pointer flex items-center gap-1.5" data-path="modelo-predictivo" href="/modelo-predictivo" id="nav-btn-modelo-predictivo">
+<span class="material-symbols-outlined text-base">map</span>
+<span class="">Modelo predictivo</span>
+</a>
+<a aria-current="page" class="px-space-md py-1.5 rounded-md transition-colors bg-white text-[#1F4B7A] shadow-xs font-title-sm cursor-default" data-path="registros-de-robos" href="/registros-de-robos">
+        Registros de robos
+      </a>
+</nav>
+</div>
+</header>
+<!-- CONTENEDOR PRINCIPAL CON BUFFER EXACTO -->
+<main class="pt-16 flex-1 w-full max-w-[1920px] mx-auto px-margin-lg py-margin flex flex-col">
+<div class="flex flex-col w-full">
+<!-- Toast Notification Container -->
+<div class="fixed top-20 right-6 z-50 flex flex-col gap-space-sm pointer-events-none" id="toast-container"></div>
+<!-- Header Context Bar (Sin botón redundante de regreso) -->
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md mb-space-lg pt-5">
+<div class="flex items-center gap-space-md">
+<div class="h-12 w-12 rounded-xl bg-primary-container text-white flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-2xl">database</span>
+</div>
+<div>
+<div class="flex items-center gap-space-xs">
+<span class="font-headline-md text-headline-md text-on-surface tracking-tight">Registros de robos reportados</span>
+<span class="px-space-xs py-0.5 rounded text-label-sm font-label-sm bg-surface-container-high text-on-surface-variant">Módulo de Datos</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+          León, Guanajuato · Sistema de captura, depuración y auditoría geoestadística
+        </p>
+</div>
+</div>
+</div>
+<!-- SUB-BARRA DE ACCIONES (4 BOTONES DE OPERACIÓN) -->
+<div class="bg-surface-container-low rounded-xl p-space-sm mb-space-lg shadow-sm pt-5">
+<div class="flex flex-wrap items-center justify-between gap-space-sm">
+<div class="flex flex-wrap items-center gap-space-xs" role="tablist">
+<!-- 1. Consultar -->
+<button class="tab-btn flex items-center gap-space-xs px-space-lg py-2 rounded-lg font-title-sm text-title-sm transition-all cursor-pointer hover:text-primary hover:bg-surface-container-high bg-primary text-white shadow-sm" id="btn-consultar" onclick="togglePanelConsulta()" type="button">
+<span class="material-symbols-outlined text-lg">search</span>
+<span class="">Consultar</span>
+</button>
+<!-- 2. Crear registro -->
+<button class="tab-btn flex items-center gap-space-xs px-space-lg py-2 rounded-lg font-title-sm text-title-sm text-on-surface-variant hover:text-primary hover:bg-surface-container transition-all cursor-pointer" id="btn-crear" onclick="openModal('modal-crear')" type="button">
+<span class="material-symbols-outlined text-lg">add_circle</span>
+<span class="">Crear registro</span>
+</button>
+<!-- 3. Editar registro -->
+<button class="tab-btn flex items-center gap-space-xs px-space-lg py-2 rounded-lg font-title-sm text-title-sm text-on-surface-variant hover:text-primary hover:bg-surface-container transition-all cursor-pointer" id="btn-editar" onclick="openModal('modal-editar')" type="button">
+<span class="material-symbols-outlined text-lg">edit_note</span>
+<span class="">Editar registro</span>
+</button>
+<!-- 4. Eliminar registro -->
+<button class="tab-btn flex items-center gap-space-xs px-space-lg py-2 rounded-lg font-title-sm text-title-sm text-on-surface-variant hover:text-error hover:bg-error-container/30 transition-all cursor-pointer" id="btn-eliminar" onclick="openModal('modal-eliminar')" type="button">
+<span class="material-symbols-outlined text-lg">delete_sweep</span>
+<span class="">Eliminar registro</span>
+</button>
+</div>
+<!-- Quick stats summary badge -->
+<div class="flex items-center gap-space-md px-space-md py-1.5 rounded-lg bg-surface-container text-on-surface-variant font-label-md text-label-md">
+<span class="flex items-center gap-1.5">
+<span class="w-2 h-2 rounded-full bg-primary inline-block"></span>
+<span class="">Base sincronizada</span>
+</span>
+<span class="text-on-surface-variant/40">|</span>
+<span class="font-data-mono text-data-mono text-on-surface font-semibold" id="quick-total-count">12 registros en base</span>
+</div>
+</div>
+</div>
+<!-- SECCIÓN PRINCIPAL: FILTRADO Y CONSULTA -->
+<section class="flex flex-col gap-space-lg">
+<!-- Panel Selector de Periodo (Toggle con Consultar) -->
+<div class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-space-lg shadow-sm" id="panel-consulta">
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-lg">
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs text-primary mb-1">
+<span class="material-symbols-outlined text-xl">event_upcoming</span>
+<span class="font-title-sm text-title-sm font-semibold">¿Cuál mes desde el 2020 se quiere visualizar?</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+            Selecciona el año y mes para cargar los expedientes validados en la malla municipal.
+          </p>
+</div>
+<form class="flex flex-wrap items-center gap-space-md" id="form-consulta" onsubmit="event.preventDefault(); filtrarRegistros();">
+<!-- Selector Año (Solo 2020 - 2024, sin 'Todos') -->
+<div class="flex flex-col gap-1">
+<label class="font-label-sm text-label-sm text-on-surface-variant" for="select-consulta-anio">Año</label>
+<div class="relative">
+<select class="w-36 bg-surface-container-low text-on-surface font-title-sm text-title-sm rounded-lg px-space-md py-2 appearance-none focus:outline-none focus:bg-surface-container pr-8 shadow-xs border border-outline-variant/30 cursor-pointer" id="select-consulta-anio">
+<option selected="" value="2024">2024</option>
+<option value="2023">2023</option>
+<option value="2022">2022</option>
+<option value="2021">2021</option>
+<option value="2020">2020</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2 top-2.5 text-on-surface-variant text-base">expand_more</span>
+</div>
+</div>
+<!-- Selector Mes (Enero - Diciembre, sin 'Todos') -->
+<div class="flex flex-col gap-1">
+<label class="font-label-sm text-label-sm text-on-surface-variant" for="select-consulta-mes">Mes</label>
+<div class="relative">
+<select class="w-44 bg-surface-container-low text-on-surface font-title-sm text-title-sm rounded-lg px-space-md py-2 appearance-none focus:outline-none focus:bg-surface-container pr-8 shadow-xs border border-outline-variant/30 cursor-pointer" id="select-consulta-mes">
+<option value="Enero">Enero</option>
+<option value="Febrero">Febrero</option>
+<option value="Marzo">Marzo</option>
+<option value="Abril">Abril</option>
+<option value="Mayo">Mayo</option>
+<option value="Junio">Junio</option>
+<option value="Julio">Julio</option>
+<option value="Agosto">Agosto</option>
+<option selected="" value="Septiembre">Septiembre</option>
+<option value="Octubre">Octubre</option>
+<option value="Noviembre">Noviembre</option>
+<option value="Diciembre">Diciembre</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2 top-2.5 text-on-surface-variant text-base">expand_more</span>
+</div>
+</div>
+<!-- Botón Aplicar Consulta -->
+<div class="flex flex-col justify-end pt-5">
+<button class="inline-flex items-center gap-space-xs px-space-xl py-2 rounded-lg bg-primary text-white font-title-sm text-title-sm shadow-sm hover:bg-primary-container transition-all cursor-pointer" type="submit">
+<span class="material-symbols-outlined text-lg">filter_alt</span>
+<span class="">Ver registros</span>
+</button>
+</div>
+</form>
+</div>
+</div>
+<!-- METRICS / SUMMARY BAR -->
+<div class="grid grid-cols-1 md:grid-cols-4 gap-space-md">
+<div class="bg-surface-container-lowest rounded-xl p-space-md flex items-center justify-between shadow-xs">
+<div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Filtro aplicado</span>
+<p class="font-title-lg text-title-lg text-primary font-bold" id="label-periodo-activo">Mayo 2024</p>
+</div>
+<div class="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-primary">
+<span class="material-symbols-outlined">calendar_month</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest rounded-xl p-space-md flex items-center justify-between shadow-xs">
+<div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Casos recuperados</span>
+<p class="font-title-lg text-title-lg text-on-surface font-bold" id="label-total-casos">0 registros</p>
+</div>
+<div class="w-10 h-10 rounded-lg bg-surface-container flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined">receipt_long</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest rounded-xl p-space-md flex items-center justify-between shadow-xs">
+<div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Con violencia</span>
+<p class="font-title-lg text-title-lg text-error font-bold" id="label-con-violencia">0 casos</p>
+</div>
+<div class="w-10 h-10 rounded-lg bg-error-container/30 flex items-center justify-center text-error">
+<span class="material-symbols-outlined">warning</span>
+</div>
+</div>
+<div class="bg-surface-container-lowest rounded-xl p-space-md flex items-center justify-between shadow-xs">
+<div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Sin violencia</span>
+<p class="font-title-lg text-title-lg text-[#b45309] font-bold" id="label-sin-violencia">0 casos</p>
+</div>
+<div class="w-10 h-10 rounded-lg bg-[#fef3c7] flex items-center justify-center text-[#d97706]">
+<span class="material-symbols-outlined">notification_important</span>
+</div>
+</div>
+</div>
+<!-- TABLA DE REGISTROS -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden flex flex-col">
+<!-- Header de tabla con buscador de texto rápido -->
+<div class="p-space-lg bg-surface-container-lowest flex flex-col sm:flex-row sm:items-center justify-between gap-space-md border-b border-surface-container">
+<div class="flex items-center gap-space-sm">
+<span class="font-title-lg text-title-lg text-on-surface">Base de datos de expedientes</span>
+<span class="px-space-sm py-0.5 rounded-full font-data-mono text-label-sm bg-surface-container text-on-surface-variant font-medium" id="badge-contador-tabla">0 resultados</span>
+</div>
+<div class="flex items-center gap-space-sm">
+<div class="relative">
+<input class="w-64 bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg pl-9 pr-space-md py-2 focus:outline-none focus:bg-surface-container shadow-xs placeholder:text-outline" id="busqueda-tabla" oninput="buscarEnTabla(this.value)" placeholder="Buscar por ID, colonia, delito..." type="text">
+<span class="material-symbols-outlined absolute left-2.5 top-2.5 text-outline text-lg">search</span>
+</div>
+<button class="p-2 rounded-lg bg-surface-container-low text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors cursor-pointer" onclick="descargarCSV()" title="Exportar reporte CSV">
+<span class="material-symbols-outlined text-lg">download</span>
+</button>
+</div>
+</div>
+<!-- Contenedor scroll horizontal para la tabla -->
+<div class="overflow-x-auto w-full">
+<table class="w-full text-left font-body-md text-body-md">
+<thead class="bg-surface-container-low text-on-surface-variant font-label-md text-label-md uppercase tracking-wider">
+<tr>
+<th class="py-3 px-space-lg" scope="col">ID</th>
+<th class="py-3 px-space-md" scope="col">Delito</th>
+<th class="py-3 px-space-sm text-center" scope="col">Día</th>
+<th class="py-3 px-space-sm text-center" scope="col">Mes</th>
+<th class="py-3 px-space-sm text-center" scope="col">Año</th>
+<th class="py-3 px-space-md" scope="col">Colonia</th>
+<th class="py-3 px-space-md" scope="col">Forma de acción</th>
+<th class="py-3 px-space-lg text-right" scope="col">Acciones</th>
+</tr>
+</thead>
+<tbody class="divide-y-0 text-on-surface font-body-md text-body-md" id="tabla-cuerpo">
+      <tr>
+        <td colspan="8" class="text-center py-12 text-on-surface-variant font-body-md">
+          <span class="material-symbols-outlined text-4xl block mb-2 opacity-40">find_in_page</span>
+          No se encontraron registros de robos para el periodo seleccionado (Mayo 2024).
+        </td>
+      </tr>
+    </tbody>
+</table>
+</div>
+<!-- Footer de paginación y recuento -->
+<div class="p-space-lg bg-surface-container-low flex flex-col sm:flex-row sm:items-center justify-between gap-space-md font-label-md text-label-md text-on-surface-variant">
+<div id="footer-contador" class="">Mostrando <span class="font-semibold text-on-surface">0</span> registros de <span class="font-semibold text-primary">Mayo 2024</span></div>
+<div class="flex items-center gap-space-xs">
+<button class="px-space-md py-1.5 rounded-lg bg-surface-container-lowest text-on-surface shadow-xs hover:bg-surface-container transition-colors disabled:opacity-40 cursor-pointer" disabled="">
+            Anterior
+          </button>
+<span class="px-space-md py-1.5 rounded-lg bg-primary text-white font-semibold">1</span>
+<button class="px-space-md py-1.5 rounded-lg bg-surface-container-lowest text-on-surface shadow-xs hover:bg-surface-container transition-colors disabled:opacity-40 cursor-pointer" disabled="">
+            Siguiente
+          </button>
+</div>
+</div>
+</div>
+</section>
+<!-- ============================================================== -->
+<!-- MODAL 1: CREAR REGISTRO -->
+<!-- ============================================================== -->
+<div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-space-md hidden" id="modal-crear">
+<div class="bg-surface-container-lowest w-full max-w-2xl rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+<!-- Modal Header -->
+<div class="bg-surface-container-low px-space-lg py-space-md flex items-center justify-between border-b border-surface-container">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-primary text-white flex items-center justify-center">
+<span class="material-symbols-outlined text-lg">add_circle</span>
+</div>
+<div>
+<h3 class="font-title-lg text-title-lg text-on-surface">Crear nuevo registro</h3>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Ingresa los datos del robo reportado en León, Gto.</p>
+</div>
+</div>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer" onclick="closeModal('modal-crear')">
+<span class="material-symbols-outlined text-xl">close</span>
+</button>
+</div>
+<!-- Modal Body (Formulario) -->
+<form class="p-space-lg flex flex-col gap-space-md overflow-y-auto" id="form-crear" onsubmit="event.preventDefault(); guardarNuevoRegistro();">
+<!-- Delito -->
+<div>
+<label class="block font-title-sm text-title-sm text-on-surface mb-1.5" for="crear-delito">Tipo de delito</label>
+<div class="relative">
+<select class="w-full bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg px-space-md py-2.5 appearance-none focus:outline-none focus:bg-surface-container shadow-xs pr-10 border border-outline-variant/30 cursor-pointer" id="crear-delito" required="">
+<option disabled="" selected="" value="">Selecciona un tipo de robo...</option>
+<option value="Robo a casa">Robo a casa</option>
+<option value="Robo a negocio">Robo a negocio</option>
+<option value="Robo de vehículo">Robo de vehículo</option>
+<option value="Robo de autopartes">Robo de autopartes</option>
+<option value="Robo de motocicleta">Robo de motocicleta</option>
+<option value="Robo diverso">Robo diverso</option>
+<option value="Robo a transeúnte">Robo a transeúnte</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-3 top-3 text-on-surface-variant text-base">expand_more</span>
+</div>
+</div>
+<!-- Fecha: Día, Mes, Año -->
+<div>
+<label class="block font-title-sm text-title-sm text-on-surface mb-1.5">Fecha del suceso</label>
+<div class="grid grid-cols-3 gap-space-sm">
+<!-- Día -->
+<div class="relative">
+<select class="w-full bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg px-space-md py-2.5 appearance-none focus:outline-none focus:bg-surface-container shadow-xs pr-8 border border-outline-variant/30 cursor-pointer" id="crear-dia" required=""><option value="1">Día 01</option><option value="2">Día 02</option><option value="3">Día 03</option><option value="4">Día 04</option><option value="5">Día 05</option><option value="6">Día 06</option><option value="7">Día 07</option><option value="8">Día 08</option><option value="9">Día 09</option><option value="10">Día 10</option><option value="11">Día 11</option><option value="12">Día 12</option><option value="13">Día 13</option><option value="14">Día 14</option><option value="15">Día 15</option><option value="16">Día 16</option><option value="17">Día 17</option><option value="18">Día 18</option><option value="19">Día 19</option><option value="20">Día 20</option><option value="21">Día 21</option><option value="22">Día 22</option><option value="23">Día 23</option><option value="24">Día 24</option><option value="25">Día 25</option><option value="26">Día 26</option><option value="27">Día 27</option><option value="28">Día 28</option><option value="29">Día 29</option><option value="30">Día 30</option><option value="31">Día 31</option></select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-3 text-on-surface-variant text-base">calendar_today</span>
+</div>
+<!-- Mes -->
+<div class="relative">
+<select class="w-full bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg px-space-md py-2.5 appearance-none focus:outline-none focus:bg-surface-container shadow-xs pr-8 border border-outline-variant/30 cursor-pointer" id="crear-mes" required="">
+<option value="Enero">Enero</option>
+<option value="Febrero">Febrero</option>
+<option value="Marzo">Marzo</option>
+<option value="Abril">Abril</option>
+<option value="Mayo">Mayo</option>
+<option value="Junio">Junio</option>
+<option value="Julio">Julio</option>
+<option value="Agosto">Agosto</option>
+<option selected="" value="Septiembre">Septiembre</option>
+<option value="Octubre">Octubre</option>
+<option value="Noviembre">Noviembre</option>
+<option value="Diciembre">Diciembre</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-3 text-on-surface-variant text-base">expand_more</span>
+</div>
+<!-- Año -->
+<div class="relative">
+<select class="w-full bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg px-space-md py-2.5 appearance-none focus:outline-none focus:bg-surface-container shadow-xs pr-8 border border-outline-variant/30 cursor-pointer" id="crear-anio" required="">
+<option selected="" value="2024">2024</option>
+<option value="2023">2023</option>
+<option value="2022">2022</option>
+<option value="2021">2021</option>
+<option value="2020">2020</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-3 text-on-surface-variant text-base">expand_more</span>
+</div>
+</div>
+</div>
+<!-- Colonia -->
+<div>
+<label class="block font-title-sm text-title-sm text-on-surface mb-1.5" for="crear-colonia">Colonia (León, Gto.)</label>
+<div class="relative">
+<select class="w-full bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg px-space-md py-2.5 appearance-none focus:outline-none focus:bg-surface-container shadow-xs pr-10 border border-outline-variant/30 cursor-pointer" id="crear-colonia" required="">
+<option disabled="" selected="" value="">Selecciona una colonia municipal...</option>
+<option value="San Miguel">San Miguel</option>
+<option value="El Coecillo">El Coecillo</option>
+<option value="Las Joyas">Las Joyas</option>
+<option value="Centro Histórico">Centro Histórico</option>
+<option value="10 de Mayo">10 de Mayo</option>
+<option value="León I">León I</option>
+<option value="Valle de Señora">Valle de Señora</option>
+<option value="San Jerónimo">San Jerónimo</option>
+<option value="Campestre">Campestre</option>
+<option value="Vibar">Vibar</option>
+<option value="Jardines de Jerez">Jardines de Jerez</option>
+<option value="Piletas">Piletas</option>
+<option value="San Juan Bosco">San Juan Bosco</option>
+<option value="Obregón">Obregón</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-3 top-3 text-on-surface-variant text-base">location_on</span>
+</div>
+</div>
+<!-- Forma de acción (Con / Sin violencia) -->
+<div>
+<label class="block font-title-sm text-title-sm text-on-surface mb-1.5">Forma de acción</label>
+<div class="grid grid-cols-2 gap-space-md">
+<label class="flex items-center gap-space-sm p-3 rounded-lg bg-surface-container-low hover:bg-surface-container cursor-pointer transition-colors shadow-xs border border-outline-variant/20">
+<input class="text-primary focus:ring-0 w-4 h-4" name="crear-violencia" required="" type="radio" value="Con violencia">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-error text-lg">warning</span>
+<span class="font-title-sm text-title-sm text-on-surface">Con violencia</span>
+</div>
+</label>
+<label class="flex items-center gap-space-sm p-3 rounded-lg bg-surface-container-low hover:bg-surface-container cursor-pointer transition-colors shadow-xs border border-outline-variant/20">
+<input checked="" class="text-primary focus:ring-0 w-4 h-4" name="crear-violencia" type="radio" value="Sin violencia">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[#d97706] text-lg">info</span>
+<span class="font-title-sm text-title-sm text-on-surface">Sin violencia</span>
+</div>
+</label>
+</div>
+</div>
+<!-- Botones de Acción -->
+<div class="flex items-center justify-end gap-space-sm pt-space-sm mt-space-sm border-t border-surface-container">
+<button class="px-space-lg py-2.5 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors font-title-sm text-title-sm cursor-pointer" onclick="closeModal('modal-crear')" type="button">
+            Cancelar
+          </button>
+<button class="inline-flex items-center gap-space-xs px-space-xl py-2.5 rounded-lg bg-primary text-white font-title-sm text-title-sm shadow-sm hover:bg-primary-container transition-all cursor-pointer" type="submit">
+<span class="material-symbols-outlined text-lg">check</span>
+<span class="">Crear registro</span>
+</button>
+</div>
+</form>
+</div>
+</div>
+<!-- ============================================================== -->
+<!-- MODAL 2: EDITAR REGISTRO -->
+<!-- ============================================================== -->
+<div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-space-md hidden" id="modal-editar">
+<div class="bg-surface-container-lowest w-full max-w-2xl rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+<!-- Modal Header -->
+<div class="bg-surface-container-low px-space-lg py-space-md flex items-center justify-between border-b border-surface-container">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-secondary text-white flex items-center justify-center">
+<span class="material-symbols-outlined text-lg">edit</span>
+</div>
+<div>
+<h3 class="font-title-lg text-title-lg text-on-surface">Editar registro existente</h3>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Selecciona o ingresa el ID para precargar sus campos</p>
+</div>
+</div>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer" onclick="closeModal('modal-editar')">
+<span class="material-symbols-outlined text-xl">close</span>
+</button>
+</div>
+<!-- Selector de ID para cargar -->
+<div class="p-space-lg bg-surface-container-low/60 flex flex-col sm:flex-row sm:items-center gap-space-md border-b border-surface-container">
+<div class="flex-1">
+<label class="block font-label-sm text-label-sm text-on-surface-variant mb-1" for="editar-select-id">ID del registro que deseas editar</label>
+<div class="relative">
+<select class="w-full bg-surface-container-lowest text-on-surface font-data-mono text-data-mono rounded-lg px-space-md py-2.5 appearance-none focus:outline-none shadow-xs pr-10 border border-outline-variant/30 cursor-pointer" id="editar-select-id" onchange="precargarParaEdicion(this.value)"><option value="" disabled="" selected="">Selecciona un folio para editar...</option><option value="#RB-2024-0912">#RB-2024-0912 — Robo diverso (Valle de Señora, Septiembre 2024)</option><option value="#RB-2024-0940">#RB-2024-0940 — Robo a negocio (San Jerónimo, Septiembre 2024)</option><option value="#RB-2024-1042">#RB-2024-1042 — Robo a transeúnte (Centro Histórico, Octubre 2024)</option><option value="#RB-2024-1055">#RB-2024-1055 — Robo de autopartes (San Miguel, Octubre 2024)</option><option value="#RB-2024-1089">#RB-2024-1089 — Robo a negocio (El Coecillo, Octubre 2024)</option><option value="#RB-2024-1110">#RB-2024-1110 — Robo de vehículo (Las Joyas, Octubre 2024)</option><option value="#RB-2024-1134">#RB-2024-1134 — Robo a casa (10 de Mayo, Octubre 2024)</option><option value="#RB-2024-1150">#RB-2024-1150 — Robo de motocicleta (León I, Octubre 2024)</option><option value="#RB-2023-0801">#RB-2023-0801 — Robo de autopartes (Campestre, Agosto 2023)</option><option value="#RB-2023-0850">#RB-2023-0850 — Robo a transeúnte (Piletas, Agosto 2023)</option><option value="#RB-2022-0410">#RB-2022-0410 — Robo a casa (San Juan Bosco, Abril 2022)</option><option value="#RB-2021-0118">#RB-2021-0118 — Robo de vehículo (Jardines de Jerez, Enero 2021)</option></select>
+<span class="material-symbols-outlined pointer-events-none absolute right-3 top-3 text-on-surface-variant text-base">tag</span>
+</div>
+</div>
+</div>
+<!-- Formulario de Edición -->
+<form class="p-space-lg flex flex-col gap-space-md overflow-y-auto" id="form-editar" onsubmit="event.preventDefault(); guardarEdicionRegistro();">
+<input id="editar-id-hidden" type="hidden" value="#RB-2024-1042">
+<!-- Delito -->
+<div>
+<label class="block font-title-sm text-title-sm text-on-surface mb-1.5" for="editar-delito">Delito</label>
+<div class="relative">
+<select class="w-full bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg px-space-md py-2.5 appearance-none focus:outline-none focus:bg-surface-container shadow-xs pr-10 border border-outline-variant/30 cursor-pointer" id="editar-delito" required="">
+<option value="Robo a casa">Robo a casa</option>
+<option value="Robo a negocio">Robo a negocio</option>
+<option value="Robo de vehículo">Robo de vehículo</option>
+<option value="Robo de autopartes">Robo de autopartes</option>
+<option value="Robo de motocicleta">Robo de motocicleta</option>
+<option value="Robo diverso">Robo diverso</option>
+<option value="Robo a transeúnte">Robo a transeúnte</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-3 top-3 text-on-surface-variant text-base">expand_more</span>
+</div>
+</div>
+<!-- Fecha: Día, Mes, Año -->
+<div>
+<label class="block font-title-sm text-title-sm text-on-surface mb-1.5">Fecha del suceso</label>
+<div class="grid grid-cols-3 gap-space-sm">
+<div class="relative">
+<select class="w-full bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg px-space-md py-2.5 appearance-none focus:outline-none focus:bg-surface-container shadow-xs pr-8 border border-outline-variant/30 cursor-pointer" id="editar-dia" required=""><option value="1">Día 01</option><option value="2">Día 02</option><option value="3">Día 03</option><option value="4">Día 04</option><option value="5">Día 05</option><option value="6">Día 06</option><option value="7">Día 07</option><option value="8">Día 08</option><option value="9">Día 09</option><option value="10">Día 10</option><option value="11">Día 11</option><option value="12">Día 12</option><option value="13">Día 13</option><option value="14">Día 14</option><option value="15">Día 15</option><option value="16">Día 16</option><option value="17">Día 17</option><option value="18">Día 18</option><option value="19">Día 19</option><option value="20">Día 20</option><option value="21">Día 21</option><option value="22">Día 22</option><option value="23">Día 23</option><option value="24">Día 24</option><option value="25">Día 25</option><option value="26">Día 26</option><option value="27">Día 27</option><option value="28">Día 28</option><option value="29">Día 29</option><option value="30">Día 30</option><option value="31">Día 31</option></select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-3 text-on-surface-variant text-base">calendar_today</span>
+</div>
+<div class="relative">
+<select class="w-full bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg px-space-md py-2.5 appearance-none focus:outline-none focus:bg-surface-container shadow-xs pr-8 border border-outline-variant/30 cursor-pointer" id="editar-mes" required="">
+<option value="Enero">Enero</option>
+<option value="Febrero">Febrero</option>
+<option value="Marzo">Marzo</option>
+<option value="Abril">Abril</option>
+<option value="Mayo">Mayo</option>
+<option value="Junio">Junio</option>
+<option value="Julio">Julio</option>
+<option value="Agosto">Agosto</option>
+<option value="Septiembre">Septiembre</option>
+<option value="Octubre">Octubre</option>
+<option value="Noviembre">Noviembre</option>
+<option value="Diciembre">Diciembre</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-3 text-on-surface-variant text-base">expand_more</span>
+</div>
+<div class="relative">
+<select class="w-full bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg px-space-md py-2.5 appearance-none focus:outline-none focus:bg-surface-container shadow-xs pr-8 border border-outline-variant/30 cursor-pointer" id="editar-anio" required="">
+<option value="2024">2024</option>
+<option value="2023">2023</option>
+<option value="2022">2022</option>
+<option value="2021">2021</option>
+<option value="2020">2020</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-2.5 top-3 text-on-surface-variant text-base">expand_more</span>
+</div>
+</div>
+</div>
+<!-- Colonia -->
+<div>
+<label class="block font-title-sm text-title-sm text-on-surface mb-1.5" for="editar-colonia">Colonia (León, Gto.)</label>
+<div class="relative">
+<select class="w-full bg-surface-container-low text-on-surface font-body-md text-body-md rounded-lg px-space-md py-2.5 appearance-none focus:outline-none focus:bg-surface-container shadow-xs pr-10 border border-outline-variant/30 cursor-pointer" id="editar-colonia" required="">
+<option value="San Miguel">San Miguel</option>
+<option value="El Coecillo">El Coecillo</option>
+<option value="Las Joyas">Las Joyas</option>
+<option value="Centro Histórico">Centro Histórico</option>
+<option value="10 de Mayo">10 de Mayo</option>
+<option value="León I">León I</option>
+<option value="Valle de Señora">Valle de Señora</option>
+<option value="San Jerónimo">San Jerónimo</option>
+<option value="Campestre">Campestre</option>
+<option value="Vibar">Vibar</option>
+<option value="Jardines de Jerez">Jardines de Jerez</option>
+<option value="Piletas">Piletas</option>
+<option value="San Juan Bosco">San Juan Bosco</option>
+<option value="Obregón">Obregón</option>
+</select>
+<span class="material-symbols-outlined pointer-events-none absolute right-3 top-3 text-on-surface-variant text-base">location_on</span>
+</div>
+</div>
+<!-- Forma de acción -->
+<div>
+<label class="block font-title-sm text-title-sm text-on-surface mb-1.5">Forma de acción</label>
+<div class="grid grid-cols-2 gap-space-md">
+<label class="flex items-center gap-space-sm p-3 rounded-lg bg-surface-container-low hover:bg-surface-container cursor-pointer transition-colors shadow-xs border border-outline-variant/20">
+<input class="text-primary focus:ring-0 w-4 h-4" id="editar-violencia-con" name="editar-violencia" required="" type="radio" value="Con violencia">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-error text-lg">warning</span>
+<span class="font-title-sm text-title-sm text-on-surface">Con violencia</span>
+</div>
+</label>
+<label class="flex items-center gap-space-sm p-3 rounded-lg bg-surface-container-low hover:bg-surface-container cursor-pointer transition-colors shadow-xs border border-outline-variant/20">
+<input class="text-primary focus:ring-0 w-4 h-4" id="editar-violencia-sin" name="editar-violencia" type="radio" value="Sin violencia">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[#d97706] text-lg">info</span>
+<span class="font-title-sm text-title-sm text-on-surface">Sin violencia</span>
+</div>
+</label>
+</div>
+</div>
+<!-- Botones de Acción -->
+<div class="flex items-center justify-end gap-space-sm pt-space-sm mt-space-sm border-t border-surface-container">
+<button class="px-space-lg py-2.5 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors font-title-sm text-title-sm cursor-pointer" onclick="closeModal('modal-editar')" type="button">
+            Cancelar
+          </button>
+<button class="inline-flex items-center gap-space-xs px-space-xl py-2.5 rounded-lg bg-primary text-white font-title-sm text-title-sm shadow-sm hover:bg-primary-container transition-all cursor-pointer" type="submit">
+<span class="material-symbols-outlined text-lg">save</span>
+<span class="">Actualizar registro</span>
+</button>
+</div>
+</form>
+</div>
+</div>
+<!-- ============================================================== -->
+<!-- MODAL 3: ELIMINAR REGISTRO -->
+<!-- ============================================================== -->
+<div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-space-md hidden" id="modal-eliminar">
+<div class="bg-surface-container-lowest w-full max-w-lg rounded-2xl shadow-xl overflow-hidden flex flex-col">
+<!-- Modal Header -->
+<div class="bg-error-container/40 px-space-lg py-space-md flex items-center justify-between border-b border-error/20">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-error text-white flex items-center justify-center">
+<span class="material-symbols-outlined text-lg">delete_forever</span>
+</div>
+<div>
+<h3 class="font-title-lg text-title-lg text-error">Eliminar registro</h3>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Acción destructiva permanente</p>
+</div>
+</div>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer" onclick="closeModal('modal-eliminar')">
+<span class="material-symbols-outlined text-xl">close</span>
+</button>
+</div>
+<!-- Formulario Eliminar -->
+<form class="p-space-lg flex flex-col gap-space-lg" id="form-eliminar" onsubmit="event.preventDefault(); confirmarEliminarRegistro();">
+<div>
+<label class="block font-title-sm text-title-sm text-on-surface mb-1.5" for="eliminar-id-input">
+            ID del registro que deseas eliminar
+          </label>
+<p class="font-label-md text-label-md text-on-surface-variant mb-2">
+            Ingresa o selecciona el folio exacto que será retirado de la serie temporal:
+          </p>
+<div class="relative">
+<input class="w-full bg-surface-container-low text-on-surface font-data-mono text-data-mono rounded-lg px-space-md py-2.5 focus:outline-none focus:bg-surface-container shadow-xs placeholder:text-outline uppercase border border-outline-variant/30" id="eliminar-id-input" placeholder="#RB-2024-0912" required="" type="text">
+<span class="material-symbols-outlined pointer-events-none absolute right-3 top-3 text-on-surface-variant text-base">pin</span>
+</div>
+</div>
+<!-- Quick picker de IDs recientes -->
+<div>
+<span class="block font-label-sm text-label-sm text-on-surface-variant mb-1.5">Sugerencias rápidas:</span>
+<div class="flex flex-wrap gap-1.5" id="chips-eliminar-recientes"><button type="button" class="px-2 py-1 rounded bg-surface-container text-on-surface hover:bg-surface-container-high font-data-mono text-label-sm transition-colors cursor-pointer">#RB-2024-0912</button><button type="button" class="px-2 py-1 rounded bg-surface-container text-on-surface hover:bg-surface-container-high font-data-mono text-label-sm transition-colors cursor-pointer">#RB-2024-0940</button><button type="button" class="px-2 py-1 rounded bg-surface-container text-on-surface hover:bg-surface-container-high font-data-mono text-label-sm transition-colors cursor-pointer">#RB-2024-1042</button><button type="button" class="px-2 py-1 rounded bg-surface-container text-on-surface hover:bg-surface-container-high font-data-mono text-label-sm transition-colors cursor-pointer">#RB-2024-1055</button><button type="button" class="px-2 py-1 rounded bg-surface-container text-on-surface hover:bg-surface-container-high font-data-mono text-label-sm transition-colors cursor-pointer">#RB-2024-1089</button></div>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container text-on-surface-variant font-label-md text-label-md flex items-start gap-space-sm border border-outline-variant/20">
+<span class="material-symbols-outlined text-error text-lg shrink-0">info</span>
+<span class="">El expediente se eliminará de la base local de investigación y de las estadísticas del mes correspondiente.</span>
+</div>
+<!-- Botones de Acción -->
+<div class="flex items-center justify-end gap-space-sm">
+<button class="px-space-lg py-2.5 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors font-title-sm text-title-sm cursor-pointer" onclick="closeModal('modal-eliminar')" type="button">
+            Cancelar
+          </button>
+<button class="inline-flex items-center gap-space-xs px-space-xl py-2.5 rounded-lg bg-error text-white font-title-sm text-title-sm shadow-sm hover:opacity-90 transition-all cursor-pointer" type="submit">
+<span class="material-symbols-outlined text-lg">delete</span>
+<span class="">Eliminar definitivamente</span>
+</button>
+</div>
+</form>
+</div>
+</div>
+</div>
+<!-- PIE DE PÁGINA INSTITUCIONAL -->
+<footer class="w-full bg-surface-container-low border-t border-outline-variant py-space-md px-margin-lg mt-auto text-on-surface-variant font-label-sm text-label-sm">
+<div class="max-w-[1920px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-space-xs">
+<span class="">Observatorio Urbano · Modelo de Riesgo Delictivo León, Guanajuato</span>
+<span class="">Datos con fines estrictamente académicos y de investigación criminológica</span>
+</div>
+</footer>
+</main>
+<script>
+// =========================================================================
+// BANCO DE DATOS PRECARGADO (LEÓN, GUANAJUATO - PROYECTO ACADÉMICO)
+// =========================================================================
+let baseRegistros = [
+  { id: '#RB-2024-0912', delito: 'Robo diverso', dia: 5, mes: 'Septiembre', anio: 2024, colonia: 'Valle de Señora', violencia: 'Sin violencia' },
+  { id: '#RB-2024-0940', delito: 'Robo a negocio', dia: 19, mes: 'Septiembre', anio: 2024, colonia: 'San Jerónimo', violencia: 'Con violencia' },
+  { id: '#RB-2024-1042', delito: 'Robo a transeúnte', dia: 14, mes: 'Octubre', anio: 2024, colonia: 'Centro Histórico', violencia: 'Con violencia' },
+  { id: '#RB-2024-1055', delito: 'Robo de autopartes', dia: 18, mes: 'Octubre', anio: 2024, colonia: 'San Miguel', violencia: 'Sin violencia' },
+  { id: '#RB-2024-1089', delito: 'Robo a negocio', dia: 22, mes: 'Octubre', anio: 2024, colonia: 'El Coecillo', violencia: 'Con violencia' },
+  { id: '#RB-2024-1110', delito: 'Robo de vehículo', dia: 25, mes: 'Octubre', anio: 2024, colonia: 'Las Joyas', violencia: 'Sin violencia' },
+  { id: '#RB-2024-1134', delito: 'Robo a casa', dia: 28, mes: 'Octubre', anio: 2024, colonia: '10 de Mayo', violencia: 'Sin violencia' },
+  { id: '#RB-2024-1150', delito: 'Robo de motocicleta', dia: 30, mes: 'Octubre', anio: 2024, colonia: 'León I', violencia: 'Con violencia' },
+  { id: '#RB-2023-0801', delito: 'Robo de autopartes', dia: 12, mes: 'Agosto', anio: 2023, colonia: 'Campestre', violencia: 'Sin violencia' },
+  { id: '#RB-2023-0850', delito: 'Robo a transeúnte', dia: 26, mes: 'Agosto', anio: 2023, colonia: 'Piletas', violencia: 'Con violencia' },
+  { id: '#RB-2022-0410', delito: 'Robo a casa', dia: 10, mes: 'Abril', anio: 2022, colonia: 'San Juan Bosco', violencia: 'Sin violencia' },
+  { id: '#RB-2021-0118', delito: 'Robo de vehículo', dia: 15, mes: 'Enero', anio: 2021, colonia: 'Jardines de Jerez', violencia: 'Con violencia' }
+];
+
+let filtroActual = { anio: '2024', mes: 'Septiembre' };
+let registrosFiltrados = [];
+
+// =========================================================================
+// INICIALIZACIÓN DOCUMENT READY
+// =========================================================================
+document.addEventListener('DOMContentLoaded', () => {
+  poblarSelectDias('crear-dia');
+  poblarSelectDias('editar-dia');
+  actualizarListasSelectoresID();
+  actualizarChipsEliminar();
+  filtrarRegistros();
+});
+
+function poblarSelectDias(elementId) {
+  const sel = document.getElementById(elementId);
+  if (!sel) return;
+  sel.innerHTML = '';
+  for (let i = 1; i <= 31; i++) {
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = `Día ${i < 10 ? '0' + i : i}`;
+    sel.appendChild(opt);
+  }
+}
+
+// =========================================================================
+// TOGGLE PANEL DE CONSULTA
+// =========================================================================
+function togglePanelConsulta() {
+  const panel = document.getElementById('panel-consulta');
+  const btn = document.getElementById('btn-consultar');
+  if (!panel || !btn) return;
+
+  const isHidden = panel.classList.contains('hidden');
+  if (isHidden) {
+    panel.classList.remove('hidden');
+    btn.classList.add('bg-primary', 'text-white', 'shadow-sm');
+    btn.classList.remove('bg-surface-container', 'text-on-surface-variant');
+    showToast('Filtro de consulta desplegado', 'info');
+  } else {
+    panel.classList.add('hidden');
+    btn.classList.remove('bg-primary', 'text-white', 'shadow-sm');
+    btn.classList.add('bg-surface-container', 'text-on-surface-variant');
+  }
+}
+
+// =========================================================================
+// MODALES
+// =========================================================================
+function openModal(modalId) {
+  const modal = document.getElementById(modalId);
+  if (modal) {
+    modal.classList.remove('hidden');
+    if (modalId === 'modal-editar') {
+      actualizarListasSelectoresID();
+    }
+    if (modalId === 'modal-eliminar') {
+      actualizarChipsEliminar();
+    }
+  }
+}
+
+function closeModal(modalId) {
+  const modal = document.getElementById(modalId);
+  if (modal) {
+    modal.classList.add('hidden');
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeModal('modal-crear');
+    closeModal('modal-editar');
+    closeModal('modal-eliminar');
+  }
+});
+
+// =========================================================================
+// FILTRADO Y RENDERIZADO
+// =========================================================================
+function filtrarRegistros() {
+  const anioEl = document.getElementById('select-consulta-anio');
+  const mesEl = document.getElementById('select-consulta-mes');
+  const anio = anioEl ? anioEl.value : filtroActual.anio;
+  const mes = mesEl ? mesEl.value : filtroActual.mes;
+  filtroActual = { anio, mes };
+
+  registrosFiltrados = baseRegistros.filter(item => {
+    return item.anio.toString() === anio && item.mes === mes;
+  });
+
+  renderTabla(registrosFiltrados);
+  actualizarMetricas(registrosFiltrados);
+}
+
+function renderTabla(datos) {
+  const cuerpo = document.getElementById('tabla-cuerpo');
+  if (!cuerpo) return;
+  cuerpo.innerHTML = '';
+
+  if (datos.length === 0) {
+    cuerpo.innerHTML = `
+      <tr>
+        <td colspan="8" class="text-center py-12 text-on-surface-variant font-body-md">
+          <span class="material-symbols-outlined text-4xl block mb-2 opacity-40">find_in_page</span>
+          No se encontraron registros de robos para el periodo seleccionado (${filtroActual.mes} ${filtroActual.anio}).
+        </td>
+      </tr>
+    `;
+  } else {
+    datos.forEach((reg, index) => {
+      const fila = document.createElement('tr');
+      fila.className = `hover:bg-surface-container/60 transition-colors ${index % 2 === 0 ? 'bg-surface-container-lowest' : 'bg-surface-container-low/40'}`;
+
+      const esConViolencia = reg.violencia === 'Con violencia';
+      const badgeViolencia = esConViolencia
+        ? `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-sm font-semibold bg-error-container/50 text-error">
+             <span class="w-1.5 h-1.5 rounded-full bg-error"></span> Con violencia
+           </span>`
+        : `<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-label-sm font-semibold bg-[#fef3c7] text-[#b45309]">
+             <span class="material-symbols-outlined text-xs text-[#d97706]">warning</span> Sin violencia
+           </span>`;
+
+      fila.innerHTML = `
+        <td class="py-3 px-space-lg font-data-mono text-data-mono font-semibold text-primary">${reg.id}</td>
+        <td class="py-3 px-space-md font-title-sm text-title-sm text-on-surface">${reg.delito}</td>
+        <td class="py-3 px-space-sm text-center font-data-mono text-data-mono">${reg.dia < 10 ? '0' + reg.dia : reg.dia}</td>
+        <td class="py-3 px-space-sm text-center font-body-md">${reg.mes}</td>
+        <td class="py-3 px-space-sm text-center font-data-mono text-data-mono font-medium">${reg.anio}</td>
+        <td class="py-3 px-space-md font-body-md text-on-surface">
+          <span class="inline-flex items-center gap-1">
+            <span class="material-symbols-outlined text-sm text-on-surface-variant">pin_drop</span>
+            ${reg.colonia}
+          </span>
+        </td>
+        <td class="py-3 px-space-md">${badgeViolencia}</td>
+        <td class="py-3 px-space-lg text-right">
+          <div class="inline-flex items-center gap-1">
+            <button onclick="prepararEdicionDirecta('${reg.id}')" title="Editar este registro" class="p-1 rounded hover:bg-surface-container text-on-surface-variant hover:text-primary transition-colors cursor-pointer">
+              <span class="material-symbols-outlined text-base">edit</span>
+            </button>
+            <button onclick="prepararEliminarDirecta('${reg.id}')" title="Eliminar este registro" class="p-1 rounded hover:bg-error-container/40 text-on-surface-variant hover:text-error transition-colors cursor-pointer">
+              <span class="material-symbols-outlined text-base">delete</span>
+            </button>
+          </div>
+        </td>
+      `;
+      cuerpo.appendChild(fila);
+    });
+  }
+
+  const total = datos.length;
+  const badgeContador = document.getElementById('badge-contador-tabla');
+  if (badgeContador) badgeContador.textContent = `${total} ${total === 1 ? 'resultado' : 'resultados'}`;
+  
+  const textoPeriodo = `${filtroActual.mes} ${filtroActual.anio}`;
+  const footerContador = document.getElementById('footer-contador');
+  if (footerContador) footerContador.innerHTML = `Mostrando <span class="font-semibold text-on-surface">${total}</span> registros de <span class="font-semibold text-primary">${textoPeriodo}</span>`;
+  
+  const labelPeriodo = document.getElementById('label-periodo-activo');
+  if (labelPeriodo) labelPeriodo.textContent = textoPeriodo;
+}
+
+function buscarEnTabla(termino) {
+  const query = termino.trim().toLowerCase();
+  if (!query) {
+    renderTabla(registrosFiltrados);
+    return;
+  }
+  const filtrados = registrosFiltrados.filter(r => 
+    r.id.toLowerCase().includes(query) ||
+    r.delito.toLowerCase().includes(query) ||
+    r.colonia.toLowerCase().includes(query) ||
+    r.violencia.toLowerCase().includes(query)
+  );
+  renderTabla(filtrados);
+}
+
+function actualizarMetricas(datos) {
+  const total = datos.length;
+  const conV = datos.filter(d => d.violencia === 'Con violencia').length;
+  const sinV = datos.filter(d => d.violencia === 'Sin violencia').length;
+
+  document.getElementById('label-total-casos').textContent = `${total} ${total === 1 ? 'registro' : 'registros'}`;
+  document.getElementById('label-con-violencia').textContent = `${conV} ${conV === 1 ? 'caso' : 'casos'}`;
+  document.getElementById('label-sin-violencia').textContent = `${sinV} ${sinV === 1 ? 'caso' : 'casos'}`;
+  document.getElementById('quick-total-count').textContent = `${baseRegistros.length} registros en base`;
+}
+
+// =========================================================================
+// ACCIONES CRUD
+// =========================================================================
+function guardarNuevoRegistro() {
+  const delito = document.getElementById('crear-delito').value;
+  const dia = parseInt(document.getElementById('crear-dia').value, 10);
+  const mes = document.getElementById('crear-mes').value;
+  const anio = parseInt(document.getElementById('crear-anio').value, 10);
+  const colonia = document.getElementById('crear-colonia').value;
+  const violenciaRadio = document.querySelector('input[name="crear-violencia"]:checked');
+  const violencia = violenciaRadio ? violenciaRadio.value : 'Sin violencia';
+
+  const randomFolio = Math.floor(1000 + Math.random() * 9000);
+  const nuevoID = `#RB-${anio}-${randomFolio}`;
+
+  const nuevoReg = { id: nuevoID, delito, dia, mes, anio, colonia, violencia };
+  baseRegistros.unshift(nuevoReg);
+
+  closeModal('modal-crear');
+  document.getElementById('form-crear').reset();
+
+  // Sincronizar filtro si se desea ver el recién creado
+  document.getElementById('select-consulta-anio').value = anio.toString();
+  document.getElementById('select-consulta-mes').value = mes;
+  filtrarRegistros();
+  actualizarListasSelectoresID();
+  actualizarChipsEliminar();
+
+  showToast(`¡Registro creado con éxito! Se ha asignado el ID ${nuevoID}`, 'success');
+}
+
+function actualizarListasSelectoresID() {
+  const selectEditar = document.getElementById('editar-select-id');
+  if (selectEditar) {
+    selectEditar.innerHTML = '<option value="" disabled selected>Selecciona un folio para editar...</option>';
+    baseRegistros.forEach(r => {
+      const opt = document.createElement('option');
+      opt.value = r.id;
+      opt.textContent = `${r.id} — ${r.delito} (${r.colonia}, ${r.mes} ${r.anio})`;
+      selectEditar.appendChild(opt);
+    });
+  }
+}
+
+function actualizarChipsEliminar() {
+  const cont = document.getElementById('chips-eliminar-recientes');
+  if (!cont) return;
+  cont.innerHTML = '';
+  baseRegistros.slice(0, 5).forEach(r => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'px-2 py-1 rounded bg-surface-container text-on-surface hover:bg-surface-container-high font-data-mono text-label-sm transition-colors cursor-pointer';
+    chip.textContent = r.id;
+    chip.onclick = () => {
+      document.getElementById('eliminar-id-input').value = r.id;
+    };
+    cont.appendChild(chip);
+  });
+}
+
+function precargarParaEdicion(id) {
+  const registro = baseRegistros.find(r => r.id === id);
+  if (!registro) return;
+
+  document.getElementById('editar-id-hidden').value = registro.id;
+  document.getElementById('editar-delito').value = registro.delito;
+  document.getElementById('editar-dia').value = registro.dia;
+  document.getElementById('editar-mes').value = registro.mes;
+  document.getElementById('editar-anio').value = registro.anio;
+  document.getElementById('editar-colonia').value = registro.colonia;
+
+  if (registro.violencia === 'Con violencia') {
+    document.getElementById('editar-violencia-con').checked = true;
+  } else {
+    document.getElementById('editar-violencia-sin').checked = true;
+  }
+}
+
+function prepararEdicionDirecta(id) {
+  openModal('modal-editar');
+  document.getElementById('editar-select-id').value = id;
+  precargarParaEdicion(id);
+}
+
+function guardarEdicionRegistro() {
+  const id = document.getElementById('editar-id-hidden').value;
+  const index = baseRegistros.findIndex(r => r.id === id);
+
+  if (index === -1) {
+    showToast('Error: no se encontró el expediente a modificar', 'error');
+    return;
+  }
+
+  baseRegistros[index].delito = document.getElementById('editar-delito').value;
+  baseRegistros[index].dia = parseInt(document.getElementById('editar-dia').value, 10);
+  baseRegistros[index].mes = document.getElementById('editar-mes').value;
+  baseRegistros[index].anio = parseInt(document.getElementById('editar-anio').value, 10);
+  baseRegistros[index].colonia = document.getElementById('editar-colonia').value;
+  baseRegistros[index].violencia = document.querySelector('input[name="editar-violencia"]:checked').value;
+
+  closeModal('modal-editar');
+  filtrarRegistros();
+  actualizarListasSelectoresID();
+  actualizarChipsEliminar();
+
+  showToast(`¡Registro ${id} actualizado con éxito!`, 'success');
+}
+
+function prepararEliminarDirecta(id) {
+  openModal('modal-eliminar');
+  document.getElementById('eliminar-id-input').value = id;
+}
+
+function confirmarEliminarRegistro() {
+  const rawId = document.getElementById('eliminar-id-input').value.trim();
+  const idFormateado = rawId.startsWith('#') ? rawId : `#${rawId}`;
+
+  const index = baseRegistros.findIndex(r => r.id.toLowerCase() === idFormateado.toLowerCase());
+
+  if (index === -1) {
+    showToast(`No se encontró ningún expediente con ID: ${rawId}`, 'error');
+    return;
+  }
+
+  const idEliminado = baseRegistros[index].id;
+  baseRegistros.splice(index, 1);
+  closeModal('modal-eliminar');
+  document.getElementById('form-eliminar').reset();
+
+  filtrarRegistros();
+  actualizarListasSelectoresID();
+  actualizarChipsEliminar();
+
+  showToast(`¡Registro ${idEliminado} eliminado definitivamente!`, 'success');
+}
+
+// =========================================================================
+// SISTEMA DE NOTIFICACIONES (TOAST)
+// =========================================================================
+function showToast(mensaje, tipo = 'info') {
+  const contenedor = document.getElementById('toast-container');
+  if (!contenedor) return;
+
+  const toast = document.createElement('div');
+  const esExito = tipo === 'success';
+  const esError = tipo === 'error';
+
+  const iconName = esExito ? 'check_circle' : (esError ? 'error' : 'info');
+  const bgClass = esExito ? 'bg-primary text-white' : (esError ? 'bg-error text-white' : 'bg-surface-container-highest text-on-surface');
+
+  toast.className = `flex items-center gap-space-sm px-space-lg py-3 rounded-xl shadow-lg font-title-sm text-title-sm transition-all transform translate-y-2 opacity-0 ${bgClass}`;
+  toast.innerHTML = `
+    <span class="material-symbols-outlined text-xl">${iconName}</span>
+    <span>${mensaje}</span>
+  `;
+
+  contenedor.appendChild(toast);
+
+  requestAnimationFrame(() => {
+    toast.classList.remove('translate-y-2', 'opacity-0');
+    toast.classList.add('translate-y-0', 'opacity-100');
+  });
+
+  setTimeout(() => {
+    toast.classList.add('opacity-0', '-translate-y-2');
+    setTimeout(() => toast.remove(), 300);
+  }, 4500);
+}
+
+// =========================================================================
+// DESCARGA CSV
+// =========================================================================
+function descargarCSV() {
+  if (registrosFiltrados.length === 0) {
+    showToast('No hay datos visibles para exportar', 'error');
+    return;
+  }
+
+  const cabeceras = ['ID', 'Delito', 'Dia', 'Mes', 'Anio', 'Colonia', 'Forma de accion'];
+  const filas = registrosFiltrados.map(r => [
+    r.id,
+    `"${r.delito}"`,
+    r.dia,
+    r.mes,
+    r.anio,
+    `"${r.colonia}"`,
+    `"${r.violencia}"`
+  ]);
+
+  const contenido = [cabeceras.join(','), ...filas.map(f => f.join(','))].join('\n');
+  const blob = new Blob([contenido], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `registros_robos_leon_${filtroActual.mes}_${filtroActual.anio}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+
+  showToast('Archivo CSV generado correctamente', 'success');
+}
+</script>
+
+
+</body></html>
