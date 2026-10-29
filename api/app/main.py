@@ -13,4 +13,4 @@ def health() -> dict[str, str]:
             conexion.execute(text("SELECT 1"))
     except Exception:
         raise HTTPException(status_code=503, detail={"status": "error", "db": "error"})
-    return {"status": "ok", "db": "ok"}
+    return {"status": "ok", "db": "ok", "version": "0.1"}
