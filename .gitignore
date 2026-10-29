@@ -1,0 +1,9 @@
+.env
+
+# Datos reales de Fiscalía: no subir
+datos/
+*.parquet
+
+__pycache__/
+*.pyc
+.DS_Store
