@@ -7,6 +7,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | Folio | Resumen | Fecha | Estado |
 |---|---|---|---|
 | SC-001 | Marca «requiere verificación» en accidentes | 2026-11-02 | Verificada (2026-11-02) |
+| SC-002 | Un accidente eliminado no se modifica; no se restaura con colonia o tipo inactivos (RN4) | 2026-11-02 | Verificada (2026-11-02) |
 
 ---
 
@@ -38,3 +39,31 @@ La marca es **informativa**: no cambia el análisis, el ranking, el ETL ni el mo
 
 - RN3 («solo los 4 campos de la encuesta son editables») pasa a 5 campos editables. El plan en `docs/planProyecto.docx` no se modifica desde aquí; queda por actualizarlo con el responsable del documento.
 - Fuera de alcance: motivo o comentario de la duda, quién marcó (el historial ya guarda al usuario que actuó), marcar por CSV o ETL, y excluir marcados del análisis.
+
+---
+
+## SC-002 · Un accidente eliminado no puede modificarse; primero debe restaurarse (RN4)
+
+- **Fecha de registro:** 2026-11-02
+- **Solicitante:** cliente
+- **Estado:** Verificada (2026-11-02)
+
+### Descripción
+
+Texto del cliente: «Un accidente eliminado no puede modificarse; primero debe restaurarse.»
+
+**Revisión previa:** la API ya cumplía la regla: `PATCH /accidentes/{id}` sobre un eliminado responde 409 («El accidente {id} está eliminado; restáurelo antes de modificarlo.»). Se acordó añadir una segunda regla de integridad del borrado lógico: **no se restaura un accidente cuya colonia o tipo de robo estén inactivos** (409, «reactive la colonia {id} primero»). Ambas quedan como RN4 en `docs/reglas_negocio.md`.
+
+### Impacto
+
+| Capa | Cambio |
+|---|---|
+| API | `POST /accidentes/{id}/restaurar` valida colonia y tipo activos antes de restaurar (409 en español). `PATCH` sin cambio. |
+| Pruebas | `scripts/prueba_api.sh`: mensaje del 409 en `PATCH` sobre eliminado, `PATCH` 200 tras restaurar, y bloque RN4 (restaurar con colonia inactiva → 409, reactivar → 200). El historial de la prueba pasa de 4 a 5 filas. |
+| Front | Sin cambio: `accidentes.js` ya muestra el mensaje de la API en un toast y recarga la lista en `restaurar()`. Verificado en navegador como `ADMIN_DATOS`: restaurar un accidente con colonia inactiva muestra «No se puede restaurar el accidente 56736: reactive la colonia 1160 primero.», cierra el modal y recarga la lista (el registro sigue eliminado). |
+| Documentación | `docs/reglas_negocio.md` (nuevo). |
+| Sin impacto | Base de datos, migraciones, ETL, riesgo. |
+
+### Notas de alcance
+
+- Un tipo de robo no tiene endpoint de baja, así que el 409 por tipo inactivo no tiene prueba automática.
