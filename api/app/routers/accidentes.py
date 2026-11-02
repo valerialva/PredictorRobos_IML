@@ -1,5 +1,5 @@
 """Módulo CRUD de accidentes (robo_reportado). Borrado lógico (RN1); toda escritura deja
-historial_robo en la misma transacción (RN2); solo los 5 campos de la encuesta son editables (RN3, SC-001)."""
+historial_robo en la misma transacción (RN2); solo los 5 campos de la encuesta son editables (RN3, SC-001); no se modifica un eliminado (SC-002) ni se restaura con colonia o tipo inactivos (RN4)."""
 from datetime import date
 from typing import Annotated, Any, Literal
 
@@ -193,6 +193,13 @@ def restaurar(id_robo: int, db: Annotated[Session, Depends(get_db)],
     robo = _bloquear(db, id_robo)
     if not robo.eliminado:
         raise ErrorNegocio(409, f"El accidente {id_robo} está vigente; no hay nada que restaurar.")
+    # RN4: no se reintroduce un registro vigente que apunte a catálogos dados de baja
+    if robo.id_colonia is not None and not db.scalar(
+        select(Colonia.id_colonia).where(Colonia.id_colonia == robo.id_colonia, Colonia.activa)
+    ):
+        raise ErrorNegocio(409, f"No se puede restaurar el accidente {id_robo}: reactive la colonia {robo.id_colonia} primero.")
+    if not db.scalar(select(TipoRobo.id_tipo_robo).where(TipoRobo.id_tipo_robo == robo.id_tipo_robo, TipoRobo.activo)):
+        raise ErrorNegocio(409, f"No se puede restaurar el accidente {id_robo}: reactive el tipo de robo {robo.id_tipo_robo} primero.")
     antes = _valores(robo)
     robo.eliminado = False
     robo.actualizado_en = func.now()

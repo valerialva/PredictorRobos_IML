@@ -140,18 +140,37 @@ llamar 404 "GET eliminado sin incluir_eliminados" GET "/accidentes/$ID"
 llamar 200 "GET eliminado con incluir_eliminados" GET "/accidentes/$ID?incluir_eliminados=true"
 contiene '"eliminado":true'
 llamar 409 "PATCH sobre eliminado" PATCH "/accidentes/$ID" '{"forma_accion":"SIN_VIOLENCIA"}'
+contiene "restáurelo antes de modificarlo"
 llamar 409 "DELETE ya eliminado" DELETE "/accidentes/$ID?motivo=Registro%20duplicado"
 llamar 200 "POST restaurar" POST "/accidentes/$ID/restaurar"
 contiene '"eliminado":false'
+llamar 200 "SC-002: PATCH tras restaurar" PATCH "/accidentes/$ID" '{"forma_accion":"SIN_VIOLENCIA"}'
+contiene '"forma_accion":"SIN_VIOLENCIA"'
 llamar 409 "POST restaurar vigente" POST "/accidentes/$ID/restaurar"
 llamar 404 "POST restaurar inexistente" POST /accidentes/999999999/restaurar
 
-echo "== Historial (RN2): CREAR, MODIFICAR, ELIMINAR, RESTAURAR = 4 filas"
+echo "== SC-002 / RN4: no se restaura con colonia inactiva"
+llamar 201 "RN4: POST colonia temporal" POST /colonias "{\"nombre_oficial\":\"Colonia RN4 $(date +%s)\",\"latitud\":21.12,\"longitud\":-101.68}"
+ID_RN4=$(primero id_colonia)
+llamar 201 "RN4: POST accidente en esa colonia" POST /accidentes "{\"fecha_hecho\":\"2024-10-01\",\"id_tipo_robo\":$ID_TIPO,\"id_colonia\":$ID_RN4,\"forma_accion\":\"SIN_VIOLENCIA\"}"
+ID_A4=$(primero id_robo)
+llamar 204 "RN4: DELETE accidente" DELETE "/accidentes/$ID_A4?motivo=Prueba%20RN4"
+llamar 204 "RN4: DELETE colonia (baja lógica)" DELETE "/colonias/$ID_RN4"
+llamar 409 "RN4: restaurar con colonia inactiva" POST "/accidentes/$ID_A4/restaurar"
+contiene "reactive la colonia"
+llamar 200 "RN4: GET sigue eliminado" GET "/accidentes/$ID_A4?incluir_eliminados=true"
+contiene '"eliminado":true'
+llamar 200 "RN4: reactivar colonia" PATCH "/colonias/$ID_RN4" '{"activa":true}'
+llamar 200 "RN4: restaurar con colonia activa" POST "/accidentes/$ID_A4/restaurar"
+llamar 204 "RN4: limpieza accidente" DELETE "/accidentes/$ID_A4?motivo=Limpieza%20de%20prueba"
+llamar 204 "RN4: limpieza colonia" DELETE "/colonias/$ID_RN4"
+
+echo "== Historial (RN2): CREAR, MODIFICAR x2, ELIMINAR, RESTAURAR = 5 filas"
 llamar 200 "GET historial" GET "/accidentes/$ID/historial"
 for accion in CREAR MODIFICAR ELIMINAR RESTAURAR; do contiene "\"accion\":\"$accion\""; done
 contiene "Registro duplicado"
 N=$(grep -o '"accion"' "$TMP" | wc -l | tr -d ' ')
-[ "$N" = 4 ] && echo "ok      4 filas de historial" || { echo "FALLA   historial con $N filas"; fallos=$((fallos + 1)); }
+[ "$N" = 5 ] && echo "ok      5 filas de historial" || { echo "FALLA   historial con $N filas"; fallos=$((fallos + 1)); }
 llamar 404 "GET historial inexistente" GET /accidentes/999999999/historial
 
 echo "== Listado"
