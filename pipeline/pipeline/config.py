@@ -8,6 +8,7 @@ GRANULARIDADES: tuple[Granularidad, ...] = ("dia", "semana")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")  # rol pipeline_ml: ver migración 0004
 ARTEFACTOS = Path(os.environ.get("ARTEFACTOS_DIR", "/app/artefactos"))
 REPORTES = Path(os.environ.get("REPORTES_DIR", "/app/docs/ml"))
+SEMILLA = 42  # toda corrida fija la semilla (CLAUDE.md, reglas del pipeline)
 UMBRAL_PERCENTIL = 80  # etiqueta: 20 % superior del periodo (docs/ml/decisiones.md, D4)
 
 
