@@ -1,0 +1,18 @@
+import os
+from pathlib import Path
+from typing import Literal
+
+Granularidad = Literal["dia", "semana"]  # semana = semana ISO, de lunes a domingo
+GRANULARIDADES: tuple[Granularidad, ...] = ("dia", "semana")
+
+DATABASE_URL = os.environ.get("DATABASE_URL", "")  # rol pipeline_ml: ver migración 0004
+ARTEFACTOS = Path(os.environ.get("ARTEFACTOS_DIR", "/app/artefactos"))
+REPORTES = Path(os.environ.get("REPORTES_DIR", "/app/docs/ml"))
+UMBRAL_PERCENTIL = 80  # etiqueta: 20 % superior del periodo (docs/ml/decisiones.md, D4)
+
+
+def validar_granularidad(valor: str) -> Granularidad:
+    """Todos los módulos reciben `granularidad`; solo se aceptan los valores de GRANULARIDADES."""
+    if valor not in GRANULARIDADES:
+        raise ValueError(f"granularidad inválida: {valor!r}; usa una de {GRANULARIDADES}")
+    return valor  # type: ignore[return-value]

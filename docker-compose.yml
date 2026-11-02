@@ -22,6 +22,7 @@ services:
       WATCHFILES_FORCE_POLLING: "true"
       CLAUDE_LECTOR_PASSWORD: ${CLAUDE_LECTOR_PASSWORD:-claude_lector_dev}  # rol de solo lectura (migración 0002)
       JWT_SECRET: ${JWT_SECRET:?define JWT_SECRET en .env (mínimo 32 caracteres; p. ej. openssl rand -hex 32)}
+      PIPELINE_ML_PASSWORD: ${PIPELINE_ML_PASSWORD:?define PIPELINE_ML_PASSWORD en .env (8-64 caracteres; p. ej. openssl rand -hex 16)}  # rol pipeline_ml (migración 0004)
     ports:
       - "8000:8000"
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
@@ -29,6 +30,22 @@ services:
       - ./api/app:/app/app
       - ./api/alembic:/app/alembic
       - ./datos:/app/datos  # CSV de la Fiscalía y colonias para el ETL (python -m app.etl.cargar)
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # ML por lotes: no arranca con `docker compose up`.
+  # docker compose run --rm pipeline python -m pipeline.<módulo>
+  pipeline:
+    build: ./pipeline
+    profiles: ["batch"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://pipeline_ml:${PIPELINE_ML_PASSWORD:?define PIPELINE_ML_PASSWORD en .env}@db:5432/${POSTGRES_DB}
+    volumes:
+      - ./pipeline/pipeline:/app/pipeline
+      - ./pipeline/tests:/app/tests
+      - ./pipeline/artefactos:/app/artefactos  # modelos; ignorado por git
+      - ./docs/ml:/app/docs/ml  # reportes
     depends_on:
       db:
         condition: service_healthy
