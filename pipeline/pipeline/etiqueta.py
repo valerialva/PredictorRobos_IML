@@ -1,4 +1,5 @@
-"""Etiqueta: 1 si la colonia está en el 20 % superior del periodo entre las colonias con al menos 1 robo (D16).
+"""Etiqueta. `semana`: 1 si la colonia está en el 20 % superior entre las colonias con al menos 1 robo (D16).
+`dia`: 1 si la colonia tuvo al menos 1 robo (D17).
 
 Recibe `granularidad` (dia | semana ISO; config.GRANULARIDADES).
 """
@@ -7,22 +8,21 @@ import pandas as pd
 from . import config
 
 
-def cortes(panel: pd.DataFrame, percentil: int = config.UMBRAL_PERCENTIL) -> pd.Series:
-    """Corte de cada periodo: el percentil de los conteos entre las colonias con al menos 1 robo.
+def cortes(panel: pd.DataFrame, granularidad: str, percentil: int = config.UMBRAL_PERCENTIL) -> pd.Series:
+    """Corte de cada periodo con robos (los periodos sin ningún robo no tienen corte).
 
-    Los periodos sin ningún robo no tienen corte. Con `higher` el corte es un conteo real y los empates
-    con él quedan dentro de la etiqueta. Sobre todo el universo el percentil 80 sería siempre 0: más
-    del 80 % de las colonias no tiene robos en un periodo (docs/ml/diagnostico_dispersion.md).
+    `semana`: el percentil de los conteos entre las colonias con al menos 1 robo. Con `higher` el corte es
+    un conteo real y los empates con él quedan dentro. `dia`: 1, basta con haber tenido un robo; en un día
+    casi todas las colonias con robo tienen exactamente 1 y el percentil no distingue a nadie (D17).
     """
-    return panel[panel["robos"] > 0].groupby("periodo")["robos"].quantile(percentil / 100, interpolation="higher")
+    con_robo = panel[panel["robos"] > 0]
+    if config.validar_granularidad(granularidad) == "dia":
+        return pd.Series(1, index=pd.Index(sorted(con_robo["periodo"].unique()), name="periodo"))
+    return con_robo.groupby("periodo")["robos"].quantile(percentil / 100, interpolation="higher")
 
 
 def etiquetar(panel: pd.DataFrame, granularidad: str, percentil: int = config.UMBRAL_PERCENTIL) -> pd.DataFrame:
-    """Agrega `etiqueta` al panel: 1 si la colonia alcanza el corte de `cortes` (lo que ya exige al menos 1 robo).
-
-    La regla es la misma para `dia` y `semana`: el periodo del panel ya es el día o la semana.
-    """
-    config.validar_granularidad(granularidad)
+    """Agrega `etiqueta` al panel: 1 si la colonia alcanza el corte de `cortes` (lo que ya exige al menos 1 robo)."""
     salida = panel.copy()
-    salida["etiqueta"] = (panel["robos"] >= panel["periodo"].map(cortes(panel, percentil))).astype("int8")
+    salida["etiqueta"] = (panel["robos"] >= panel["periodo"].map(cortes(panel, granularidad, percentil))).astype("int8")
     return salida

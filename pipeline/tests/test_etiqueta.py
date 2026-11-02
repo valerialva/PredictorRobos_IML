@@ -9,16 +9,16 @@ def panel_de(robos: list[int]) -> pd.DataFrame:
     return pd.DataFrame({"id_colonia": range(len(robos)), "periodo": pd.Timestamp("2026-01-05"), "robos": robos})
 
 
-@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
-def test_20_por_ciento_superior_entre_las_colonias_con_robo(granularidad: str) -> None:
+def test_20_por_ciento_superior_entre_las_colonias_con_robo() -> None:
+    granularidad = "semana"
     # Con robo hay 10 colonias: [1]*8 + [3, 5]; el percentil 80 de esas 10 es 3 (no 0, como sobre las 100 colonias)
     salida = etiquetar(panel_de([0] * 90 + [1] * 8 + [3, 5]), granularidad)
     assert salida["etiqueta"].tolist() == [0] * 98 + [1, 1]
     assert etiquetar(panel_de([0, 0, 0, 0, 0, 0, 0, 0, 3, 5]), granularidad)["etiqueta"].tolist() == [0] * 9 + [1]  # 20 % de 2 colonias: la mayor
 
 
-@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
-def test_los_ceros_no_diluyen_el_corte(granularidad: str) -> None:
+def test_los_ceros_no_diluyen_el_corte() -> None:
+    granularidad = "semana"
     pocas = etiquetar(panel_de([0] * 90 + [1] * 8 + [2, 3]), granularidad)
     muchas = etiquetar(panel_de([0] * 10 + [1] * 8 + [2, 3]), granularidad)  # misma cola con menos ceros
     assert pocas["etiqueta"].sum() == muchas["etiqueta"].sum() == 2  # solo las colonias con 2 y 3 robos
@@ -31,8 +31,8 @@ def test_exige_al_menos_un_robo(granularidad: str) -> None:
     assert etiquetar(panel_de([0] * 10), granularidad)["etiqueta"].sum() == 0  # periodo sin robos: sin positivos
 
 
-@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
-def test_el_corte_es_por_periodo(granularidad: str) -> None:
+def test_el_corte_es_por_periodo() -> None:
+    granularidad = "semana"
     panel = pd.concat([panel_de([0] * 8 + [3, 5]), panel_de([0] * 8 + [50, 90]).assign(periodo=pd.Timestamp("2026-01-12"))])
     salida = etiquetar(panel.reset_index(drop=True), granularidad)
     assert salida.groupby("periodo")["etiqueta"].sum().tolist() == [1, 1]  # la mayor de las 2 colonias con robo
@@ -72,8 +72,16 @@ def test_regla_semanal_con_el_panel_semanal() -> None:
     assert por_semana[pd.Timestamp("2026-01-05")].tolist() == [1] + [0] * 9  # solo la colonia 0 tuvo robos
 
 
+def test_dia_es_haber_tenido_robo() -> None:
+    """D17: en el panel diario casi todas las colonias con robo tienen 1, así que el 20 % no distingue a nadie."""
+    salida = etiquetar(panel_de([0] * 90 + [1] * 8 + [3, 5]), "dia")
+    assert salida["etiqueta"].tolist() == [0] * 90 + [1] * 10
+    panel = pd.concat([panel_de([0] * 4 + [1, 2]), panel_de([0] * 6).assign(periodo=pd.Timestamp("2026-01-12"))])
+    assert cortes(panel, "dia").to_dict() == {pd.Timestamp("2026-01-05"): 1}  # el periodo sin robos no tiene corte
+
+
 def test_cortes_por_periodo_son_conteos_reales_de_colonias_con_robo() -> None:
     segundo = panel_de([0] * 9 + [1]).assign(periodo=pd.Timestamp("2026-01-12"))
     sin_robos = panel_de([0] * 10).assign(periodo=pd.Timestamp("2026-01-19"))
     panel = pd.concat([panel_de([1] * 8 + [3, 5]), segundo, sin_robos])
-    assert cortes(panel).to_dict() == {pd.Timestamp("2026-01-05"): 3, pd.Timestamp("2026-01-12"): 1}  # sin robos: sin corte
+    assert cortes(panel, "semana").to_dict() == {pd.Timestamp("2026-01-05"): 3, pd.Timestamp("2026-01-12"): 1}  # sin robos: sin corte
