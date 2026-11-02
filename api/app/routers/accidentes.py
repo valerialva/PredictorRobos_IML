@@ -1,5 +1,5 @@
 """Módulo CRUD de accidentes (robo_reportado). Borrado lógico (RN1); toda escritura deja
-historial_robo en la misma transacción (RN2); solo los 4 campos de la encuesta son editables (RN3)."""
+historial_robo en la misma transacción (RN2); solo los 5 campos de la encuesta son editables (RN3, SC-001)."""
 from datetime import date
 from typing import Annotated, Any, Literal
 
@@ -23,9 +23,10 @@ _v = Table(
     Column("tipo_robo", String), Column("id_colonia", Integer), Column("colonia", String),
     Column("forma_accion", String), Column("estado_colonia", String), Column("origen", String),
     Column("creado_en", DateTime(timezone=True)), Column("actualizado_en", DateTime(timezone=True)),
+    Column("requiere_verificacion", Boolean),
 )
 _COLUMNAS = ("id_robo", "fecha_hecho", "id_tipo_robo", "tipo_robo", "id_colonia", "colonia",
-             "forma_accion", "estado_colonia", "origen", "creado_en", "actualizado_en")
+             "forma_accion", "estado_colonia", "origen", "creado_en", "actualizado_en", "requiere_verificacion")
 
 
 def _base(incluir_eliminados: bool) -> Select:
@@ -36,7 +37,7 @@ def _base(incluir_eliminados: bool) -> Select:
     return (
         select(r.id_robo, r.fecha_hecho, r.id_tipo_robo, t.nombre.label("tipo_robo"), r.id_colonia,
                c.nombre_oficial.label("colonia"), r.forma_accion, r.estado_colonia, r.origen,
-               r.creado_en, r.actualizado_en, r.eliminado)
+               r.creado_en, r.actualizado_en, r.requiere_verificacion, r.eliminado)
         .join(t, t.id_tipo_robo == r.id_tipo_robo)
         .outerjoin(c, c.id_colonia == r.id_colonia)
     )
@@ -73,6 +74,7 @@ def _valores(robo: RoboReportado) -> dict[str, Any]:
         "fecha_hecho": robo.fecha_hecho.isoformat(), "id_tipo_robo": robo.id_tipo_robo,
         "id_colonia": robo.id_colonia, "forma_accion": robo.forma_accion,
         "estado_colonia": robo.estado_colonia, "eliminado": bool(robo.eliminado),
+        "requiere_verificacion": bool(robo.requiere_verificacion),
     }
 
 
@@ -92,6 +94,7 @@ def listar(
     id_tipo_robo: int | None = None,
     origen: Origen | None = None,
     estado_colonia: EstadoColonia | None = None,
+    requiere_verificacion: bool | None = None,  # SC-001
     incluir_eliminados: bool = False,  # solo ADMIN_DATOS
     solo_eliminados: bool = False,  # solo ADMIN_DATOS
     orden: Literal["desc", "asc"] = "desc",
@@ -107,7 +110,8 @@ def listar(
     if solo_eliminados:
         consulta = consulta.where(sq.c.eliminado)
     for columna, valor in (("id_colonia", id_colonia), ("id_tipo_robo", id_tipo_robo),
-                           ("origen", origen), ("estado_colonia", estado_colonia)):
+                           ("origen", origen), ("estado_colonia", estado_colonia),
+                           ("requiere_verificacion", requiere_verificacion)):
         if valor is not None:
             consulta = consulta.where(sq.c[columna] == valor)
     if desde:

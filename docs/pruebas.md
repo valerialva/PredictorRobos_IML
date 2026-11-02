@@ -116,6 +116,10 @@ Con `docker compose stop api` y recarga, la página muestra «Error del servidor
 
 Tras `docker compose start api`, «Reintentar» recarga ranking, mapa y modelo sin recargar la página.
 
+## 12. SC-001: marca «requiere verificación»
+
+Verificado el 2026-11-02 en el navegador como `analista@ejemplo.mx`, contra el stack real: alta con la casilla marcada (aparece el chip «Requiere verificación» junto a la fecha), filtro «Verificación = Requiere verificación» (1 resultado), modificación que desmarca (el filtro queda en 0) e historial con «Requiere verificación: Sí → No». En la API, `scripts/prueba_api.sh` (sección SC-001) pasa completo; antes de implementar fallaban 23 comprobaciones. El registro de prueba #56716 quedó eliminado (borrado lógico).
+
 ---
 
 ## Cambios hechos para cerrar las desviaciones

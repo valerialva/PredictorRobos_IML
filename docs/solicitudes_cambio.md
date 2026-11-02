@@ -1,0 +1,40 @@
+# Solicitudes de cambio
+
+Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.docx` (fuente de verdad del alcance). Cada solicitud lleva folio `SC-NNN`, descripción, impacto y estado.
+
+**Estados:** Registrada → Plan aprobado → En implementación → Implementada → Verificada (o Descartada).
+
+| Folio | Resumen | Fecha | Estado |
+|---|---|---|---|
+| SC-001 | Marca «requiere verificación» en accidentes | 2026-11-02 | Verificada (2026-11-02) |
+
+---
+
+## SC-001 · Marca «requiere verificación» en accidentes
+
+- **Fecha de registro:** 2026-11-02
+- **Solicitante:** cliente
+- **Estado:** Verificada (2026-11-02)
+- **Implementación:** migración `0003`, API, `accidentes.html` y pruebas en `scripts/prueba_api.sh`; un commit por capa en `feat/estructura-base-docker`.
+
+### Descripción
+
+Texto del cliente: «Al registrar o modificar un accidente, el analista necesita marcarlo como "requiere verificación" cuando el dato de colonia o fecha es dudoso, y poder filtrar por esa marca en el listado.»
+
+La marca es **informativa**: no cambia el análisis, el ranking, el ETL ni el modelo. No se limpia sola al corregir fecha o colonia; el analista la quita a mano.
+
+### Impacto
+
+| Capa | Cambio |
+|---|---|
+| Base de datos | Columna `robo_reportado.requiere_verificacion` BOOLEAN NOT NULL DEFAULT false (los registros existentes quedan en `false` y siguen válidos). Migración Alembic `0003`. La vista `v_accidentes_activos` expone la columna (no usa `SELECT *`, así que hay que reescribirla). |
+| API | `AccidenteCrear` (opcional, por defecto `false`), `AccidenteActualizar` (PATCH, no admite `null`) y `AccidenteSalida`. Nuevo filtro `requiere_verificacion` en `GET /accidentes`. El campo entra en los valores anterior/nuevo de `historial_robo`. Permisos sin cambio: crear y modificar siguen siendo `ANALISTA` y `ADMIN_DATOS`; `MANDO` solo lo ve. |
+| Front (`accidentes.html`) | Casilla en el formulario de alta y modificación, indicador en la lista y en el detalle, filtro en el formulario de filtros, y etiqueta en el historial. |
+| Pruebas | Casos nuevos en `scripts/prueba_api.sh`, escritos antes de la implementación. Verificación manual en navegador con los tres roles. |
+| Documentación | `schema_riesgo_robos.sql`, `Riesgo_Robos_Leon_Documentacion_A3_A4_A5.md` (diccionario, vista, API), `CLAUDE.md`, `docs/pruebas.md`. |
+| Sin impacto | ETL, seed, ranking/riesgo simulado, mapa, rol `claude_lector` (la vista conserva sus permisos). |
+
+### Notas de alcance
+
+- RN3 («solo los 4 campos de la encuesta son editables») pasa a 5 campos editables. El plan en `docs/planProyecto.docx` no se modifica desde aquí; queda por actualizarlo con el responsable del documento.
+- Fuera de alcance: motivo o comentario de la duda, quién marcó (el historial ya guarda al usuario que actuó), marcar por CSV o ETL, y excluir marcados del análisis.

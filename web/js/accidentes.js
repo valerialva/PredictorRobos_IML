@@ -61,7 +61,7 @@ function leerFiltros() {
   const v = (id) => $(id).value || undefined;
   return {
     desde: v("fDesde"), hasta: v("fHasta"), id_colonia: v("fColonia"), id_tipo_robo: v("fTipo"),
-    origen: v("fOrigen"), estado_colonia: v("fEstadoColonia"), orden: $("fOrden").value,
+    origen: v("fOrigen"), estado_colonia: v("fEstadoColonia"), requiere_verificacion: v("fVerificacion"), orden: $("fOrden").value,
     solo_eliminados: $("fEliminados").checked ? true : undefined,
   };
 }
@@ -111,9 +111,10 @@ function renderTabla() {
           (Auth.puede("modificar") ? btnAccion("editar", a.id_robo, "edit", "Modificar") : "") + historial +
           (Auth.puede("eliminar") ? btnAccion("eliminar", a.id_robo, "delete", "Eliminar", "text-on-surface-variant hover:text-error hover:bg-error-container/30") : "");
       const estadoCol = a.estado_colonia === "VALIDADA" ? "" : ` ${chip(ESTADO_COLONIA[a.estado_colonia] ?? a.estado_colonia, "bg-error-container text-error")}`;
+      const verificar = a.requiere_verificacion ? ` ${chip("Requiere verificación", "bg-amber-100 text-amber-900")}` : "";
       return `<tr class="border-t border-surface-container ${a.eliminado ? "opacity-60 bg-surface-container-low/60" : ""}">
         <td class="py-3 px-space-lg font-data-mono text-data-mono">#${Number(a.id_robo)}</td>
-        <td class="py-3 px-space-md whitespace-nowrap">${esc(fmtFecha(a.fecha_hecho))}</td>
+        <td class="py-3 px-space-md whitespace-nowrap">${esc(fmtFecha(a.fecha_hecho))}${verificar}</td>
         <td class="py-3 px-space-md">${esc(a.tipo_robo)}</td>
         <td class="py-3 px-space-md">${a.colonia ? esc(a.colonia) : '<span class="italic text-on-surface-variant">Sin colonia asignada</span>'}${estadoCol}</td>
         <td class="py-3 px-space-md">${esc(FORMA_ACCION[a.forma_accion] ?? "—")}</td>
@@ -148,6 +149,7 @@ async function verDetalle(id) {
       ${campo("Estado de la colonia", esc(ESTADO_COLONIA[a.estado_colonia] ?? a.estado_colonia))}
       ${campo("Forma de acción", esc(FORMA_ACCION[a.forma_accion] ?? "—"))}
       ${campo("Origen", esc(ORIGEN[a.origen] ?? a.origen))}
+      ${campo("Verificación", a.requiere_verificacion ? "Requiere verificación" : "Sin marca")}
       ${campo("Estado", a.eliminado ? "Eliminado (borrado lógico)" : "Vigente")}
       ${campo("Creado", esc(fmtFechaHora(a.creado_en)))}
       ${campo("Última modificación", esc(fmtFechaHora(a.actualizado_en)))}
@@ -165,12 +167,12 @@ function etiquetaValor(campo, valor) {
   if (campo === "forma_accion") return FORMA_ACCION[valor] ?? valor;
   if (campo === "estado_colonia") return ESTADO_COLONIA[valor] ?? valor;
   if (campo === "fecha_hecho") return fmtFecha(valor);
-  if (campo === "eliminado") return valor ? "Sí" : "No";
+  if (campo === "eliminado" || campo === "requiere_verificacion") return valor ? "Sí" : "No";
   return String(valor);
 }
 const NOMBRE_CAMPO = {
   fecha_hecho: "Fecha del hecho", id_tipo_robo: "Tipo de robo", id_colonia: "Colonia",
-  forma_accion: "Forma de acción", estado_colonia: "Estado de la colonia", eliminado: "Eliminado",
+  forma_accion: "Forma de acción", estado_colonia: "Estado de la colonia", eliminado: "Eliminado", requiere_verificacion: "Requiere verificación",
 };
 const ACCION_HISTORIAL = {
   CREAR: ["Alta", "bg-secondary-container text-primary"], MODIFICAR: ["Modificación", "bg-surface-container text-on-surface-variant"],
@@ -216,7 +218,7 @@ function abrirFormulario(accidente) {
   $("formError").textContent = "";
   $("formTitulo").textContent = accidente ? `Modificar accidente #${accidente.id_robo}` : "Registrar accidente";
   $("formSubtitulo").textContent = accidente
-    ? "Solo se pueden corregir fecha, tipo de robo, colonia y forma de acción."
+    ? "Solo se pueden corregir fecha, tipo de robo, colonia, forma de acción y la marca de verificación."
     : "Captura por encuesta. No se registran calle ni datos personales.";
   $("btnGuardarTexto").textContent = accidente ? "Guardar cambios" : "Guardar";
   $("aFecha").max = hoyISO();
@@ -228,6 +230,7 @@ function abrirFormulario(accidente) {
   }
   $("aColonia").value = accidente?.id_colonia ?? "";
   document.querySelectorAll('input[name="aForma"]').forEach((r) => { r.checked = r.value === accidente?.forma_accion; });
+  $("aVerificar").checked = Boolean(accidente?.requiere_verificacion);
   abrir("modalForm");
 }
 
@@ -240,6 +243,7 @@ async function guardar(evento) {
     id_tipo_robo: Number($("aTipo").value),
     id_colonia: Number($("aColonia").value),
     forma_accion: forma,
+    requiere_verificacion: $("aVerificar").checked,
   };
   if (!datos.fecha_hecho) return error("Indique la fecha del hecho.");
   if (datos.fecha_hecho > hoyISO()) return error("La fecha del hecho no puede ser futura.");

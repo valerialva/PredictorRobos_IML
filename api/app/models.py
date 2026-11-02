@@ -149,6 +149,7 @@ class RoboReportado(Base):
     estado_colonia: Mapped[str] = mapped_column(String(11))
     origen: Mapped[str] = mapped_column(String(8))
     eliminado: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    requiere_verificacion: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))  # SC-001
     creado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_ahora)
     actualizado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_ahora)
 
