@@ -102,16 +102,18 @@ class AccidenteCrear(Entrada):
     id_tipo_robo: int
     id_colonia: int
     forma_accion: FormaAccion
+    requiere_verificacion: bool = False  # SC-001: marca informativa
 
     _fecha = field_validator("fecha_hecho")(_fecha_valida)
 
 
 class AccidenteActualizar(EntradaParcial):
-    NO_NULOS = frozenset({"fecha_hecho", "id_tipo_robo", "id_colonia", "forma_accion"})
+    NO_NULOS = frozenset({"fecha_hecho", "id_tipo_robo", "id_colonia", "forma_accion", "requiere_verificacion"})
     fecha_hecho: date | None = None
     id_tipo_robo: int | None = None
     id_colonia: int | None = None
     forma_accion: FormaAccion | None = None
+    requiere_verificacion: bool | None = None
 
     _fecha = field_validator("fecha_hecho")(_fecha_valida)
 
@@ -127,6 +129,7 @@ class AccidenteSalida(Salida):
     estado_colonia: EstadoColonia
     origen: Origen
     eliminado: bool
+    requiere_verificacion: bool
     creado_en: datetime
     actualizado_en: datetime
 
