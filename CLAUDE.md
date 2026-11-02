@@ -18,7 +18,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```
 api/         # FastAPI: app/ (routers, models, schemas, seed, etl/), alembic/, Dockerfile
 web/         # front estático: login.html, index.html, accidentes.html, js/ + nginx.conf + Dockerfile
-docs/        # plan, diagramas, reporte de estado, pruebas.md y pendientes.md
+pipeline/    # ML por lotes (perfil batch): pipeline/ (paquete), tests/, artefactos/ (en .gitignore), Dockerfile
+docs/        # plan, diagramas, reporte de estado, pruebas.md y pendientes.md; docs/ml/ decisiones y reportes del modelo
 prototipo/   # maquetas HTML de referencia visual; no se despliegan
 scripts/     # prueba_api.sh: secuencia repetible de pruebas de la API
 datos/       # CSV de la Fiscalía y colonias para el ETL; en .gitignore, no se sube
@@ -41,6 +42,17 @@ docker-compose.yml
 - Los datos de riesgo son simulados mientras no exista el modelo real; toda pantalla que los muestre lo indica de forma visible.
 - El front nunca muestra calle ni datos personales, y todo texto que viene de la API se escapa antes de insertarlo en el HTML.
 
+## Reglas del pipeline
+
+El ML vive en `pipeline/` y corre por lotes (servicio `pipeline` bajo el perfil `batch`: no arranca con `docker compose up`; es la única excepción a «todo corre con `docker compose up`»). Decisiones y motivos en `docs/ml/decisiones.md`.
+
+- Lee **solo** de `v_accidentes_activos`; escribe **solo** en `version_modelo` y `prediccion_riesgo`. Usa el rol `pipeline_ml` (migración `0004`), nunca el de la API.
+- Nunca se usan datos posteriores a la fecha que se predice (predecir D con datos hasta D-1; semana W con datos hasta el domingo anterior).
+- Toda corrida fija la semilla y guarda el hash del dataset.
+- Las pruebas del pipeline usan datos sintéticos, no los CSV reales ni la BD real.
+- Todos los módulos reciben `granularidad` (`dia` o `semana` ISO, de lunes a domingo; `config.GRANULARIDADES`), las pruebas se parametrizan con ambas y cada reporte de `docs/ml/` lleva un apartado por granularidad.
+- No agregues dependencias a `pipeline/requirements.txt` sin preguntar. El pipeline no importa nada de `api/`.
+
 ## Comandos frecuentes
 
 ```bash
@@ -53,11 +65,13 @@ docker compose exec api python -m app.seed                            # datos de
 docker compose exec api python -m app.etl.cargar                      # ETL de datos/*.csv (repetible)
 docker compose exec db psql -U <usuario> -d <base>                    # consola SQL
 scripts/prueba_api.sh                                                  # pruebas de la API vía nginx
+docker compose run --rm pipeline python -m pipeline.<módulo>          # ML por lotes (perfil batch)
+docker compose run --rm pipeline python -m pytest                     # pruebas del pipeline (datos sintéticos)
 ```
 
 - La `api` monta `api/app` y recarga sola con cada cambio de código. El front **no** se monta: tras editar `web/`, corre `docker compose up -d --build web` y recarga la página (el navegador puede conservar el JS anterior).
 - Recrear `web` puede reiniciar `api`; durante unos segundos todo responde 502/504 hasta que `api` esté lista (`/api/health`).
-- Variables de `.env` (no se sube a git): `POSTGRES_PASSWORD` y **`JWT_SECRET`** (mínimo 32 caracteres; p. ej. `openssl rand -hex 32`) son obligatorias; sin `JWT_SECRET` compose falla y la API no arranca. Con una clave nueva se invalidan las sesiones abiertas.
+- Variables de `.env` (no se sube a git): `POSTGRES_PASSWORD` y **`JWT_SECRET`** (mínimo 32 caracteres; p. ej. `openssl rand -hex 32`) son obligatorias; sin `JWT_SECRET` compose falla y la API no arranca. **`PIPELINE_ML_PASSWORD`** (8-64 caracteres; p. ej. `openssl rand -hex 16`) también es obligatoria: la migración `0004` crea con ella el rol `pipeline_ml`. Con una clave nueva se invalidan las sesiones abiertas.
 - Usuarios de ejemplo (`python -m app.seed`): `mando@ejemplo.mx`, `analista@ejemplo.mx` y `admin@ejemplo.mx`, todos con la contraseña `SEED_PASSWORD` (si no se define, el valor por defecto de `api/app/seed.py`; solo para desarrollo, ver R13).
 - `scripts/prueba_api.sh` inicia sesión con esos tres usuarios y comprueba 401/403/200 por rol además del CRUD. Es la prueba de regresión de la autenticación; córrela tras cualquier cambio de la API.
 
