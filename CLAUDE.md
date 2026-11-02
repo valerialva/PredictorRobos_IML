@@ -34,6 +34,10 @@ docker-compose.yml
 - No agregues dependencias sin preguntar.
 - Todo debe correr con `docker compose up`.
 - No instales nada en la máquina host (ni pip, ni npm, ni Postgres): todo corre dentro de contenedores.
+- Verificar siempre contra el stack real con docker compose. Si Docker no está disponible, detente y avísame; no uses servidores simulados ni des una tarea por terminada sin esa verificación.
+- El front no inventa endpoints, roles ni datos: si algo no existe en la API, se quita de la pantalla y se registra como pendiente o solicitud de cambio.
+- Los datos de riesgo son simulados mientras no exista el modelo real; toda pantalla que los muestre lo indica de forma visible.
+- El front nunca muestra calle ni datos personales, y todo texto que viene de la API se escapa antes de insertarlo en el HTML.
 
 ## Comandos frecuentes
 
@@ -47,6 +51,14 @@ docker compose exec api alembic revision --autogenerate -m "mensaje"   # nueva m
 docker compose exec api alembic upgrade head                          # aplicar migraciones
 docker compose exec db psql -U <usuario> -d <base>                    # consola SQL
 ```
+
+## MCP de base de datos
+
+`.mcp.json` define el servidor `postgres` (DBHub en Docker: `docker run -i --rm bytebase/dbhub`, sin `npx`). Se conecta a `host.docker.internal:5433` con el rol `claude_lector` (migración `0002`).
+
+- **El stack debe estar levantado** (`docker compose up -d`) para que el MCP funcione: usa el puerto 5433 publicado por `db` y el rol lo crea `alembic upgrade head` al arrancar `api`. Hace falta Docker Desktop (Windows/Mac) corriendo. Tras crear o editar `.mcp.json`, reinicia la sesión y aprueba el servidor.
+- Rol de solo lectura: `SELECT` sobre las tablas y `v_accidentes_activos`, sin `hash_password`. Contraseña de desarrollo por defecto `claude_lector_dev`, sobrescribible con `CLAUDE_LECTOR_PASSWORD` (compose y `.mcp.json` la leen; Claude Code no lee `.env`, expórtala en la shell).
+- Ojo: el rol también ve `robo_reportado` directo, o sea registros eliminados. Para conteos de vigentes consulta `v_accidentes_activos`.
 
 ## Estado del repo
 

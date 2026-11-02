@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "postgres": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm", "bytebase/dbhub",
+        "--transport", "stdio",
+        "--dsn", "postgres://claude_lector:${CLAUDE_LECTOR_PASSWORD:-claude_lector_dev}@host.docker.internal:5433/riesgo_robos?sslmode=disable"
+      ]
+    }
+  }
+}

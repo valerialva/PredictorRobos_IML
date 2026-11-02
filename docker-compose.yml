@@ -20,12 +20,14 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       WATCHFILES_FORCE_POLLING: "true"
+      CLAUDE_LECTOR_PASSWORD: ${CLAUDE_LECTOR_PASSWORD:-claude_lector_dev}  # rol de solo lectura (migración 0002)
     ports:
       - "8000:8000"
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     volumes:
       - ./api/app:/app/app
       - ./api/alembic:/app/alembic
+      - ./datos:/app/datos  # CSV de la Fiscalía y colonias para el ETL (python -m app.etl.cargar)
     depends_on:
       db:
         condition: service_healthy
