@@ -48,6 +48,14 @@ docker compose exec api alembic upgrade head                          # aplicar 
 docker compose exec db psql -U <usuario> -d <base>                    # consola SQL
 ```
 
+## MCP de base de datos
+
+`.mcp.json` define el servidor `postgres` (DBHub en Docker: `docker run -i --rm bytebase/dbhub`, sin `npx`). Se conecta a `host.docker.internal:5433` con el rol `claude_lector` (migración `0002`).
+
+- **El stack debe estar levantado** (`docker compose up -d`) para que el MCP funcione: usa el puerto 5433 publicado por `db` y el rol lo crea `alembic upgrade head` al arrancar `api`. Hace falta Docker Desktop (Windows/Mac) corriendo. Tras crear o editar `.mcp.json`, reinicia la sesión y aprueba el servidor.
+- Rol de solo lectura: `SELECT` sobre las tablas y `v_accidentes_activos`, sin `hash_password`. Contraseña de desarrollo por defecto `claude_lector_dev`, sobrescribible con `CLAUDE_LECTOR_PASSWORD` (compose y `.mcp.json` la leen; Claude Code no lee `.env`, expórtala en la shell).
+- Ojo: el rol también ve `robo_reportado` directo, o sea registros eliminados. Para conteos de vigentes consulta `v_accidentes_activos`.
+
 ## Estado del repo
 
 Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo a la decisión que estima un índice de riesgo de robos reportados por colonia y periodo, más un módulo CRUD de «accidentes» (robos reportados). **Todavía no hay backend, ETL ni modelo implementados**; solo documentación, un esquema SQL y un prototipo estático. No hay build, lint ni tests.
