@@ -74,11 +74,13 @@ def candidato_baseline(granularidad: str) -> Candidato:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--granularidad", choices=config.GRANULARIDADES, required=True)
-    g = parser.parse_args().granularidad
-    panel, _ = construir_panel(leer_vista(crear_engine()), g)
+    parser.add_argument("--hasta", help="último día con datos (YYYY-MM-DD); por defecto, el corte automático")
+    args = parser.parse_args()
+    g = args.granularidad
+    panel, reporte = construir_panel(leer_vista(crear_engine()), g, args.hasta)
     variables = construir_variables(etiquetar(panel, g), g)
     resultados = evaluar(variables, g, {"BASELINE_PROMEDIO": candidato_baseline(g)})
-    print(f"granularidad={g} k={config.K_EVALUACION} hash_dataset={hash_panel(panel)}")
+    print(f"granularidad={g} k={config.K_EVALUACION} corte={reporte['corte']} hash_dataset={hash_panel(panel)}")
     print(resultados.round(4).to_string(index=False))
 
 

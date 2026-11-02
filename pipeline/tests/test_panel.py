@@ -65,3 +65,33 @@ def test_hash_estable_y_sensible_al_contenido(granularidad: str) -> None:
 def test_sin_registros_validos_falla() -> None:
     with pytest.raises(ValueError):
         construir_panel(registros(("2026-01-05", None, "SIN_COLONIA")), "dia")
+
+
+def serie_mensual(registros_por_mes: dict[str, int]) -> pd.DataFrame:
+    filas = [(f"{mes}-{1 + i % 28:02d}", 10, "VALIDADA") for mes, n in registros_por_mes.items() for i in range(n)]
+    return registros(*filas)
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_corte_automatico_ignora_el_mes_final_casi_vacio(granularidad: str) -> None:
+    datos = serie_mensual({"2026-01": 60, "2026-02": 60, "2026-03": 56, "2026-04": 2})
+    panel, reporte = construir_panel(datos, granularidad)
+    assert reporte["corte_automatico"] is True
+    assert reporte["corte"] == "2026-03-28"
+    assert reporte["registros_despues_del_corte"] == 2
+    assert panel["periodo"].max() <= pd.Timestamp("2026-03-28")
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_hasta_explicito_manda_sobre_el_automatico(granularidad: str) -> None:
+    datos = serie_mensual({"2026-01": 60, "2026-02": 60, "2026-03": 60})
+    panel, reporte = construir_panel(datos, granularidad, hasta="2026-02-28")
+    assert reporte["corte_automatico"] is False and reporte["corte"] == "2026-02-28"
+    assert reporte["registros_despues_del_corte"] == 60
+    assert panel["periodo"].max() <= pd.Timestamp("2026-02-28")
+    assert reporte["registros_en_panel"] + reporte["registros_en_periodo_incompleto"] == 120
+
+
+def test_hasta_anterior_a_todos_los_datos_falla() -> None:
+    with pytest.raises(ValueError):
+        construir_panel(DATOS, "dia", hasta="2025-12-31")
