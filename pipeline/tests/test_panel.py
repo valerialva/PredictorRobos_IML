@@ -2,14 +2,24 @@ import pandas as pd
 import pytest
 
 from pipeline import config
-from pipeline.panel import construir_panel, hash_panel, periodo_de
+from pipeline.panel import CONSULTA, construir_panel, hash_panel, periodo_de
 
 
-def registros(*filas: tuple[str, int | None, str]) -> pd.DataFrame:
-    return pd.DataFrame(
-        [{"fecha_hecho": pd.Timestamp(f), "id_colonia": c, "estado_colonia": e, "id_tipo_robo": 1, "forma_accion": None}
-         for f, c, e in filas]
-    )
+NOMBRES_TIPO = {1: "ROBO A CASA HABITACIÓN", 2: "ROBO A MOTOCICLETA", 3: "ROBO A NEGOCIO", 4: "ROBO A TRANSEÚNTE",
+                5: "ROBO DE AUTOPARTES", 6: "ROBO DE VEHÍCULO", 7: "ROBOS DIVERSOS"}
+COLUMNAS_TIPO = ["robos_tipo_casa_habitacion", "robos_tipo_motocicleta", "robos_tipo_negocio", "robos_tipo_transeunte",
+                 "robos_tipo_autopartes", "robos_tipo_vehiculo", "robos_tipo_diversos"]
+
+
+def registros(*filas: tuple) -> pd.DataFrame:
+    """Cada fila: (fecha, id_colonia, estado[, id_tipo_robo[, forma_accion]]); por defecto tipo 1 y SIN_VIOLENCIA."""
+    salida = []
+    for fila in filas:
+        tipo = fila[3] if len(fila) > 3 else 1
+        forma = fila[4] if len(fila) > 4 else "SIN_VIOLENCIA"
+        salida.append({"fecha_hecho": pd.Timestamp(fila[0]), "id_colonia": fila[1], "estado_colonia": fila[2],
+                       "id_tipo_robo": tipo, "tipo_robo": NOMBRES_TIPO[tipo], "forma_accion": forma})
+    return pd.DataFrame(salida)
 
 
 # Lunes 2026-01-05 a domingo 2026-01-11, y lunes 2026-01-12 (miércoles 14 es la fecha más reciente)
@@ -95,3 +105,81 @@ def test_hasta_explicito_manda_sobre_el_automatico(granularidad: str) -> None:
 def test_hasta_anterior_a_todos_los_datos_falla() -> None:
     with pytest.raises(ValueError):
         construir_panel(DATOS, "dia", hasta="2025-12-31")
+
+
+# Dos semanas completas (lunes 2026-01-05 a domingo 2026-01-18), los 7 tipos y conteos conocidos
+V, S = "CON_VIOLENCIA", "SIN_VIOLENCIA"
+DATOS_TIPOS = registros(
+    ("2026-01-05", 10, "VALIDADA", 1, V), ("2026-01-05", 10, "VALIDADA", 3, S), ("2026-01-07", 10, "VALIDADA", 7, S),
+    ("2026-01-12", 10, "VALIDADA", 2, V), ("2026-01-06", 20, "VALIDADA", 4, S), ("2026-01-14", 20, "VALIDADA", 5, V),
+    ("2026-01-18", 20, "VALIDADA", 6, S),
+    ("2026-01-08", None, "SIN_COLONIA", 1, V), ("2026-01-09", None, "AMBIGUA", 2, S),
+)
+COLUMNAS = ["id_colonia", "periodo", "robos", *COLUMNAS_TIPO, "robos_con_violencia", "robos_sin_violencia"]
+
+
+def esperado(filas: dict[tuple[int, str], dict[str, int]], granularidad: str) -> pd.DataFrame:
+    """Panel completo esperado: ceros salvo los conteos indicados por (colonia, periodo)."""
+    periodos = pd.date_range("2026-01-05", "2026-01-18", freq="D" if granularidad == "dia" else "7D")
+    malla = pd.MultiIndex.from_product([[10, 20], periodos], names=["id_colonia", "periodo"]).to_frame(index=False)
+    for columna in COLUMNAS[2:]:
+        malla[columna] = 0
+    for (colonia, fecha), conteos in filas.items():
+        for columna, n in conteos.items():
+            malla.loc[(malla["id_colonia"] == colonia) & (malla["periodo"] == pd.Timestamp(fecha)), columna] = n
+    return malla
+
+
+CONTEOS = {
+    "dia": {
+        (10, "2026-01-05"): {"robos": 2, "robos_tipo_casa_habitacion": 1, "robos_tipo_negocio": 1, "robos_con_violencia": 1, "robos_sin_violencia": 1},
+        (10, "2026-01-07"): {"robos": 1, "robos_tipo_diversos": 1, "robos_sin_violencia": 1},
+        (10, "2026-01-12"): {"robos": 1, "robos_tipo_motocicleta": 1, "robos_con_violencia": 1},
+        (20, "2026-01-06"): {"robos": 1, "robos_tipo_transeunte": 1, "robos_sin_violencia": 1},
+        (20, "2026-01-14"): {"robos": 1, "robos_tipo_autopartes": 1, "robos_con_violencia": 1},
+        (20, "2026-01-18"): {"robos": 1, "robos_tipo_vehiculo": 1, "robos_sin_violencia": 1},
+    },
+    "semana": {
+        (10, "2026-01-05"): {"robos": 3, "robos_tipo_casa_habitacion": 1, "robos_tipo_negocio": 1, "robos_tipo_diversos": 1,
+                             "robos_con_violencia": 1, "robos_sin_violencia": 2},
+        (20, "2026-01-05"): {"robos": 1, "robos_tipo_transeunte": 1, "robos_sin_violencia": 1},
+        (10, "2026-01-12"): {"robos": 1, "robos_tipo_motocicleta": 1, "robos_con_violencia": 1},
+        (20, "2026-01-12"): {"robos": 2, "robos_tipo_autopartes": 1, "robos_tipo_vehiculo": 1,
+                             "robos_con_violencia": 1, "robos_sin_violencia": 1},
+    },
+}
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_columnas_y_conteos_conocidos(granularidad: str) -> None:
+    panel, _ = construir_panel(DATOS_TIPOS, granularidad)
+    assert list(panel.columns) == COLUMNAS
+    pd.testing.assert_frame_equal(
+        panel.reset_index(drop=True), esperado(CONTEOS[granularidad], granularidad), check_dtype=False)
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_total_es_suma_de_tipos_y_de_formas(granularidad: str) -> None:
+    panel, _ = construir_panel(DATOS_TIPOS, granularidad)
+    assert (panel["robos"] == panel[COLUMNAS_TIPO].sum(axis=1)).all()
+    assert (panel["robos"] == panel["robos_con_violencia"] + panel["robos_sin_violencia"]).all()
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_sin_forma_accion_cuenta_en_el_total_y_se_reporta(granularidad: str) -> None:
+    datos = pd.concat([DATOS_TIPOS, registros(("2026-01-10", 10, "VALIDADA", 3, None))], ignore_index=True)
+    panel, reporte = construir_panel(datos, granularidad)
+    assert reporte["registros_sin_forma_accion"] == 1
+    assert panel["robos"].sum() == 8 and panel["robos_tipo_negocio"].sum() == 2
+    assert (panel["robos_con_violencia"] + panel["robos_sin_violencia"]).sum() == 7
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_reporta_registros_fuera_del_modelo(granularidad: str) -> None:
+    _, reporte = construir_panel(DATOS_TIPOS, granularidad)
+    assert reporte["excluidos_sin_colonia"] == 2
+    assert reporte["excluidos_por_estado"] == {"SIN_COLONIA": 1, "AMBIGUA": 1}
+
+
+def test_la_consulta_lee_solo_la_vista() -> None:
+    assert "v_accidentes_activos" in CONSULTA and "robo_reportado" not in CONSULTA
