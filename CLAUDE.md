@@ -34,6 +34,7 @@ docker-compose.yml
 - No agregues dependencias sin preguntar.
 - Todo debe correr con `docker compose up`.
 - No instales nada en la máquina host (ni pip, ni npm, ni Postgres): todo corre dentro de contenedores.
+- Verificar siempre contra el stack real con docker compose. Si Docker no está disponible, detente y avísame; no uses servidores simulados ni des una tarea por terminada sin esa verificación.
 
 ## Comandos frecuentes
 
