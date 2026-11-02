@@ -1,0 +1,182 @@
+"""Esquemas Pydantic: entrada (extra="forbid", RN3) y salida separadas. Nombres como en la BD."""
+from datetime import date, datetime
+from typing import Annotated, Any, ClassVar, Generic, Literal, TypeVar
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+T = TypeVar("T")
+FormaAccion = Literal["CON_VIOLENCIA", "SIN_VIOLENCIA"]
+Origen = Literal["FISCALIA", "CSV", "ENCUESTA"]
+EstadoColonia = Literal["VALIDADA", "AMBIGUA", "SIN_COLONIA"]
+Horizonte = Literal["DIA", "SEMANA", "MES"]
+NivelPrioridad = Literal["BAJO", "MODERADO", "ALTO", "MUY_ALTO"]
+Latitud = Annotated[float, Field(ge=20.80, le=21.40)]  # caja aproximada de León (ck_colonia_*)
+Longitud = Annotated[float, Field(ge=-102.00, le=-101.35)]
+
+
+class Entrada(BaseModel):
+    """Rechaza cualquier campo no declarado (calle, datos personales, origen...)."""
+    model_config = ConfigDict(extra="forbid")
+
+
+class EntradaParcial(Entrada):
+    """PATCH: al menos un campo, y los no nulables no admiten null explícito."""
+    NO_NULOS: ClassVar[frozenset[str]] = frozenset()
+
+    @model_validator(mode="after")
+    def _revisar(self) -> "EntradaParcial":
+        if not self.model_fields_set:
+            raise ValueError("Indique al menos un campo a modificar.")
+        for campo in self.model_fields_set & self.NO_NULOS:
+            if getattr(self, campo) is None:
+                raise ValueError(f"{campo} no admite null.")
+        return self
+
+
+class Salida(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+
+class Pagina(BaseModel, Generic[T]):
+    items: list[T]
+    total: int
+    page: int
+    page_size: int
+
+
+# ---------- Colonias ----------
+class ColoniaCrear(Entrada):
+    nombre_oficial: str = Field(min_length=1, max_length=150)
+    latitud: Latitud | None = None
+    longitud: Longitud | None = None
+    clave_cartografica: str | None = Field(default=None, max_length=30)
+    cartografia_validada: bool = False
+
+    @model_validator(mode="after")
+    def _lat_lon_juntas(self) -> "ColoniaCrear":
+        if (self.latitud is None) != (self.longitud is None):
+            raise ValueError("latitud y longitud deben venir juntas o ninguna.")
+        return self
+
+
+class ColoniaActualizar(EntradaParcial):
+    NO_NULOS = frozenset({"nombre_oficial", "cartografia_validada", "activa"})
+    nombre_oficial: str | None = Field(default=None, min_length=1, max_length=150)
+    latitud: Latitud | None = None
+    longitud: Longitud | None = None
+    clave_cartografica: str | None = Field(default=None, max_length=30)
+    cartografia_validada: bool | None = None
+    activa: bool | None = None
+
+
+class ColoniaSalida(Salida):
+    id_colonia: int
+    nombre_oficial: str
+    nombre_normalizado: str
+    latitud: float | None
+    longitud: float | None
+    clave_cartografica: str | None
+    cartografia_validada: bool
+    activa: bool
+
+
+class TipoRoboSalida(Salida):
+    id_tipo_robo: int
+    clave: str
+    nombre: str
+
+
+# ---------- Accidentes (robo_reportado) ----------
+def _fecha_valida(valor: date | None) -> date | None:
+    if valor is None:
+        return valor
+    if valor > date.today():
+        raise ValueError("no puede ser una fecha futura.")
+    if valor < date(2020, 1, 1):
+        raise ValueError("no puede ser anterior a 2020-01-01.")
+    return valor
+
+
+class AccidenteCrear(Entrada):
+    fecha_hecho: date
+    id_tipo_robo: int
+    id_colonia: int
+    forma_accion: FormaAccion
+
+    _fecha = field_validator("fecha_hecho")(_fecha_valida)
+
+
+class AccidenteActualizar(EntradaParcial):
+    NO_NULOS = frozenset({"fecha_hecho", "id_tipo_robo", "id_colonia", "forma_accion"})
+    fecha_hecho: date | None = None
+    id_tipo_robo: int | None = None
+    id_colonia: int | None = None
+    forma_accion: FormaAccion | None = None
+
+    _fecha = field_validator("fecha_hecho")(_fecha_valida)
+
+
+class AccidenteSalida(Salida):
+    id_robo: int
+    fecha_hecho: date
+    id_tipo_robo: int
+    tipo_robo: str
+    id_colonia: int | None
+    colonia: str | None
+    forma_accion: FormaAccion | None
+    estado_colonia: EstadoColonia
+    origen: Origen
+    eliminado: bool
+    creado_en: datetime
+    actualizado_en: datetime
+
+
+class HistorialSalida(Salida):
+    id_historial: int
+    id_robo: int
+    id_usuario: int
+    accion: Literal["CREAR", "MODIFICAR", "ELIMINAR", "RESTAURAR"]
+    valores_anteriores: dict[str, Any] | None
+    valores_nuevos: dict[str, Any] | None
+    motivo: str | None
+    ocurrido_en: datetime
+
+
+# ---------- Simulados: predicciones y estado del modelo ----------
+class VariableInfluyente(BaseModel):
+    variable: str
+    peso: float
+
+
+class PrediccionSimulada(BaseModel):
+    """Misma estructura que prediccion_riesgo + datos de version_modelo (como v_ranking_activo)."""
+    id_colonia: int
+    colonia: str
+    fecha_objetivo: date
+    horizonte: Horizonte
+    score_riesgo: float = Field(ge=0, le=100)
+    nivel_prioridad: NivelPrioridad
+    posicion_ranking: int = Field(ge=1)
+    en_top_k: bool
+    variables_influyentes: list[VariableInfluyente]
+    modelo: str
+    version_modelo: str
+    version_dataset: str
+
+
+class PrediccionesSalida(BaseModel):
+    simulado: Literal[True] = True
+    aviso: str
+    fecha_objetivo: date
+    horizonte: Horizonte
+    predicciones: list[PrediccionSimulada]
+
+
+class ModeloEstadoSalida(BaseModel):
+    simulado: Literal[True] = True
+    aviso: str
+    modelo: str
+    version_modelo: str
+    version_dataset: str
+    entrenado_en: datetime
+    desactualizado: bool
