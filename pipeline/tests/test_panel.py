@@ -183,3 +183,80 @@ def test_reporta_registros_fuera_del_modelo(granularidad: str) -> None:
 
 def test_la_consulta_lee_solo_la_vista() -> None:
     assert "v_accidentes_activos" in CONSULTA and "robo_reportado" not in CONSULTA
+
+
+# ---- Panel semanal = suma del panel diario (semanas completas, de lunes a domingo) ----
+LUNES = pd.Timestamp("2026-01-05")  # 4 semanas completas: 2026-01-05 a 2026-02-01
+ROBOS_SEMANA = {  # (colonia, índice de semana) -> robos; lo que falta vale 0
+    (10, 0): 1, (10, 1): 2, (10, 2): 3, (10, 3): 4,
+    (20, 0): 2, (20, 1): 3, (20, 2): 4, (20, 3): 1,
+    (30, 0): 3, (30, 2): 1, (30, 3): 2,  # la colonia 30 no tiene robos la semana 1
+}
+
+
+def datos_semanales() -> pd.DataFrame:
+    """4 semanas completas de 3 colonias, más un sábado suelto antes y un miércoles suelto después."""
+    filas = [((LUNES + pd.to_timedelta(7 * semana + k, unit="D")).strftime("%Y-%m-%d"), colonia, "VALIDADA")
+             for (colonia, semana), n in ROBOS_SEMANA.items() for k in range(n)]
+    filas += [("2026-01-03", 10, "VALIDADA"), ("2026-02-04", 20, "VALIDADA"), ("2026-01-10", None, "SIN_COLONIA")]
+    return registros(*filas)
+
+
+def semanal() -> tuple[pd.DataFrame, dict]:
+    return construir_panel(datos_semanales(), "semana", hasta="2026-02-04")
+
+
+def test_semanal_caso_sintetico_3_colonias_por_4_semanas() -> None:
+    panel, _ = semanal()
+    assert len(panel) == 3 * 4
+    esperado = [ROBOS_SEMANA.get((c, s), 0) for c in (10, 20, 30) for s in range(4)]
+    assert panel["robos"].tolist() == esperado
+    assert panel["periodo"].tolist() == [LUNES + pd.to_timedelta(7 * s, unit="D") for _ in range(3) for s in range(4)]
+    assert (panel["periodo"].dt.weekday == 0).all()  # el periodo es el lunes
+    assert (panel["robos"] == 0).sum() == 1  # la semana sin robos de la colonia 30 sí aparece
+
+
+def test_semanal_sin_duplicados_y_filas_son_colonias_por_semanas() -> None:
+    panel, reporte = semanal()
+    assert not panel.duplicated(["id_colonia", "periodo"]).any()
+    assert len(panel) == reporte["colonias"] * reporte["periodos"] == 12
+
+
+def test_semanal_es_la_suma_de_los_7_dias_del_panel_diario() -> None:
+    semanas, _ = semanal()
+    dias, _ = construir_panel(datos_semanales(), "dia", hasta="2026-02-04")
+    dias["periodo"] = periodo_de(dias["periodo"], "semana")
+    suma = dias.groupby(["id_colonia", "periodo"], as_index=False).sum()
+    suma = suma.merge(semanas[["id_colonia", "periodo"]])  # solo las semanas completas
+    pd.testing.assert_frame_equal(semanas.reset_index(drop=True), suma, check_dtype=False)
+
+
+def test_semanal_descarta_semanas_incompletas_del_inicio_y_del_final_y_las_reporta() -> None:
+    panel, reporte = semanal()
+    assert panel["periodo"].min() == LUNES and panel["periodo"].max() == LUNES + pd.to_timedelta(21, unit="D")
+    assert reporte["semanas_descartadas"] == {
+        "inicio": {"semanas": 1, "desde": "2025-12-29", "hasta": "2026-01-04", "registros": 1},
+        "final": {"semanas": 1, "desde": "2026-02-02", "hasta": "2026-02-08", "registros": 1},
+    }
+    assert reporte["registros_en_periodo_incompleto"] == 2
+    assert reporte["registros_en_panel"] == sum(ROBOS_SEMANA.values())
+
+
+def test_semanal_sin_semanas_incompletas_no_descarta_nada() -> None:
+    datos = registros(*[(f"2026-01-{d:02d}", 10, "VALIDADA") for d in range(5, 19)])  # lunes 5 a domingo 18
+    panel, reporte = construir_panel(datos, "semana")
+    assert len(panel) == 2
+    assert reporte["semanas_descartadas"] == {"inicio": {"semanas": 0}, "final": {"semanas": 0}}
+
+
+def test_semanal_aplica_las_mismas_reglas_de_colonias_que_el_diario() -> None:
+    semanas, reporte = semanal()
+    dias, reporte_dia = construir_panel(datos_semanales(), "dia", hasta="2026-02-04")
+    assert set(semanas["id_colonia"]) == set(dias["id_colonia"]) == {10, 20, 30}
+    assert reporte["excluidos_sin_colonia"] == reporte_dia["excluidos_sin_colonia"] == 1
+    assert reporte["excluidos_por_estado"] == {"SIN_COLONIA": 1}
+
+
+def test_semanal_sin_una_semana_completa_falla() -> None:
+    with pytest.raises(ValueError):
+        construir_panel(registros(("2026-01-06", 10, "VALIDADA"), ("2026-01-08", 10, "VALIDADA")), "semana")
