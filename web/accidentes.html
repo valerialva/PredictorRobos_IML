@@ -131,7 +131,7 @@ tailwind.config = {
 <div class="flex flex-col gap-1"><label class="font-label-sm text-label-sm text-on-surface-variant" for="fOrden">Orden por fecha</label>
 <select class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-2 px-space-md text-title-sm" id="fOrden">
 <option value="desc">Más recientes primero</option><option value="asc">Más antiguos primero</option></select></div>
-<label class="flex items-center gap-space-xs font-title-sm text-title-sm text-on-surface-variant pb-2 cursor-pointer"><input class="rounded border-outline-variant text-primary focus:ring-0" id="fEliminados" type="checkbox">Mostrar eliminados</label>
+<label class="flex items-center gap-space-xs font-title-sm text-title-sm text-on-surface-variant pb-2 cursor-pointer"><input class="rounded border-outline-variant text-primary focus:ring-0" id="fEliminados" type="checkbox">Solo eliminados</label>
 </div>
 <div class="flex flex-wrap items-center justify-between gap-space-md mt-space-lg">
 <p class="font-label-md text-label-md text-error min-h-4" id="filtrosError" role="alert"></p>
@@ -244,7 +244,7 @@ tailwind.config = {
 <p class="font-label-sm text-label-sm text-on-surface-variant mt-1">Entre 5 y 200 caracteres. Queda en el historial. <span id="eContador">0/200</span></p></div>
 <div class="p-space-md rounded-lg bg-surface-container text-on-surface-variant font-label-md text-label-md flex items-start gap-space-sm border border-outline-variant/20">
 <span class="material-symbols-outlined text-primary text-lg shrink-0">info</span>
-<span>El registro deja de aparecer en el listado normal, el panel y el entrenamiento. Podrá restaurarse desde «Mostrar eliminados».</span>
+<span>El registro deja de aparecer en el listado normal, el panel y el entrenamiento. Podrá restaurarse desde «Solo eliminados».</span>
 </div>
 <p class="font-label-md text-label-md text-error min-h-4" id="eliminarError" role="alert"></p>
 <div class="flex items-center justify-end gap-space-sm">
@@ -252,6 +252,23 @@ tailwind.config = {
 <button class="inline-flex items-center gap-space-xs px-space-xl py-2.5 rounded-lg bg-error text-white font-title-sm text-title-sm shadow-sm hover:opacity-90 transition-all cursor-pointer disabled:opacity-50" id="btnEliminar" type="submit"><span class="material-symbols-outlined text-lg">delete</span>Eliminar registro</button>
 </div>
 </form>
+</div>
+</div>
+
+<!-- MODAL: confirmar restauración -->
+<div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-space-md hidden" id="modalRestaurar">
+<div class="bg-surface-container-lowest w-full max-w-md rounded-2xl shadow-xl overflow-hidden flex flex-col">
+<div class="px-space-lg py-space-md flex items-center justify-between border-b border-surface-container">
+<h3 class="font-title-lg text-title-lg" id="restaurarTitulo">Restaurar registro</h3>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer" data-cerrar type="button" aria-label="Cerrar"><span class="material-symbols-outlined text-xl">close</span></button>
+</div>
+<div class="p-space-lg flex flex-col gap-space-md">
+<p class="font-body-md text-body-md">El registro volverá al listado normal, al panel y al entrenamiento. Queda anotado en el historial.</p>
+<div class="flex items-center justify-end gap-space-sm">
+<button class="px-space-lg py-2.5 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors font-title-sm text-title-sm cursor-pointer" data-cerrar type="button">Cancelar</button>
+<button class="inline-flex items-center gap-space-xs px-space-xl py-2.5 rounded-lg bg-primary text-white font-title-sm text-title-sm shadow-sm hover:opacity-90 transition-all cursor-pointer disabled:opacity-50" id="btnRestaurar" type="button"><span class="material-symbols-outlined text-lg">restore_from_trash</span>Restaurar</button>
+</div>
+</div>
 </div>
 </div>
 

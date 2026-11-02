@@ -62,7 +62,7 @@ function leerFiltros() {
   return {
     desde: v("fDesde"), hasta: v("fHasta"), id_colonia: v("fColonia"), id_tipo_robo: v("fTipo"),
     origen: v("fOrigen"), estado_colonia: v("fEstadoColonia"), orden: $("fOrden").value,
-    incluir_eliminados: $("fEliminados").checked ? true : undefined,
+    solo_eliminados: $("fEliminados").checked ? true : undefined,
   };
 }
 
@@ -297,12 +297,23 @@ async function confirmarEliminar(evento) {
   }
 }
 
-async function restaurar(id) {
+function abrirRestaurar(id) {
+  est.restaurando = id;
+  $("restaurarTitulo").textContent = `Restaurar accidente #${id}`;
+  abrir("modalRestaurar");
+}
+
+async function restaurar() {
+  const id = est.restaurando;
+  $("btnRestaurar").disabled = true;
   try {
     await Api.restaurarAccidente(id);
     toast(`Accidente #${id} restaurado.`);
   } catch (e) {
     toast(e.message, "error");
+  } finally {
+    $("btnRestaurar").disabled = false;
+    cerrar("modalRestaurar");
   }
   cargarLista();
 }
@@ -330,6 +341,7 @@ function iniciar() {
   $("btnNuevo").addEventListener("click", () => abrirFormulario(null));
   $("formAccidente").addEventListener("submit", guardar);
   $("formEliminar").addEventListener("submit", confirmarEliminar);
+  $("btnRestaurar").addEventListener("click", restaurar);
   $("eMotivo").addEventListener("input", (e) => { $("eContador").textContent = `${e.target.value.length}/200`; });
 
   $("tablaCuerpo").addEventListener("click", (e) => {
@@ -343,15 +355,15 @@ function iniciar() {
       historial: () => verHistorial(id),
       editar: () => fila && abrirFormulario(fila),
       eliminar: () => fila && abrirEliminar(fila),
-      restaurar: () => restaurar(id),
+      restaurar: () => abrirRestaurar(id),
     })[boton.dataset.accion]?.();
   });
 
-  for (const modal of ["modalForm", "modalDetalle", "modalEliminar", "modalHistorial"]) {
+  for (const modal of ["modalForm", "modalDetalle", "modalEliminar", "modalRestaurar", "modalHistorial"]) {
     $(modal).addEventListener("click", (e) => { if (e.target === $(modal) || e.target.closest("[data-cerrar]")) cerrar(modal); });
   }
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") ["modalForm", "modalDetalle", "modalEliminar", "modalHistorial"].forEach(cerrar);
+    if (e.key === "Escape") ["modalForm", "modalDetalle", "modalEliminar", "modalRestaurar", "modalHistorial"].forEach(cerrar);
   });
 
   $("fDesde").max = $("fHasta").max = hoyISO();
