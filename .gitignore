@@ -7,3 +7,6 @@ datos/
 __pycache__/
 *.pyc
 .DS_Store
+
+# Artefactos del modelo (pipeline/)
+pipeline/artefactos/
