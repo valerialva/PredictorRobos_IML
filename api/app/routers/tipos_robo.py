@@ -5,11 +5,11 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..deps import get_db
+from ..deps import get_db, usuario_actual
 from ..models import TipoRobo
 from ..schemas import TipoRoboSalida
 
-router = APIRouter(prefix="/tipos-robo", tags=["Catálogos"])
+router = APIRouter(prefix="/tipos-robo", tags=["Catálogos"], dependencies=[Depends(usuario_actual)])
 
 
 @router.get("", response_model=list[TipoRoboSalida])

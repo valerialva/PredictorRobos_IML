@@ -1,5 +1,7 @@
 # Pruebas del flujo completo (front + API real)
 
+> **Nota (2026-11-02):** este recorrido y sus capturas se hicieron **antes** de agregar la autenticación. Hoy cada página exige iniciar sesión (`login.html`) y los botones dependen del rol; las capturas corresponden al rol de administrador de datos, que ve todo. La verificación de la autenticación (los tres roles, 401/403 y token inválido) está en [pendientes.md](pendientes.md), riesgo R1, y se repite con `scripts/prueba_api.sh`.
+
 Recorrido manual en el navegador contra el stack real (`docker compose up`: `web`, `api`, `db`) en `http://localhost:8080`, el 2 de noviembre de 2026. Las capturas están en [`docs/pruebas/`](pruebas/).
 
 **Resultado: los 11 pasos pasan.** Antes de esta ronda había dos desviaciones (pasos 5 y 11); los cambios que las corrigen están al final.

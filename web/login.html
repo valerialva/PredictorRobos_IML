@@ -1,0 +1,109 @@
+<!DOCTYPE html><html lang="es"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Iniciar sesión — León, Guanajuato</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<style>
+@layer base {
+  html, body { margin: 0; padding: 0; }
+  body { overscroll-behavior: none; }
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f2ede5; }
+::-webkit-scrollbar-thumb { background: #c4c6d1; border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: #747780; }
+</style>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      "colors": {
+        "surface-container": "#f2ede5",
+        "primary-container": "#1b3b6f",
+        "secondary-container": "#bbcffd",
+        "outline": "#747780",
+        "surface-container-low": "#f8f3eb",
+        "secondary": "#4b5e86",
+        "error": "#ba1a1a",
+        "background": "#fef9f0",
+        "surface-container-high": "#ede7df",
+        "surface-container-highest": "#e7e2da",
+        "on-surface": "#1d1c17",
+        "primary": "#002555",
+        "surface-container-lowest": "#ffffff",
+        "on-surface-variant": "#43474f",
+        "error-container": "#ffdad6",
+        "outline-variant": "#c4c6d1"
+      },
+      "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" },
+      "spacing": {
+        "space-sm": "0.5rem", "space-md": "0.75rem", "margin": "1.25rem", "space-lg": "1rem",
+        "space-xs": "0.25rem", "margin-lg": "2rem", "space-xl": "1.5rem"
+      },
+      "fontFamily": {
+        "body-md": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "headline-md": ["Plus Jakarta Sans"],
+        "label-sm": ["Plus Jakarta Sans"], "title-sm": ["Plus Jakarta Sans"], "title-lg": ["Plus Jakarta Sans"],
+        "data-mono": ["Plus Jakarta Sans"]
+      },
+      "fontSize": {
+        "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+        "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+        "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }],
+        "title-sm": ["14px", { "lineHeight": "20px", "fontWeight": "600" }],
+        "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+        "title-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600" }],
+        "data-mono": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+      }
+    }
+  }
+}
+</script>
+</head>
+<body class="bg-background font-body-md text-on-surface antialiased min-h-screen flex flex-col selection:bg-secondary-container selection:text-primary">
+<header class="bg-[#1F4B7A] shadow-md border-b border-[#16375A]">
+<div class="h-16 max-w-[1920px] mx-auto px-margin-lg flex items-center gap-space-md">
+<div class="h-10 w-10 rounded-lg bg-surface-container-lowest text-[#1F4B7A] flex items-center justify-center shadow-xs shrink-0">
+<span class="material-symbols-outlined text-2xl">account_balance</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs">
+<h1 class="font-title-lg text-title-lg text-white tracking-tight leading-snug">Mapa de riesgo estimado de robos reportados</h1>
+<span class="hidden sm:inline-flex items-center px-space-xs py-0.5 rounded text-label-sm font-label-sm bg-white/15 text-white border border-white/20">Académico</span>
+</div>
+<p class="font-label-sm text-label-sm text-white/80 leading-tight">León, Guanajuato · Proyecto académico</p>
+</div>
+</div>
+</header>
+
+<main class="flex-1 flex items-center justify-center px-margin-lg py-margin-lg">
+<form class="w-full max-w-sm bg-surface-container-lowest rounded-2xl shadow-xl border border-outline-variant/30 p-space-xl flex flex-col gap-space-lg" id="formLogin" novalidate>
+<div class="flex items-center gap-space-md">
+<div class="h-12 w-12 rounded-xl bg-primary-container text-white flex items-center justify-center shadow-sm"><span class="material-symbols-outlined text-2xl">lock</span></div>
+<div>
+<h2 class="font-headline-md text-headline-md text-on-surface tracking-tight">Iniciar sesión</h2>
+<p class="font-body-md text-body-md text-on-surface-variant">Acceso para personal autorizado</p>
+</div>
+</div>
+<p class="hidden p-space-md rounded-lg bg-surface-container text-on-surface-variant font-label-md text-label-md border border-outline-variant/20" id="loginMotivo" role="status"></p>
+<div><label class="block font-title-sm text-title-sm mb-1.5" for="correo">Correo</label>
+<input autocomplete="username" autofocus class="w-full rounded-lg bg-surface-container-low border border-outline-variant/30 py-2.5 px-space-md" id="correo" inputmode="email" maxlength="254" type="text"></div>
+<div><label class="block font-title-sm text-title-sm mb-1.5" for="password">Contraseña</label>
+<input autocomplete="current-password" class="w-full rounded-lg bg-surface-container-low border border-outline-variant/30 py-2.5 px-space-md" id="password" maxlength="128" type="password"></div>
+<p class="font-label-md text-label-md text-error min-h-4" id="loginError" role="alert"></p>
+<button class="inline-flex items-center justify-center gap-space-xs px-space-xl py-2.5 rounded-lg bg-primary text-white font-title-sm text-title-sm shadow-sm hover:bg-primary-container transition-all cursor-pointer disabled:opacity-50" id="btnLogin" type="submit"><span class="material-symbols-outlined text-lg">login</span>Entrar</button>
+<p class="font-label-sm text-label-sm text-on-surface-variant">La sesión dura 30 minutos. Los datos de riesgo que muestra la plataforma son simulados y de uso académico.</p>
+</form>
+</main>
+
+<footer class="border-t border-outline-variant/30 py-space-md px-margin-lg flex flex-wrap justify-between gap-space-sm font-label-sm text-label-sm text-on-surface-variant">
+<span>Modelo de riesgo de robos reportados · León, Guanajuato</span>
+<span>Datos con fines académicos; resultados agregados, sin calle ni datos personales</span>
+</footer>
+<script src="js/util.js"></script>
+<script data-publica src="js/auth.js"></script>
+<script src="js/api.js"></script>
+<script src="js/login.js"></script>
+</body></html>

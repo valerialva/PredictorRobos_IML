@@ -3,11 +3,12 @@ v_ranking_activo / version_modelo cuando exista el módulo de ML por lotes."""
 from datetime import date, datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
+from ..deps import usuario_actual
 from ..schemas import Horizonte, ModeloEstadoSalida, PrediccionesSalida, PrediccionSimulada, VariableInfluyente
 
-router = APIRouter(tags=["Simulado"])
+router = APIRouter(tags=["Simulado"], dependencies=[Depends(usuario_actual)])
 
 AVISO = ("SIMULADO: datos fijos de ejemplo, no provienen de un modelo entrenado. "
          "El índice es prioridad relativa, no probabilidad; hay subregistro de robos.")

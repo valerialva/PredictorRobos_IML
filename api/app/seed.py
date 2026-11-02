@@ -3,7 +3,6 @@
 Todo es ficticio (tomado del prototipo, sin calle). Las coordenadas son aproximadas,
 no cartografía validada. Se puede correr varias veces: cada insert usa ON CONFLICT DO NOTHING.
 """
-import base64
 import hashlib
 import os
 from datetime import date
@@ -14,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from .db import engine
 from .models import Colonia, LoteCarga, Rol, RoboReportado, TipoRobo, Usuario
+from .seguridad import hash_password
 
 PASSWORD = os.environ.get("SEED_PASSWORD", "dev-cambiar")  # solo desarrollo
 LOTE_ARCHIVO = "muestra_fiscalia_ejemplo.csv"
@@ -65,12 +65,6 @@ ROBOS = [
     ("CASA_HABITACION", 10, "Abril", 2022, "san juan bosco", "SIN_VIOLENCIA"),
     ("VEHICULO", 15, "Enero", 2021, "jardines de jerez", "CON_VIOLENCIA"),
 ]
-
-
-def hash_password(password: str) -> str:
-    sal = os.urandom(16)
-    h = hashlib.scrypt(password.encode(), salt=sal, n=2**14, r=8, p=1)
-    return f"scrypt$16384$8$1${base64.b64encode(sal).decode()}${base64.b64encode(h).decode()}"
 
 
 def main() -> None:

@@ -102,12 +102,14 @@ function renderTabla() {
     $("tablaCuerpo").innerHTML = FILAS_VACIAS("find_in_page", "No hay accidentes que coincidan con los filtros.");
   } else {
     $("tablaCuerpo").innerHTML = est.items.map((a) => {
+      // El rol solo decide qué botones se muestran; la API vuelve a validar cada operación.
+      const historial = Auth.puede("historial") ? btnAccion("historial", a.id_robo, "history", "Ver historial") : "";
       const acciones = a.eliminado
-        ? btnAccion("detalle", a.id_robo, "visibility", "Ver detalle") + btnAccion("historial", a.id_robo, "history", "Ver historial") +
-          btnAccion("restaurar", a.id_robo, "restore_from_trash", "Restaurar registro")
-        : btnAccion("detalle", a.id_robo, "visibility", "Ver detalle") + btnAccion("editar", a.id_robo, "edit", "Modificar") +
-          btnAccion("historial", a.id_robo, "history", "Ver historial") +
-          btnAccion("eliminar", a.id_robo, "delete", "Eliminar", "text-on-surface-variant hover:text-error hover:bg-error-container/30");
+        ? btnAccion("detalle", a.id_robo, "visibility", "Ver detalle") + historial +
+          (Auth.puede("restaurar") ? btnAccion("restaurar", a.id_robo, "restore_from_trash", "Restaurar registro") : "")
+        : btnAccion("detalle", a.id_robo, "visibility", "Ver detalle") +
+          (Auth.puede("modificar") ? btnAccion("editar", a.id_robo, "edit", "Modificar") : "") + historial +
+          (Auth.puede("eliminar") ? btnAccion("eliminar", a.id_robo, "delete", "Eliminar", "text-on-surface-variant hover:text-error hover:bg-error-container/30") : "");
       const estadoCol = a.estado_colonia === "VALIDADA" ? "" : ` ${chip(ESTADO_COLONIA[a.estado_colonia] ?? a.estado_colonia, "bg-error-container text-error")}`;
       return `<tr class="border-t border-surface-container ${a.eliminado ? "opacity-60 bg-surface-container-low/60" : ""}">
         <td class="py-3 px-space-lg font-data-mono text-data-mono">#${Number(a.id_robo)}</td>
@@ -366,6 +368,8 @@ function iniciar() {
     if (e.key === "Escape") ["modalForm", "modalDetalle", "modalEliminar", "modalRestaurar", "modalHistorial"].forEach(cerrar);
   });
 
+  $("btnNuevo").classList.toggle("hidden", !Auth.puede("crear"));
+  $("fEliminados").closest("label").classList.toggle("hidden", !Auth.puede("verEliminados"));
   $("fDesde").max = $("fHasta").max = hoyISO();
   iniciarDatos();
 }

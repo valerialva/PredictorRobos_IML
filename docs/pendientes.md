@@ -2,6 +2,14 @@
 
 Estado al 2 de noviembre de 2026, sobre `main` (`98b4808`) con el stack local levantado (`docker compose up`: `web`, `api`, `db`). Los comandos usan `http://localhost:8080` (nginx) y `curl`.
 
+**Autenticación en los comandos (desde el 2026-11-02):** todas las rutas, salvo `/auth/login` y `/health`, exigen token. Los comandos que llevan `-H "$AUTH"` suponen esto, con la contraseña con que se cargó el seed (`SEED_PASSWORD`; si no se definió, el valor por defecto de `api/app/seed.py`):
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'content-type: application/json' \
+  -d "{\"correo\":\"admin@ejemplo.mx\",\"password\":\"$SEED_PASSWORD\"}" | python3 -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+AUTH="Authorization: Bearer $TOKEN"     # el token dura 30 minutos
+```
+
 **Cómo se marcó cada riesgo:** *Verificado* = se reprodujo en esta sesión. *Razonado* = sale de leer el código o la configuración y no se pudo reproducir hoy; se dice por qué.
 
 Contenido: [1. Riesgos](#1-riesgos-detectados) · [2. Errores](#2-errores-que-nos-salieron) · [3. Pendientes](#3-pendientes) · [4. Limpieza de datos de prueba](#4-limpieza-de-datos-de-prueba)
@@ -12,7 +20,7 @@ Contenido: [1. Riesgos](#1-riesgos-detectados) · [2. Errores](#2-errores-que-no
 
 | ID | Riesgo | Severidad | Estado de la evidencia |
 |---|---|---|---|
-| R1 | Sin autenticación ni roles | Alta | Verificado |
+| R1 | ~~Sin autenticación ni roles~~ | ~~Alta~~ | **Resuelto el 2026-11-02** |
 | R2 | El ranking simulado no refleja los datos | Alta | Verificado |
 | R3 | No hay pruebas automatizadas | Alta | Verificado |
 | R4 | Documentación del proyecto desactualizada | Media | Verificado; CLAUDE.md ya actualizado |
@@ -23,20 +31,30 @@ Contenido: [1. Riesgos](#1-riesgos-detectados) · [2. Errores](#2-errores-que-no
 | R9 | Recrear `web` deja la API caída unos segundos | Media | Verificado (causa sin confirmar) |
 | R10 | Validación de «fecha futura» con zona horaria distinta | Baja | Razonado |
 | R11 | Timeout de 15 s del front | Baja | Medido |
+| R12 | Sin límite de intentos de inicio de sesión | Media | Verificado (nuevo, 2026-11-02) |
+| R13 | Los usuarios del seed usan una contraseña por defecto | Media | Verificado (nuevo, 2026-11-02) |
+| R14 | Token en `sessionStorage` y sin revocación al cerrar sesión | Baja | Razonado (nuevo, 2026-11-02) |
 
-### R1. Sin autenticación ni roles (Alta)
+### R1. Sin autenticación ni roles (Alta) — RESUELTO el 2026-11-02
 
-Cualquier cliente puede listar eliminados, crear, modificar, eliminar y restaurar. Todo el historial se atribuye al administrador del seed. Los `TODO(JWT)` están en [deps.py](../api/app/deps.py) (`usuario_actual`) y en [accidentes.py](../api/app/routers/accidentes.py) (`incluir_eliminados`, eliminar y restaurar). El plan restringe eso a `ADMIN_DATOS`.
+> **Resuelto el 2026-11-02.** Inicio de sesión con JWT (PyJWT, HS256, 30 min) y permisos por rol según la matriz de A5; los `TODO(JWT)` ya no existen.
+>
+> - **API:** `POST /v1/auth/login` y `GET /v1/auth/me`. Todas las rutas exigen token (401 sin sesión, token inválido, vencido o usuario inactivo); 403 si el rol no alcanza. `incluir_eliminados` y `solo_eliminados` solo `ADMIN_DATOS`; crear y modificar `ANALISTA` y `ADMIN_DATOS`; historial `ANALISTA` y `ADMIN_DATOS`; eliminar, restaurar y escrituras de colonias solo `ADMIN_DATOS`. El rol sale de la BD, no del token. `historial_robo` ahora guarda al usuario que actuó (antes siempre el admin).
+> - **Front:** `login.html`, sesión en `sessionStorage`, 401 lleva al login, y los botones se ocultan según el rol (la API sigue validando).
+> - **Clave de firma:** `JWT_SECRET` (mínimo 32 caracteres) es obligatoria en `.env`; sin ella la API no arranca.
+> - **Prueba de regresión:** [scripts/prueba_api.sh](../scripts/prueba_api.sh), sección «Autenticación», caso **«R1: GET accidentes?solo_eliminados sin token»** (esperado 401; antes de la corrección respondía 200). Cubre además 401 sin token en todas las rutas protegidas (18 casos), token mal formado, **vencido** y **firmado con otra clave**, y 403/200 por rol para MANDO, ANALISTA y ADMIN_DATOS.
+> - **Resultado:** `scripts/prueba_api.sh` pasa completo, 134 comprobaciones sin fallas (75 existentes antes del cambio + 59 de autenticación y roles). Verificado también en el navegador con los tres roles, `Cerrar sesión` y token inválido (vuelve al login).
+> - **Lo que queda abierto** por este cambio: R12, R13 y R14.
 
-**Cómo reproducirlo**
+*Descripción original del riesgo:* cualquier cliente podía listar eliminados, crear, modificar, eliminar y restaurar. Todo el historial se atribuye al administrador del seed. Los `TODO(JWT)` están en [deps.py](../api/app/deps.py) (`usuario_actual`) y en [accidentes.py](../api/app/routers/accidentes.py) (`incluir_eliminados`, eliminar y restaurar). El plan restringe eso a `ADMIN_DATOS`.
+
+**Cómo se reprodujo (antes de la corrección)**
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" "localhost:8080/api/v1/accidentes?solo_eliminados=true"   # 200 sin token
+curl -s -o /dev/null -w "%{http_code}\n" "localhost:8080/api/v1/accidentes?solo_eliminados=true"   # entonces 200 sin token; hoy 401
 ```
 
-Abrir el historial de cualquier registro en `accidentes.html`: todas las acciones salen como «Usuario #3».
-
-**Mitigación pendiente:** JWT con roles (`MANDO`, `ANALISTA`, `ADMIN_DATOS`). Hasta entonces no se debe exponer fuera de la máquina local.
+Antes, el historial de cualquier registro en `accidentes.html` mostraba todas las acciones como «Usuario #3». Hoy muestra a quien actuó (p. ej. «Usuario #2» para el analista).
 
 ### R2. El ranking simulado no refleja los datos (Alta)
 
@@ -45,9 +63,9 @@ Abrir el historial de cualquier registro en `accidentes.html`: todas las accione
 **Cómo reproducirlo**
 
 ```bash
-for i in 1 2 3 7 8; do curl -s "localhost:8080/api/v1/accidentes?page_size=1&id_colonia=$i" | python3 -c "import sys,json;print($i, json.load(sys.stdin)['total'])"; done
+for i in 1 2 3 7 8; do curl -s -H "$AUTH" "localhost:8080/api/v1/accidentes?page_size=1&id_colonia=$i" | python3 -c "import sys,json;print($i, json.load(sys.stdin)['total'])"; done
 # 1 → 0, 2 → 188, 3 → 162, 7 → 0, 8 → 0   (ranking: #1 Centro Histórico, #7 Campestre, #8 Jardines de Jerez)
-curl -s "localhost:8080/api/v1/accidentes?page_size=1&origen=FISCALIA" | python3 -c "import sys,json;print(json.load(sys.stdin)['items'][0]['fecha_hecho'])"   # 2026-08-31
+curl -s -H "$AUTH" "localhost:8080/api/v1/accidentes?page_size=1&origen=FISCALIA" | python3 -c "import sys,json;print(json.load(sys.stdin)['items'][0]['fecha_hecho'])"   # 2026-08-31
 ```
 
 En `index.html`, seleccionar San Miguel: «0 reportados · 27 oct 2026 al 2 nov 2026».
@@ -114,8 +132,8 @@ También quedó sin explicar por qué la primera pasada mostraba 1067 colonias y
 **Cómo reproducirlo**
 
 ```bash
-curl -s "localhost:8080/api/v1/colonias/401"
-curl -s "localhost:8080/api/v1/colonias?activa=true&page_size=1" | python3 -c "import sys,json;print(json.load(sys.stdin)['total'])"   # 1082 hoy
+curl -s -H "$AUTH" "localhost:8080/api/v1/colonias/401"
+curl -s -H "$AUTH" "localhost:8080/api/v1/colonias?activa=true&page_size=1" | python3 -c "import sys,json;print(json.load(sys.stdin)['total'])"   # 1082 hoy
 ```
 
 ### R9. Recrear `web` deja la API caída unos segundos (Media)
@@ -125,7 +143,7 @@ Al ejecutar `docker compose up -d --build web`, `compose` mostró también `api`
 **Cómo reproducirlo**
 
 ```bash
-docker compose up -d --build web && curl -s -o /dev/null -w "%{http_code}\n" localhost:8080/api/v1/tipos-robo
+docker compose up -d --build web && curl -s -o /dev/null -w "%{http_code}\n" localhost:8080/api/health
 # 502 hasta que la api responde /health (3–10 s); en el navegador aparece «Error del servidor» con «Reintentar»
 ```
 
@@ -136,7 +154,7 @@ El front limita la fecha a «hoy» según la hora del navegador. La API usa `dat
 **No reproducible hoy** (eran las 15:14 hora local al verificar). Para reproducirlo después de las 18:00 hora local:
 
 ```bash
-curl -s -X POST localhost:8080/api/v1/accidentes -H 'content-type: application/json' \
+curl -s -X POST localhost:8080/api/v1/accidentes -H "$AUTH" -H 'content-type: application/json' \
   -d "{\"fecha_hecho\":\"$(date -v+1d +%F)\",\"id_tipo_robo\":3,\"id_colonia\":1128,\"forma_accion\":\"SIN_VIOLENCIA\"}"
 # esperado por regla de negocio: 422; con el desfase puede devolver 201 (crea un registro de prueba)
 ```
@@ -145,7 +163,36 @@ curl -s -X POST localhost:8080/api/v1/accidentes -H 'content-type: application/j
 
 `api.js` corta las peticiones a los 15 s. Hoy es holgado (medido en la API local: colonias 12 ms, accidentes 100 filas 39 ms, con eliminados 115 ms, predicciones 8 ms). Puede quedar corto con más volumen o una BD más lenta; en ese caso el usuario vería «El servidor tardó demasiado en responder» aunque el dato exista.
 
-**Cómo medirlo:** `curl -s -o /dev/null -w "%{time_total}s\n" "localhost:8080/api/v1/accidentes?incluir_eliminados=true&page_size=100"`.
+**Cómo medirlo:** `curl -s -o /dev/null -w "%{time_total}s\n" -H "Authorization: Bearer $TOKEN" "localhost:8080/api/v1/accidentes?incluir_eliminados=true&page_size=100"` (el token sale de `POST /api/v1/auth/login`; con rol `ADMIN_DATOS`).
+
+### R12. Sin límite de intentos de inicio de sesión (Media) — nuevo, 2026-11-02
+
+A5 pide 5 intentos por minuto por IP en `/auth/login` (429). No está implementado: se pueden probar contraseñas sin freno.
+
+**Cómo reproducirlo**
+
+```bash
+for i in $(seq 1 12); do curl -s -o /dev/null -w "%{http_code} " -X POST localhost:8080/api/v1/auth/login -H 'content-type: application/json' -d '{"correo":"admin@ejemplo.mx","password":"incorrecta"}'; done
+# 401 401 401 401 401 401 401 401 401 401 401 401   (esperado por A5: 429 desde el sexto)
+```
+
+**Mitigación pendiente:** límite por IP y por correo (en nginx con `limit_req`, o en la API); registrar los fallos en `bitacora_auditoria`.
+
+### R13. Los usuarios del seed usan una contraseña por defecto (Media) — nuevo, 2026-11-02
+
+`python -m app.seed` crea `mando@`, `analista@` y `admin@ejemplo.mx` con la contraseña `SEED_PASSWORD`, que si no se define vale un valor por defecto escrito en [seed.py](../api/app/seed.py). Con autenticación real, quien conozca ese valor entra como administrador de datos.
+
+**Cómo reproducirlo:** iniciar sesión con `admin@ejemplo.mx` y el valor por defecto de `SEED_PASSWORD` (línea 18 de `api/app/seed.py`); `scripts/prueba_api.sh` lo hace en su primer bloque.
+
+**Mitigación pendiente:** definir `SEED_PASSWORD` distinta en cualquier entorno que no sea la máquina local, o no cargar los usuarios de ejemplo; flujo para cambiar contraseña.
+
+### R14. Token en `sessionStorage` y sin revocación (Baja) — nuevo, 2026-11-02
+
+El token vive en `sessionStorage` (se pierde al cerrar la pestaña, pero lo puede leer cualquier script de la página) y «Cerrar sesión» solo lo borra del navegador: el token sigue siendo válido hasta cumplir los 30 minutos. El front escapa todo texto de la API, lo que reduce el riesgo de XSS, y la API revisa en cada petición que el usuario siga activo y con su rol vigente.
+
+**Razonado, no reproducido como ataque.** Para ver la parte de revocación: iniciar sesión, copiar `Authorization` de una petición, cerrar sesión y repetir la petición con `curl`; sigue respondiendo 200 hasta que vence.
+
+**Mitigación pendiente:** lista de tokens revocados o cookie `HttpOnly` con CSRF si se quiere cerrar este hueco.
 
 ---
 
@@ -167,7 +214,7 @@ curl -s -X POST localhost:8080/api/v1/accidentes -H 'content-type: application/j
 
 **E3 y E4.** Corregidos en el commit `ccee02a` (parámetro `solo_eliminados` y modal de confirmación); detalle en [pruebas.md](pruebas.md).
 
-**E7.** El esquema de entrada rechaza campos desconocidos y el origen lo fija el servidor (`ENCUESTA` para altas desde la UI). Reproducir: `curl -s -X POST localhost:8080/api/v1/accidentes -H 'content-type: application/json' -d '{"fecha_hecho":"2026-11-02","id_tipo_robo":4,"id_colonia":4,"forma_accion":"SIN_VIOLENCIA","origen":"ENCUESTA"}'` → 422 «Campo no permitido: origen.» (no crea nada; usar una fecha que no sea futura).
+**E7.** El esquema de entrada rechaza campos desconocidos y el origen lo fija el servidor (`ENCUESTA` para altas desde la UI). Reproducir (con `$AUTH` de abajo): `curl -s -X POST localhost:8080/api/v1/accidentes -H "$AUTH" -H 'content-type: application/json' -d '{"fecha_hecho":"2026-11-02","id_tipo_robo":4,"id_colonia":4,"forma_accion":"SIN_VIOLENCIA","origen":"ENCUESTA"}'` → 422 «Campo no permitido: origen.» (no crea nada; usar una fecha que no sea futura).
 
 ---
 
@@ -175,7 +222,9 @@ curl -s -X POST localhost:8080/api/v1/accidentes -H 'content-type: application/j
 
 ### API y modelo de datos
 
-- [ ] Autenticación `/auth/login` y `/auth/me` con JWT, roles y permisos; cerrar los `TODO(JWT)` (R1).
+- [x] Autenticación `/auth/login` y `/auth/me` con JWT, roles y permisos; cerrar los `TODO(JWT)` (R1). **Resuelto el 2026-11-02**, ver R1.
+- [ ] Límite de intentos de login (5 por minuto por IP, 429) y `bitacora_auditoria` para login y escrituras (R12). Límite de escrituras por usuario de A5.
+- [ ] Revocación de tokens, cambio de contraseña y contraseñas de ejemplo por entorno (R13, R14).
 - [ ] Importación CSV (`POST /accidentes/importaciones`) con validación fila por fila y reporte de insertadas y rechazadas. Falta también `PUT /accidentes/{id}` (solo existe `PATCH`).
 - [ ] Endpoints de riesgo real que reemplacen los simulados: `/riesgo/ranking`, `/riesgo/mapa`, `/riesgo/colonias/{id}`, `/incidencia/series`, `/modelos/activo`.
 - [ ] Crear la vista `v_ranking_activo` en una migración Alembic (R5).
@@ -217,7 +266,7 @@ curl -s -X POST localhost:8080/api/v1/accidentes -H 'content-type: application/j
 En la BD de desarrollo quedaron registros creados durante las pruebas, ambos con origen Encuesta y vigentes: **#56697** y **#56698**. Cuentan en los totales (56 623 vigentes al cierre de las pruebas).
 
 ```bash
-curl -s "localhost:8080/api/v1/accidentes?origen=ENCUESTA&page_size=5" | python3 -c "import sys,json;print([(i['id_robo'],i['eliminado']) for i in json.load(sys.stdin)['items']])"
+curl -s -H "$AUTH" "localhost:8080/api/v1/accidentes?origen=ENCUESTA&page_size=5" | python3 -c "import sys,json;print([(i['id_robo'],i['eliminado']) for i in json.load(sys.stdin)['items']])"
 # [(56698, False), (56697, False)]
 ```
 

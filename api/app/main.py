@@ -3,13 +3,14 @@ from sqlalchemy import text
 
 from .db import engine
 from .deps import registrar_manejadores
-from .routers import accidentes, colonias, riesgo, tipos_robo
+from .routers import accidentes, auth, colonias, riesgo, tipos_robo
 
 app = FastAPI(title="Riesgo Robos en León")
 registrar_manejadores(app)
 
 # nginx quita /api: el navegador ve /api/v1/..., la API recibe /v1/...
-for modulo in (colonias, tipos_robo, accidentes, riesgo):
+# Solo /auth/login y /health son públicos; el resto exige token (ver deps.usuario_actual y requerir).
+for modulo in (auth, colonias, tipos_robo, accidentes, riesgo):
     app.include_router(modulo.router, prefix="/v1")
 
 
