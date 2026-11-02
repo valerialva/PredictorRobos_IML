@@ -8,7 +8,15 @@ GRANULARIDADES: tuple[Granularidad, ...] = ("dia", "semana")
 DATABASE_URL = os.environ.get("DATABASE_URL", "")  # rol pipeline_ml: ver migración 0004
 ARTEFACTOS = Path(os.environ.get("ARTEFACTOS_DIR", "/app/artefactos"))
 REPORTES = Path(os.environ.get("REPORTES_DIR", "/app/docs/ml"))
+SEMILLA = 42  # toda corrida fija la semilla (CLAUDE.md, reglas del pipeline)
+FRACCION_MES_MINIMO = 0.25  # corte automático: ignora meses finales con menos de esta fracción de la mediana mensual
 UMBRAL_PERCENTIL = 80  # etiqueta: 20 % superior del periodo (docs/ml/decisiones.md, D4)
+VENTANAS = {"dia": (7, 28, 91), "semana": (4, 12, 26)}  # periodos hacia atrás de las medias móviles
+VENTANA_BASELINE = {"dia": 28, "semana": 4}  # el baseline es la media móvil de esa ventana (D6)
+K_EVALUACION = 20  # colonias del ranking que se evalúan (D11)
+N_VENTANAS = 3  # ventanas de validación temporal consecutivas (D12)
+PERIODOS_VENTANA = {"dia": 90, "semana": 13}  # largo de cada ventana de prueba
+VENTANAS_A_GANAR = 2  # el candidato debe ganar al baseline en al menos 2 de N_VENTANAS (D12)
 
 
 def validar_granularidad(valor: str) -> Granularidad:
