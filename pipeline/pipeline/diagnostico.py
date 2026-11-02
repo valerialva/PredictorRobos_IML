@@ -21,8 +21,8 @@ DEL = {"dia": "del día", "semana": "de la semana"}
 def dispersion(panel: pd.DataFrame, granularidad: str, percentil: int = config.UMBRAL_PERCENTIL) -> dict:
     etiquetado = etiquetar(panel, granularidad, percentil)
     por_periodo = etiquetado.assign(con_robo=etiquetado["robos"] > 0).groupby("periodo")[["robos", "con_robo", "etiqueta"]].sum()
-    corte = cortes(panel, percentil)
-    aplicado = corte >= 1  # el percentil deja de ser 0: manda el 20 % y no el mínimo de 1 robo
+    corte = cortes(panel, percentil).reindex(por_periodo.index, fill_value=0)  # sin robos: sin corte
+    aplicado = corte >= 2  # con corte 1 todas las colonias con robo son positivas: el 20 % no deja a nadie fuera
     anios = aplicado.groupby(aplicado.index.year).agg(["sum", "count"])
     return {
         "filas": len(panel),
@@ -58,7 +58,7 @@ Panel: {d['filas']:,} filas = {d['colonias']} colonias x {d['periodos']} periodo
 | Colonias con al menos 1 robo en un{'a' if granularidad == 'semana' else ''} {u} típic{'a' if granularidad == 'semana' else 'o'}, promedio (mediana) | {d['colonias_con_robo_promedio']:.1f} ({d['colonias_con_robo_mediana']:.0f}) de {d['colonias']}, el {d['colonias_con_robo_promedio'] / d['colonias'] * 100:.1f} % |
 | Filas del panel con conteo cero | {d['pct_filas_cero']:.2f} % |
 | Positivos por {u} (promedio) | {d['positivos_promedio_por_periodo']:.1f} |
-| Tasa de positivos con la regla (20 % superior y al menos 1 robo) | {d['tasa_positivos']:.2f} % |
+| Tasa de positivos con la regla (20 % superior entre las colonias con robo) | {d['tasa_positivos']:.2f} % |
 | {u.capitalize()}s en que el corte del 20 % realmente se aplica | {d['periodos_con_corte_aplicado']} de {d['periodos']} ({d['pct_periodos_con_corte_aplicado']:.1f} %) |
 | Corte más alto | {d['corte_maximo']} robos |
 
@@ -68,8 +68,8 @@ Por año:
 |---|---|---|
 {por_anio}
 
-El corte «se aplica» cuando el percentil 80 de los conteos {DEL[granularidad]} es al menos 1. Si es 0, la regla se reduce
-a «tiene al menos 1 robo» y todas las colonias con robo son positivas.
+El corte «se aplica» cuando el percentil 80 de los conteos {DEL[granularidad]}, calculado solo entre las colonias con al
+menos 1 robo, es 2 o más: deja fuera a colonias que sí tuvieron robo. Si es 1, todas las colonias con robo son positivas.
 """
 
 
