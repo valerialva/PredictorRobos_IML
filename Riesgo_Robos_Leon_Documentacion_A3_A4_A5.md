@@ -121,6 +121,7 @@ Convenciones: **PK** llave primaria · **FK→tabla** llave foránea · **UQ** v
 | `estado_colonia` | VARCHAR(11) |  | Sí | Resultado de la asignación de colonia | VALIDADA, AMBIGUA, SIN_COLONIA |
 | `origen` | VARCHAR(8) |  | Sí | Cómo entró el registro | FISCALIA, CSV, ENCUESTA |
 | `eliminado` | BOOLEAN |  | Sí | Borrado lógico | Default FALSE; TRUE = oculto pero conservado |
+| `requiere_verificacion` | BOOLEAN |  | Sí | Marca informativa: la colonia o la fecha son dudosas (SC-001) | Default FALSE; la pone y quita el analista; no cambia el análisis ni el modelo |
 | `creado_en` | TIMESTAMPTZ |  | Sí | Fecha de alta del registro | Default now() |
 | `actualizado_en` | TIMESTAMPTZ |  | Sí | Última modificación | Default now(); la API lo actualiza en cada cambio |
 
@@ -219,7 +220,8 @@ CREATE VIEW v_accidentes_activos AS
 SELECT  r.id_robo, r.fecha_hecho,
         r.id_tipo_robo, t.nombre AS tipo_robo,
         r.id_colonia,  c.nombre_oficial AS colonia,
-        r.forma_accion, r.estado_colonia, r.origen, r.creado_en, r.actualizado_en
+        r.forma_accion, r.estado_colonia, r.origen, r.creado_en, r.actualizado_en,
+        r.requiere_verificacion
 FROM    robo_reportado r
 JOIN    tipo_robo      t ON t.id_tipo_robo = r.id_tipo_robo
 LEFT JOIN colonia      c ON c.id_colonia   = r.id_colonia
@@ -263,7 +265,7 @@ Prefijo común: `/api/v1`. Formato JSON. Autenticación: `Authorization: Bearer 
 
 | # | Verbo | Ruta | Qué hace | Rol | Códigos de respuesta |
 |---|---|---|---|---|---|
-| 6 | **GET** | `/accidentes` | **Consultar.** Lista paginada y filtrable (`?desde&hasta&id_colonia&id_tipo_robo&origen&estado_colonia&orden&page&page_size`). `incluir_eliminados=true` solo para ADMIN_DATOS | Todos | 200, 401, 403, 422 |
+| 6 | **GET** | `/accidentes` | **Consultar.** Lista paginada y filtrable (`?desde&hasta&id_colonia&id_tipo_robo&origen&estado_colonia&requiere_verificacion&orden&page&page_size`). `incluir_eliminados=true` solo para ADMIN_DATOS | Todos | 200, 401, 403, 422 |
 | 7 | **GET** | `/accidentes/{id_robo}` | Detalle de un accidente | Todos | 200, 401, 404 |
 | 8 | **POST** | `/accidentes` | **Crear desde encuesta (formulario).** Origen = ENCUESTA | ANALISTA, ADMIN_DATOS | 201, 401, 403, 422 |
 | 9 | **POST** | `/accidentes/importaciones` | **Crear desde CSV** (multipart). Valida fila por fila y devuelve reporte (insertados, rechazados, errores). Origen = CSV | ANALISTA, ADMIN_DATOS | 201, 401, 403, 409, 413, 415, 422 |

@@ -6,7 +6,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 
 | Folio | Resumen | Fecha | Estado |
 |---|---|---|---|
-| SC-001 | Marca «requiere verificación» en accidentes | 2026-11-02 | Plan aprobado (2026-11-02) |
+| SC-001 | Marca «requiere verificación» en accidentes | 2026-11-02 | Verificada (2026-11-02) |
 
 ---
 
@@ -14,7 +14,8 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 
 - **Fecha de registro:** 2026-11-02
 - **Solicitante:** cliente
-- **Estado:** Plan aprobado (2026-11-02)
+- **Estado:** Verificada (2026-11-02)
+- **Implementación:** migración `0003`, API, `accidentes.html` y pruebas en `scripts/prueba_api.sh`; un commit por capa en `feat/estructura-base-docker`.
 
 ### Descripción
 

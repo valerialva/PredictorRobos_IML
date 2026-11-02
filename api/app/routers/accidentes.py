@@ -1,5 +1,5 @@
 """Módulo CRUD de accidentes (robo_reportado). Borrado lógico (RN1); toda escritura deja
-historial_robo en la misma transacción (RN2); solo los 4 campos de la encuesta son editables (RN3)."""
+historial_robo en la misma transacción (RN2); solo los 5 campos de la encuesta son editables (RN3, SC-001)."""
 from datetime import date
 from typing import Annotated, Any, Literal
 

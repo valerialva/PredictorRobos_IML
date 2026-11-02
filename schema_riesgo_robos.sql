@@ -98,6 +98,7 @@ CREATE TABLE robo_reportado (
                    CHECK (estado_colonia IN ('VALIDADA','AMBIGUA','SIN_COLONIA')),
     origen         VARCHAR(8)  NOT NULL CHECK (origen IN ('FISCALIA','CSV','ENCUESTA')),
     eliminado      BOOLEAN     NOT NULL DEFAULT FALSE,           -- borrado logico
+    requiere_verificacion BOOLEAN NOT NULL DEFAULT FALSE,        -- SC-001: marca informativa (colonia o fecha dudosas)
     creado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
     actualizado_en TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (id_lote, fila_origen),                               -- una fila del archivo = un registro
@@ -210,7 +211,8 @@ SELECT  r.id_robo,
         r.estado_colonia,
         r.origen,
         r.creado_en,
-        r.actualizado_en
+        r.actualizado_en,
+        r.requiere_verificacion
 FROM    robo_reportado r
 JOIN    tipo_robo      t ON t.id_tipo_robo = r.id_tipo_robo
 LEFT JOIN colonia      c ON c.id_colonia   = r.id_colonia
