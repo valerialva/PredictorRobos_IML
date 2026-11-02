@@ -1,0 +1,30 @@
+import pandas as pd
+import pytest
+
+from pipeline import config
+from pipeline.diagnostico import dispersion
+
+
+def panel_de(robos_por_periodo: dict[str, list[int]]) -> pd.DataFrame:
+    filas = [{"id_colonia": c, "periodo": pd.Timestamp(p), "robos": n}
+             for p, robos in robos_por_periodo.items() for c, n in enumerate(robos)]
+    return pd.DataFrame(filas)
+
+
+# Periodo 1 (2025): 10 colonias con [1]*8 + [3, 5] -> corte 3, positivos: las de 3 y 5.
+# Periodo 2 (2026): una sola colonia con 1 robo -> el percentil 80 es 0 y manda el mínimo de 1 robo.
+PANEL = panel_de({"2025-12-29": [1] * 8 + [3, 5], "2026-01-05": [0] * 9 + [1]})
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_dispersion_con_valores_conocidos(granularidad: str) -> None:
+    d = dispersion(PANEL, granularidad)
+    assert d["filas"] == 20 and d["colonias"] == 10 and d["periodos"] == 2
+    assert d["robos_promedio_ciudad"] == 8.5  # (16 + 1) / 2
+    assert d["colonias_con_robo_promedio"] == 5.5  # (10 + 1) / 2
+    assert d["pct_filas_cero"] == 45.0  # 9 de 20
+    assert d["positivos_promedio_por_periodo"] == 1.5  # (2 + 1) / 2
+    assert d["tasa_positivos"] == 15.0  # 3 de 20
+    assert d["tasa_positivos_por_anio"] == {2025: 20.0, 2026: 10.0}
+    assert d["periodos_con_corte_aplicado"] == 1  # solo en el primero el percentil 80 es >= 1
+    assert d["pct_periodos_con_corte_aplicado"] == 50.0
