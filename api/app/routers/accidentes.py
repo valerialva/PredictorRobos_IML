@@ -8,7 +8,7 @@ from sqlalchemy import BigInteger, Boolean, Column, Date, DateTime, Integer, Met
 from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
-from ..deps import ErrorNegocio, get_db, usuario_actual
+from ..deps import ADMIN_DATOS, ANALISTA, ErrorNegocio, exigir_rol, get_db, requerir, usuario_actual
 from ..models import Colonia, HistorialRobo, RoboReportado, TipoRobo, Usuario
 from ..schemas import (
     AccidenteActualizar, AccidenteCrear, AccidenteSalida, EstadoColonia, HistorialSalida, Origen, Pagina,
@@ -85,19 +85,21 @@ def _historial(db: Session, robo: RoboReportado, usuario: Usuario, accion: str,
 @router.get("", response_model=Pagina[AccidenteSalida])
 def listar(
     db: Annotated[Session, Depends(get_db)],
+    usuario: Annotated[Usuario, Depends(usuario_actual)],
     desde: date | None = None,
     hasta: date | None = None,
     id_colonia: int | None = None,
     id_tipo_robo: int | None = None,
     origen: Origen | None = None,
     estado_colonia: EstadoColonia | None = None,
-    # TODO(JWT): incluir_eliminados quedará restringido al rol ADMIN_DATOS.
-    incluir_eliminados: bool = False,
-    solo_eliminados: bool = False,
+    incluir_eliminados: bool = False,  # solo ADMIN_DATOS
+    solo_eliminados: bool = False,  # solo ADMIN_DATOS
     orden: Literal["desc", "asc"] = "desc",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> dict[str, Any]:
+    if incluir_eliminados or solo_eliminados:
+        exigir_rol(db, usuario, ADMIN_DATOS)
     if desde and hasta and desde > hasta:
         raise ErrorNegocio(422, "desde no puede ser posterior a hasta.")
     sq = _base(incluir_eliminados or solo_eliminados).subquery()
@@ -122,15 +124,17 @@ def listar(
 def detalle(
     id_robo: int,
     db: Annotated[Session, Depends(get_db)],
-    # TODO(JWT): incluir_eliminados quedará restringido al rol ADMIN_DATOS.
-    incluir_eliminados: bool = False,
+    usuario: Annotated[Usuario, Depends(usuario_actual)],
+    incluir_eliminados: bool = False,  # solo ADMIN_DATOS
 ) -> dict[str, Any]:
+    if incluir_eliminados:
+        exigir_rol(db, usuario, ADMIN_DATOS)
     return _leer(db, id_robo, incluir_eliminados)
 
 
 @router.post("", response_model=AccidenteSalida, status_code=status.HTTP_201_CREATED)
 def crear(datos: AccidenteCrear, db: Annotated[Session, Depends(get_db)],
-          usuario: Annotated[Usuario, Depends(usuario_actual)]) -> dict[str, Any]:
+          usuario: Annotated[Usuario, Depends(requerir(ANALISTA, ADMIN_DATOS))]) -> dict[str, Any]:
     """Alta por encuesta: origen ENCUESTA, sin lote, colonia del catálogo (nace VALIDADA)."""
     _exigir_catalogos(db, datos.id_tipo_robo, datos.id_colonia)
     robo = RoboReportado(**datos.model_dump(), origen="ENCUESTA", estado_colonia="VALIDADA")
@@ -143,7 +147,7 @@ def crear(datos: AccidenteCrear, db: Annotated[Session, Depends(get_db)],
 
 @router.patch("/{id_robo}", response_model=AccidenteSalida)
 def modificar(id_robo: int, datos: AccidenteActualizar, db: Annotated[Session, Depends(get_db)],
-              usuario: Annotated[Usuario, Depends(usuario_actual)]) -> dict[str, Any]:
+              usuario: Annotated[Usuario, Depends(requerir(ANALISTA, ADMIN_DATOS))]) -> dict[str, Any]:
     robo = _bloquear(db, id_robo)
     if robo.eliminado:
         raise ErrorNegocio(409, f"El accidente {id_robo} está eliminado; restáurelo antes de modificarlo.")
@@ -167,9 +171,8 @@ def eliminar(
     id_robo: int,
     motivo: Annotated[str, Query(min_length=5, max_length=200, description="Obligatorio (RN1)")],
     db: Annotated[Session, Depends(get_db)],
-    usuario: Annotated[Usuario, Depends(usuario_actual)],
+    usuario: Annotated[Usuario, Depends(requerir(ADMIN_DATOS))],
 ) -> None:
-    # TODO(JWT): restringir a rol ADMIN_DATOS.
     robo = _bloquear(db, id_robo)
     if robo.eliminado:
         raise ErrorNegocio(409, f"El accidente {id_robo} ya está eliminado.")
@@ -182,8 +185,7 @@ def eliminar(
 
 @router.post("/{id_robo}/restaurar", response_model=AccidenteSalida)
 def restaurar(id_robo: int, db: Annotated[Session, Depends(get_db)],
-              usuario: Annotated[Usuario, Depends(usuario_actual)]) -> dict[str, Any]:
-    # TODO(JWT): restringir a rol ADMIN_DATOS.
+              usuario: Annotated[Usuario, Depends(requerir(ADMIN_DATOS))]) -> dict[str, Any]:
     robo = _bloquear(db, id_robo)
     if not robo.eliminado:
         raise ErrorNegocio(409, f"El accidente {id_robo} está vigente; no hay nada que restaurar.")
@@ -195,7 +197,8 @@ def restaurar(id_robo: int, db: Annotated[Session, Depends(get_db)],
     return _leer(db, id_robo)
 
 
-@router.get("/{id_robo}/historial", response_model=list[HistorialSalida])
+@router.get("/{id_robo}/historial", response_model=list[HistorialSalida],
+            dependencies=[Depends(requerir(ANALISTA, ADMIN_DATOS))])
 def historial(id_robo: int, db: Annotated[Session, Depends(get_db)]) -> list[HistorialRobo]:
     if not db.scalar(select(RoboReportado.id_robo).where(RoboReportado.id_robo == id_robo)):
         raise ErrorNegocio(404, f"No existe el accidente {id_robo}.")

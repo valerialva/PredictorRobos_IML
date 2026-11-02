@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..deps import ErrorNegocio, get_db
+from ..deps import ADMIN_DATOS, ErrorNegocio, get_db, requerir, usuario_actual
 from ..models import Colonia
 from ..schemas import ColoniaActualizar, ColoniaCrear, ColoniaSalida, Pagina
 
@@ -35,7 +35,7 @@ def _sin_duplicado(db: Session, colonia: Colonia) -> None:
         raise ErrorNegocio(409, f"Ya existe una colonia con la clave cartográfica {colonia.clave_cartografica}.")
 
 
-@router.get("", response_model=Pagina[ColoniaSalida])
+@router.get("", response_model=Pagina[ColoniaSalida], dependencies=[Depends(usuario_actual)])
 def listar(
     db: Annotated[Session, Depends(get_db)],
     q: Annotated[str | None, Query(description="Texto contenido en el nombre (sin acentos ni mayúsculas)")] = None,
@@ -58,12 +58,13 @@ def listar(
     return {"items": filas, "total": total, "page": page, "page_size": page_size}
 
 
-@router.get("/{id_colonia}", response_model=ColoniaSalida)
+@router.get("/{id_colonia}", response_model=ColoniaSalida, dependencies=[Depends(usuario_actual)])
 def detalle(id_colonia: int, db: Annotated[Session, Depends(get_db)]) -> Colonia:
     return _obtener(db, id_colonia)
 
 
-@router.post("", response_model=ColoniaSalida, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ColoniaSalida, status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(requerir(ADMIN_DATOS))])
 def crear(datos: ColoniaCrear, db: Annotated[Session, Depends(get_db)]) -> Colonia:
     colonia = Colonia(**datos.model_dump(), nombre_normalizado=normalizar(datos.nombre_oficial))
     _sin_duplicado(db, colonia)
@@ -72,7 +73,7 @@ def crear(datos: ColoniaCrear, db: Annotated[Session, Depends(get_db)]) -> Colon
     return colonia
 
 
-@router.patch("/{id_colonia}", response_model=ColoniaSalida)
+@router.patch("/{id_colonia}", response_model=ColoniaSalida, dependencies=[Depends(requerir(ADMIN_DATOS))])
 def modificar(id_colonia: int, datos: ColoniaActualizar, db: Annotated[Session, Depends(get_db)]) -> Colonia:
     colonia = _obtener(db, id_colonia)
     for campo, valor in datos.model_dump(exclude_unset=True).items():
@@ -86,7 +87,7 @@ def modificar(id_colonia: int, datos: ColoniaActualizar, db: Annotated[Session, 
     return colonia
 
 
-@router.delete("/{id_colonia}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{id_colonia}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(requerir(ADMIN_DATOS))])
 def dar_de_baja(id_colonia: int, db: Annotated[Session, Depends(get_db)]) -> None:
     colonia = _obtener(db, id_colonia)
     if not colonia.activa:

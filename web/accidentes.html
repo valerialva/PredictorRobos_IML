@@ -64,9 +64,9 @@ tailwind.config = {
 </head>
 <body class="bg-background font-body-md text-on-surface antialiased min-h-screen flex flex-col selection:bg-secondary-container selection:text-primary">
 <!-- BARRA SUPERIOR -->
-<header class="fixed top-0 left-0 right-0 z-40 bg-[#1F4B7A] shadow-md border-b border-[#16375A]">
-<div class="h-16 max-w-[1920px] mx-auto px-margin-lg flex items-center justify-between gap-space-lg">
-<div class="flex items-center gap-space-md shrink-0">
+<header class="md:sticky top-0 z-40 bg-[#1F4B7A] shadow-md border-b border-[#16375A]">
+<div class="min-h-16 py-2 max-w-[1920px] mx-auto px-4 md:px-margin-lg flex flex-wrap items-center justify-between gap-x-space-lg gap-y-space-sm">
+<div class="flex items-center gap-space-md">
 <div class="h-10 w-10 rounded-lg bg-surface-container-lowest text-[#1F4B7A] flex items-center justify-center shadow-xs shrink-0">
 <span class="material-symbols-outlined text-2xl">account_balance</span>
 </div>
@@ -84,10 +84,11 @@ tailwind.config = {
 </a>
 <a aria-current="page" class="px-space-md py-1.5 rounded-md bg-white text-[#1F4B7A] shadow-xs font-title-sm cursor-default" href="accidentes.html">Listado de accidentes</a>
 </nav>
+<div class="flex items-center gap-space-md" id="sesionUsuario"></div>
 </div>
 </header>
 
-<main class="pt-16 flex-1 w-full max-w-[1920px] mx-auto px-margin-lg py-margin flex flex-col">
+<main class="flex-1 w-full max-w-[1920px] mx-auto px-margin-lg py-margin flex flex-col">
 <div class="fixed top-20 right-6 z-[60] flex flex-col gap-space-sm pointer-events-none" id="toast-container" aria-live="polite"></div>
 
 <div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md mb-space-lg pt-5">
@@ -291,6 +292,7 @@ tailwind.config = {
 </footer>
 
 <script src="js/util.js"></script>
+<script src="js/auth.js"></script>
 <script src="js/api.js"></script>
 <script src="js/accidentes.js"></script>
 </body></html>

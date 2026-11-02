@@ -21,6 +21,7 @@ services:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       WATCHFILES_FORCE_POLLING: "true"
       CLAUDE_LECTOR_PASSWORD: ${CLAUDE_LECTOR_PASSWORD:-claude_lector_dev}  # rol de solo lectura (migración 0002)
+      JWT_SECRET: ${JWT_SECRET:?define JWT_SECRET en .env (mínimo 32 caracteres; p. ej. openssl rand -hex 32)}
     ports:
       - "8000:8000"
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"

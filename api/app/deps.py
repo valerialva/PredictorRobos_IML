@@ -1,15 +1,21 @@
 """Dependencias comunes, errores de negocio y manejadores de error en español."""
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from typing import Annotated
 
+import jwt
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .db import engine
-from .models import Usuario
+from .models import Rol, Usuario
+from .seguridad import leer_token
+
+MANDO, ANALISTA, ADMIN_DATOS = "MANDO", "ANALISTA", "ADMIN_DATOS"
 
 
 class ErrorNegocio(Exception):
@@ -25,13 +31,47 @@ def get_db() -> Iterator[Session]:
         yield sesion
 
 
-def usuario_actual(db: Session = Depends(get_db)) -> Usuario:
-    # TODO(JWT): reemplazar por el usuario del token. Mientras tanto, usuario seed fijo
-    # para poder escribir historial_robo (id_usuario NOT NULL).
-    usuario = db.scalar(select(Usuario).where(Usuario.correo == "admin@ejemplo.mx"))
-    if usuario is None:
-        raise ErrorNegocio(503, "Falta el usuario de desarrollo; corre `python -m app.seed`.")
+_esquema = HTTPBearer(auto_error=False, description="Token que entrega POST /v1/auth/login")
+_SESION_INVALIDA = "Sesión no válida; inicie sesión de nuevo."
+
+
+def usuario_actual(
+    db: Annotated[Session, Depends(get_db)],
+    credenciales: Annotated[HTTPAuthorizationCredentials | None, Depends(_esquema)],
+) -> Usuario:
+    """Usuario del token Bearer. Sin token, token inválido/vencido o usuario inactivo: 401."""
+    if credenciales is None:
+        raise ErrorNegocio(401, "Inicie sesión para continuar.")
+    try:
+        id_usuario = int(leer_token(credenciales.credentials)["sub"])
+    except jwt.ExpiredSignatureError:
+        raise ErrorNegocio(401, "La sesión expiró; inicie sesión de nuevo.")
+    except (jwt.PyJWTError, ValueError):
+        raise ErrorNegocio(401, _SESION_INVALIDA)
+    usuario = db.get(Usuario, id_usuario)
+    if usuario is None or not usuario.activo:
+        raise ErrorNegocio(401, _SESION_INVALIDA)
     return usuario
+
+
+def rol_de(db: Session, usuario: Usuario) -> str:
+    """El rol sale de la BD, no del token: un cambio de rol o una baja aplica de inmediato."""
+    return db.scalars(select(Rol.nombre).where(Rol.id_rol == usuario.id_rol)).one()
+
+
+def exigir_rol(db: Session, usuario: Usuario, *roles: str) -> None:
+    if rol_de(db, usuario) not in roles:
+        raise ErrorNegocio(403, "Su rol no tiene permiso para esta operación.")
+
+
+def requerir(*roles: str) -> Callable[..., Usuario]:
+    """Dependencia: usuario autenticado cuyo rol está en `roles` (401 sin sesión, 403 sin permiso)."""
+    def dependencia(
+        usuario: Annotated[Usuario, Depends(usuario_actual)], db: Annotated[Session, Depends(get_db)],
+    ) -> Usuario:
+        exigir_rol(db, usuario, *roles)
+        return usuario
+    return dependencia
 
 
 def _mensaje_validacion(err: dict) -> str:

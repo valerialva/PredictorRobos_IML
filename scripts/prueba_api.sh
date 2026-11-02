@@ -3,17 +3,23 @@
 # (`docker compose exec api python -m app.seed`). Uso: scripts/prueba_api.sh [BASE_URL]
 # Por defecto pasa por nginx (como el navegador): http://localhost:8080/api/v1
 # Deja datos de prueba como eliminados/inactivos (borrado lógico); no toca los datos del seed.
+# Inicia sesión con los 3 usuarios del seed (contraseña SEED_PASSWORD, por defecto dev-cambiar).
+# Se ejecuta desde cualquier carpeta; usa `docker compose exec` solo para fabricar tokens vencidos.
 set -u
+cd "$(dirname "$0")/.."
 BASE="${1:-http://localhost:8080/api/v1}"
+PASS="${SEED_PASSWORD:-dev-cambiar}"
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT
 fallos=0
+TOKEN=""  # Bearer que usa llamar(); vacío = sin sesión
 
 # llamar ESPERADO DESCRIPCION METODO RUTA [JSON]
 llamar() {
   local esperado=$1 desc=$2 metodo=$3 ruta=$4 datos=${5:-}
   local opts=(-s -o "$TMP" -w '%{http_code}' -X "$metodo" "$BASE$ruta")
   [ -n "$datos" ] && opts+=(-H 'Content-Type: application/json' -d "$datos")
+  [ -n "$TOKEN" ] && opts+=(-H "Authorization: Bearer $TOKEN")
   CODIGO=$(curl "${opts[@]}")
   if [ "$CODIGO" = "$esperado" ]; then echo "ok    $desc ($CODIGO)"
   else echo "FALLA $desc: esperado $esperado, obtenido $CODIGO"; cat "$TMP"; echo; fallos=$((fallos + 1)); fi
@@ -25,6 +31,57 @@ contiene() {
 }
 # primero CAMPO: primer valor numérico de "CAMPO" en la última respuesta
 primero() { grep -o "\"$1\":[0-9]*" "$TMP" | head -1 | cut -d: -f2; }
+# token_de CORREO: inicia sesión y devuelve el JWT (vacío si falla)
+token_de() {
+  curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' \
+    -d "{\"correo\":\"$1\",\"password\":\"$PASS\"}" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
+}
+
+echo "== Autenticación: sin sesión todo es 401 (regresión de R1, docs/pendientes.md)"
+llamar 401 "R1: GET accidentes?solo_eliminados sin token" GET "/accidentes?solo_eliminados=true"
+llamar 401 "GET accidentes?incluir_eliminados sin token" GET "/accidentes?incluir_eliminados=true"
+llamar 401 "GET accidentes sin token" GET /accidentes
+llamar 401 "GET accidente sin token" GET /accidentes/1
+llamar 401 "POST accidente sin token" POST /accidentes '{}'
+llamar 401 "PATCH accidente sin token" PATCH /accidentes/1 '{"forma_accion":"CON_VIOLENCIA"}'
+llamar 401 "DELETE accidente sin token" DELETE "/accidentes/1?motivo=Prueba%20sin%20token"
+llamar 401 "POST restaurar sin token" POST /accidentes/1/restaurar
+llamar 401 "GET historial sin token" GET /accidentes/1/historial
+llamar 401 "GET colonias sin token" GET /colonias
+llamar 401 "GET colonia sin token" GET /colonias/1
+llamar 401 "POST colonia sin token" POST /colonias '{"nombre_oficial":"X"}'
+llamar 401 "PATCH colonia sin token" PATCH /colonias/1 '{"activa":true}'
+llamar 401 "DELETE colonia sin token" DELETE /colonias/1
+llamar 401 "GET tipos-robo sin token" GET /tipos-robo
+llamar 401 "GET predicciones sin token" GET /predicciones
+llamar 401 "GET modelo/estado sin token" GET /modelo/estado
+llamar 401 "GET auth/me sin token" GET /auth/me
+TOKEN="abc.def.ghi"; llamar 401 "token mal formado" GET /accidentes; TOKEN=""
+# probar_token_falso DESCRIPCION CLAIMS CLAVE: JWT fabricado dentro del contenedor; se omite sin docker compose
+probar_token_falso() {
+  local falso
+  falso=$(docker compose exec -T api python -c "import jwt,time; from app.seguridad import SECRETO; print(jwt.encode($2, $3, algorithm='HS256'))" 2>/dev/null | tr -d '\r')
+  if [ -n "$falso" ]; then TOKEN=$falso; llamar 401 "token $1" GET /accidentes; TOKEN=""
+  else echo "omitido token $1 (sin docker compose)"; fi
+}
+probar_token_falso vencido "{'sub':'3','exp':int(time.time())-60}" SECRETO
+probar_token_falso "firmado con otra clave" "{'sub':'3','exp':int(time.time())+600}" "'x'*40"
+llamar 401 "login con contraseña incorrecta" POST /auth/login '{"correo":"admin@ejemplo.mx","password":"incorrecta"}'
+contiene "Correo o contraseña incorrectos"
+llamar 401 "login con correo inexistente" POST /auth/login '{"correo":"nadie@ejemplo.mx","password":"incorrecta"}'
+contiene "Correo o contraseña incorrectos"
+llamar 422 "login con campo extra" POST /auth/login '{"correo":"admin@ejemplo.mx","password":"x","rol":"ADMIN_DATOS"}'
+llamar 200 "login admin" POST /auth/login "{\"correo\":\"admin@ejemplo.mx\",\"password\":\"$PASS\"}"
+contiene '"token_type":"bearer"'
+contiene '"expires_in":1800'
+! grep -q "hash_password" "$TMP" && echo "ok      la respuesta no incluye hash_password" || { echo "FALLA   hash_password en login"; fallos=$((fallos + 1)); }
+TOKEN_MANDO=$(token_de mando@ejemplo.mx); TOKEN_ANALISTA=$(token_de analista@ejemplo.mx); TOKEN_ADMIN=$(token_de admin@ejemplo.mx)
+if [ -z "$TOKEN_MANDO" ] || [ -z "$TOKEN_ANALISTA" ] || [ -z "$TOKEN_ADMIN" ]; then
+  echo "FALLA no se pudo iniciar sesión con los usuarios del seed (¿SEED_PASSWORD? ¿se corrió el seed?)"; exit 1
+fi
+TOKEN=$TOKEN_ANALISTA; llamar 200 "GET auth/me (analista)" GET /auth/me; contiene '"rol":"ANALISTA"'
+ID_ANALISTA=$(primero id_usuario)
+TOKEN=$TOKEN_ADMIN
 
 echo "== Catálogos"
 llamar 200 "GET tipos-robo" GET /tipos-robo
@@ -114,6 +171,43 @@ contiene '"en_top_k":true'
 llamar 422 "GET predicciones horizonte inválido" GET "/predicciones?horizonte=ANUAL"
 llamar 200 "GET modelo/estado" GET /modelo/estado
 contiene '"desactualizado"'
+
+echo "== Roles: MANDO solo consulta"
+TOKEN=$TOKEN_MANDO
+llamar 200 "MANDO: GET accidentes" GET /accidentes
+llamar 200 "MANDO: GET colonias" GET /colonias
+llamar 200 "MANDO: GET tipos-robo" GET /tipos-robo
+llamar 200 "MANDO: GET predicciones" GET "/predicciones?horizonte=SEMANA"
+llamar 403 "MANDO: POST accidente" POST /accidentes "{$OK}"
+llamar 403 "MANDO: PATCH accidente" PATCH "/accidentes/$ID" '{"forma_accion":"SIN_VIOLENCIA"}'
+llamar 403 "MANDO: DELETE accidente" DELETE "/accidentes/$ID?motivo=Prueba%20de%20rol"
+llamar 403 "MANDO: POST restaurar" POST "/accidentes/$ID/restaurar"
+llamar 403 "MANDO: GET historial" GET "/accidentes/$ID/historial"
+llamar 403 "MANDO: solo_eliminados" GET "/accidentes?solo_eliminados=true"
+llamar 403 "MANDO: incluir_eliminados" GET "/accidentes?incluir_eliminados=true"
+llamar 403 "MANDO: detalle con incluir_eliminados" GET "/accidentes/$ID?incluir_eliminados=true"
+llamar 403 "MANDO: POST colonia" POST /colonias '{"nombre_oficial":"Prueba de rol"}'
+llamar 403 "MANDO: DELETE sin motivo (403 antes que 422)" DELETE "/accidentes/$ID"
+
+echo "== Roles: ANALISTA consulta, crea, modifica y ve historial; no elimina"
+TOKEN=$TOKEN_ANALISTA
+llamar 201 "ANALISTA: POST accidente" POST /accidentes "{$OK}"
+ID_ANALISTA_ROBO=$(primero id_robo)
+llamar 200 "ANALISTA: PATCH accidente" PATCH "/accidentes/$ID_ANALISTA_ROBO" '{"forma_accion":"CON_VIOLENCIA"}'
+llamar 200 "ANALISTA: GET historial" GET "/accidentes/$ID_ANALISTA_ROBO/historial"
+contiene "\"id_usuario\":$ID_ANALISTA"  # el historial atribuye la acción a quien inició sesión, no al admin fijo
+! grep -q '"id_usuario":3' "$TMP" && echo "ok      el historial no se atribuye al admin" || { echo "FALLA   historial atribuido al admin"; fallos=$((fallos + 1)); }
+llamar 403 "ANALISTA: DELETE accidente" DELETE "/accidentes/$ID_ANALISTA_ROBO?motivo=Prueba%20de%20rol"
+llamar 403 "ANALISTA: POST restaurar" POST "/accidentes/$ID_ANALISTA_ROBO/restaurar"
+llamar 403 "ANALISTA: solo_eliminados" GET "/accidentes?solo_eliminados=true"
+llamar 403 "ANALISTA: incluir_eliminados" GET "/accidentes?incluir_eliminados=true"
+llamar 403 "ANALISTA: POST colonia" POST /colonias '{"nombre_oficial":"Prueba de rol"}'
+
+echo "== Roles: ADMIN_DATOS además ve eliminados y elimina"
+TOKEN=$TOKEN_ADMIN
+llamar 200 "ADMIN: solo_eliminados" GET "/accidentes?solo_eliminados=true&page_size=5"
+llamar 200 "ADMIN: GET historial del registro del analista" GET "/accidentes/$ID_ANALISTA_ROBO/historial"
+llamar 204 "ADMIN: DELETE registro del analista" DELETE "/accidentes/$ID_ANALISTA_ROBO?motivo=Limpieza%20de%20prueba"
 
 echo "== Limpieza: el accidente de prueba queda eliminado (lógico)"
 llamar 204 "DELETE accidente de prueba" DELETE "/accidentes/$ID?motivo=Limpieza%20de%20prueba"

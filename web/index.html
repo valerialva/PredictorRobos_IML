@@ -14,6 +14,10 @@
 ::-webkit-scrollbar-thumb { background: #C4C9D2; border-radius: 9999px; }
 ::-webkit-scrollbar-thumb:hover { background: #9AA2B1; }
 .smooth-panel { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+.arrastrando { cursor: col-resize; user-select: none; }
+.arrastrando .smooth-panel, .sin-transicion .smooth-panel { transition: none; } /* el ancho sigue al puntero; sin animar al cargar ni al cambiar la ventana */
+.separador:hover > span, .separador:focus-visible > span, .arrastrando .separador > span { background: #1F4B7A; }
+.separador:focus-visible { outline: none; }
 .vertical-text { writing-mode: vertical-rl; transform: rotate(180deg); }
 .punto-colonia { transition: r 0.15s ease, stroke-width 0.15s ease; cursor: pointer; }
 .punto-colonia:hover { stroke: #172033 !important; stroke-width: 3px !important; }
@@ -88,6 +92,7 @@ tailwind.config = {
 <span class="material-symbols-outlined text-base text-white/90">receipt_long</span>
 <span>Listado de accidentes</span>
 </a>
+<div class="flex items-center gap-2" id="sesionUsuario"></div>
 </div>
 </div>
 </header>
@@ -101,9 +106,9 @@ tailwind.config = {
 </div>
 
 <!-- CONTENEDOR PRINCIPAL DE 3 PANELES -->
-<main class="w-full flex-1 max-w-[1920px] mx-auto p-3.5 sm:p-5 flex flex-col lg:flex-row gap-4 items-stretch">
+<main class="w-full flex-1 max-w-[1920px] mx-auto p-3.5 sm:p-5 flex flex-col lg:flex-row gap-4 items-stretch" id="layoutPrincipal" style="--w-ranking:350px;--w-detalle:440px">
 <!-- PANEL IZQUIERDO: ranking -->
-<section class="bg-card-bg rounded-xl border border-card-border shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col h-[840px] max-h-[840px] w-full lg:w-[350px] shrink-0 overflow-hidden" id="coloniasRankingPanel">
+<section class="bg-card-bg rounded-xl border border-card-border shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col h-[840px] max-h-[840px] w-full lg:w-[var(--w-ranking)] shrink-0 overflow-hidden" id="coloniasRankingPanel">
 <div class="p-3.5 border-b border-card-border bg-[#FAFBFB]">
 <div class="flex items-center justify-between mb-1">
 <h2 class="font-bold text-sm text-charcoal flex items-center gap-1.5">
@@ -126,6 +131,11 @@ Colonias con mayor riesgo estimado
 <span class="font-semibold text-inst-blue" id="periodoTexto">Periodo</span>
 </div>
 </section>
+
+<!-- Separador: arrastrar o usar flechas para cambiar el ancho del panel de colonias (solo en pantallas anchas) -->
+<div aria-label="Cambiar el ancho del panel de colonias" aria-orientation="vertical" class="separador hidden lg:flex w-4 -mx-4 shrink-0 self-stretch items-center justify-center cursor-col-resize z-30 touch-none" data-panel="ranking" id="separadorRanking" role="separator" tabindex="0" title="Arrastre para cambiar el ancho (doble clic: restablecer)">
+<span class="block w-1 h-14 rounded-full bg-card-border transition-colors"></span>
+</div>
 
 <!-- PANEL CENTRAL: mapa de puntos por colonia -->
 <section class="smooth-panel bg-card-bg rounded-xl border border-card-border shadow-[0_1px_3px_rgba(0,0,0,0.03)] relative overflow-hidden flex flex-col h-[840px] flex-1" id="heatmapPanel">
@@ -197,8 +207,13 @@ Riesgo estimado (simulado) · un punto por colonia
 </div>
 </section>
 
+<!-- Separador del panel de detalle -->
+<div aria-label="Cambiar el ancho del panel de detalle" aria-orientation="vertical" class="separador hidden lg:flex w-4 -mx-4 shrink-0 self-stretch items-center justify-center cursor-col-resize z-30 touch-none" data-panel="detalle" id="separadorDetalle" role="separator" tabindex="0" title="Arrastre para cambiar el ancho (doble clic: restablecer)">
+<span class="block w-1 h-14 rounded-full bg-card-border transition-colors"></span>
+</div>
+
 <!-- PANEL DERECHO: detalle de la colonia -->
-<section class="smooth-panel bg-card-bg rounded-xl border border-card-border shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col h-[840px] max-h-[840px] overflow-hidden w-full lg:w-[440px] shrink-0" id="explainabilityPanel">
+<section class="smooth-panel bg-card-bg rounded-xl border border-card-border shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col h-[840px] max-h-[840px] overflow-hidden w-full lg:w-[var(--w-detalle)] shrink-0" id="explainabilityPanel">
 <div class="flex flex-col h-full w-full overflow-y-auto" id="explainabilityExpandedContent">
 <div class="p-4 bg-[#FAFBFB] border-b border-card-border sticky top-0 z-20 backdrop-blur-md">
 <div class="flex items-center justify-between">
@@ -275,6 +290,7 @@ Detalle de la colonia
 </div>
 
 <script src="js/util.js"></script>
+<script src="js/auth.js"></script>
 <script src="js/api.js"></script>
 <script src="js/dashboard.js"></script>
 </body></html>

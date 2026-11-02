@@ -15,11 +15,17 @@ async function api(ruta, { method = "GET", params, body } = {}) {
   for (const [k, v] of Object.entries(params ?? {})) {
     if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v);
   }
+  const publica = ruta === "/auth/login";
+  const token = publica ? null : Auth.token();
+  if (!publica && !token) { // sin sesión no se llama a la API: se manda al login
+    Auth.irALogin();
+    throw new ApiError(401, "Inicie sesión para continuar.");
+  }
   let resp;
   try {
     resp = await fetch(url, {
       method,
-      headers: body ? { "Content-Type": "application/json" } : {},
+      headers: { ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -33,6 +39,7 @@ async function api(ruta, { method = "GET", params, body } = {}) {
   try {
     datos = await resp.json();
   } catch { /* respuesta sin JSON */ }
+  if (resp.status === 401 && !publica) Auth.irALogin("expirada"); // token vencido o inválido
   if (!resp.ok) {
     // La API antepone el campo ("fecha_hecho: no puede..."); al usuario solo le sirve el mensaje.
     const detalle = datos && typeof datos.detail === "string" ? datos.detail.replace(/^[a-z_]+:\s+(\S)/, (_, c) => c.toUpperCase()) : null;
@@ -45,6 +52,7 @@ async function api(ruta, { method = "GET", params, body } = {}) {
 }
 
 const Api = {
+  login: (correo, password) => api("/auth/login", { method: "POST", body: { correo, password } }),
   /** Todas las colonias activas (la API pagina a 100 como máximo). */
   async colonias() {
     const items = [];

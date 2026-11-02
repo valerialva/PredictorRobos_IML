@@ -17,7 +17,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```
 api/         # FastAPI: app/ (routers, models, schemas, seed, etl/), alembic/, Dockerfile
-web/         # front estático: index.html, accidentes.html, js/ + nginx.conf + Dockerfile
+web/         # front estático: login.html, index.html, accidentes.html, js/ + nginx.conf + Dockerfile
 docs/        # plan, diagramas, reporte de estado, pruebas.md y pendientes.md
 prototipo/   # maquetas HTML de referencia visual; no se despliegan
 scripts/     # prueba_api.sh: secuencia repetible de pruebas de la API
@@ -57,7 +57,9 @@ scripts/prueba_api.sh                                                  # pruebas
 
 - La `api` monta `api/app` y recarga sola con cada cambio de código. El front **no** se monta: tras editar `web/`, corre `docker compose up -d --build web` y recarga la página (el navegador puede conservar el JS anterior).
 - Recrear `web` puede reiniciar `api`; durante unos segundos todo responde 502/504 hasta que `api` esté lista (`/api/health`).
-- La contraseña de la BD sale de `.env` (`POSTGRES_PASSWORD` es obligatoria).
+- Variables de `.env` (no se sube a git): `POSTGRES_PASSWORD` y **`JWT_SECRET`** (mínimo 32 caracteres; p. ej. `openssl rand -hex 32`) son obligatorias; sin `JWT_SECRET` compose falla y la API no arranca. Con una clave nueva se invalidan las sesiones abiertas.
+- Usuarios de ejemplo (`python -m app.seed`): `mando@ejemplo.mx`, `analista@ejemplo.mx` y `admin@ejemplo.mx`, todos con la contraseña `SEED_PASSWORD` (si no se define, el valor por defecto de `api/app/seed.py`; solo para desarrollo, ver R13).
+- `scripts/prueba_api.sh` inicia sesión con esos tres usuarios y comprueba 401/403/200 por rol además del CRUD. Es la prueba de regresión de la autenticación; córrela tras cualquier cambio de la API.
 
 ## MCP de base de datos
 
@@ -74,12 +76,13 @@ Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo
 **Ya implementado y verificado contra el stack real:**
 - Stack con Docker Compose (`web`, `api`, `db`), modelo de datos, migraciones `0001` (esquema) y `0002` (rol lector) y seed.
 - API `/api/v1`: colonias, tipos de robo, accidentes (listar con filtros y paginación, detalle, crear por encuesta, `PATCH`, borrado lógico con motivo, restaurar, historial) y riesgo. El listado acepta `incluir_eliminados` y `solo_eliminados`.
+- **Autenticación y roles (desde 2026-11-02):** `POST /v1/auth/login` y `GET /v1/auth/me`; JWT HS256 de 30 min (PyJWT; contraseñas con scrypt). Todas las rutas exigen `Authorization: Bearer <token>` salvo `/auth/login` y `/health`; 401 sin sesión, 403 sin permiso. El rol se lee de la BD en cada petición. Permisos como en la matriz de A5: `MANDO` consulta; `ANALISTA` además crea, modifica y ve historial; `ADMIN_DATOS` además elimina, restaura y ve eliminados (`incluir_eliminados`/`solo_eliminados`) y escribe en colonias. El historial guarda al usuario que actuó. Código en `api/app/seguridad.py`, `deps.py` (`usuario_actual`, `requerir`, `exigir_rol`) y `routers/auth.py`.
 - ETL de la Fiscalía (`api/app/etl/cargar.py`): ~56 mil registros (ene 2020–ago 2026), sin calle, colonias normalizadas con alias.
-- Front real conectado a la API: mapa de puntos con ranking y detalle (`index.html`) y listado de accidentes con filtros, alta, modificación, baja con motivo, «Solo eliminados», restaurar con confirmación e historial (`accidentes.html`). Estados de carga y de error con «Reintentar».
+- Front real conectado a la API: inicio de sesión (`login.html`; sin sesión, las demás páginas llevan al login), mapa de puntos con ranking y detalle (`index.html`) y listado de accidentes con filtros, alta, modificación, baja con motivo, «Solo eliminados», restaurar con confirmación e historial (`accidentes.html`). Los botones se ocultan según el rol; la API es quien impone el permiso. Estados de carga y de error con «Reintentar». En `index.html` (≥ 1024 px) los paneles de ranking y de detalle se redimensionan arrastrando el separador, con flechas (Mayús = paso grande) o doble clic para restablecer; el mapa conserva al menos 320 px y las medidas se recuerdan en `localStorage` (lógica en `dashboard.js`, variables CSS `--w-ranking` y `--w-detalle`). El encabezado de `accidentes.html` envuelve en celular y solo es pegajoso desde `md`.
 
 **Todavía no existe:**
 - **Riesgo real:** `/predicciones` y `/modelo/estado` devuelven un ranking fijo de 8 colonias, marcado como simulado; no hay ML ni predicciones calculadas.
-- **Autenticación y roles:** no hay JWT; `usuario_actual` devuelve el admin del seed (`TODO(JWT)`), así que hoy no se aplican permisos por rol.
+- **Endurecimiento de la autenticación** (ver R12–R14 en `docs/pendientes.md`): límite de intentos de login, `bitacora_auditoria`, revocación de tokens y cambio de contraseña.
 - Importación CSV, `PUT` de accidentes, vista `v_ranking_activo`, cartografía validada, pruebas automatizadas (solo `scripts/prueba_api.sh` para la API) ni lint.
 
 **Documentos de estado (léelos antes de planear trabajo nuevo):** `docs/pendientes.md` (riesgos con pasos para reproducirlos, errores y pendientes), `docs/pruebas.md` (recorrido de 11 pasos con capturas y comparación prototipo vs real) y `docs/ReporteEstadoProyecto.md` (contexto general, anterior a la API y al front actuales).
@@ -88,7 +91,7 @@ Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo
 - `Riesgo_Robos_Leon_Documentacion_A3_A4_A5.md`: diccionario de datos, objetos de BD y diseño de la API REST (FastAPI, prefijo `/api/v1`, JWT).
 - `schema_riesgo_robos.sql`: esquema PostgreSQL 16 ejecutable (tablas, CHECKs, 2 índices, 2 vistas). Referencia del modelo de datos; se prueba dentro del contenedor `db`, no con un `psql` del host.
 - `prototipo/`: `mapaPrincipal.html` (mapa/ranking/detalle de colonia) y `registrosRobos.html` (Consultar/Crear/Editar/Eliminar). HTML autocontenido con Tailwind por CDN y Google Fonts; se abre directo en el navegador. Los datos son estáticos de ejemplo, sin llamadas a API. Son referencia visual: las pantallas reales ya existen en `web/` y difieren a propósito (ver «Discrepancias conocidas»).
-- `web/`: front real. Usa también Tailwind por CDN y Google Fonts (pendiente servirlos localmente). `js/api.js` (cliente, timeout de 15 s, errores en español), `js/util.js`, `js/dashboard.js` y `js/accidentes.js`.
+- `web/`: front real. Usa también Tailwind por CDN y Google Fonts (pendiente servirlos localmente). `js/api.js` (cliente: token Bearer, timeout de 15 s, errores en español, 401 → login), `js/auth.js` (sesión en `sessionStorage` y permisos por rol), `js/util.js`, `js/login.js`, `js/dashboard.js` y `js/accidentes.js`.
 
 ## Arquitectura (objetivo, definida en los docs; lo no implementado se indica en «Estado del repo»)
 

@@ -318,8 +318,118 @@ function colapsar(contenido, riel, panel, colapsado) {
   $(riel).classList.toggle("flex", colapsado);
   const p = $(panel);
   p.classList.toggle("lg:w-14", colapsado);
-  p.classList.toggle(panel === "heatmapPanel" ? "flex-1" : "lg:w-[440px]", !colapsado);
+  p.classList.toggle(panel === "heatmapPanel" ? "flex-1" : "lg:w-[var(--w-detalle)]", !colapsado);
   if (panel === "heatmapPanel") p.classList.toggle("shrink-0", colapsado);
+  if (panel === "explainabilityPanel") $("separadorDetalle").classList.toggle("!hidden", colapsado); // colapsado: nada que redimensionar
+  reajustarAnchos();
+}
+
+/* ---------- Paneles laterales redimensionables (solo en pantallas anchas, ≥ lg) ----------
+   Se arrastra el separador, se usan las flechas (Mayús = paso grande) o doble clic para restablecer.
+   El ancho vive en variables CSS de #layoutPrincipal y se recuerda en este navegador. */
+const PANELES = {
+  ranking: { variable: "--w-ranking", panel: "coloniasRankingPanel", otro: "explainabilityPanel", separador: "separadorRanking", min: 260, max: 560, inicial: 350, signo: 1 },
+  detalle: { variable: "--w-detalle", panel: "explainabilityPanel", otro: "coloniasRankingPanel", separador: "separadorDetalle", min: 320, max: 720, inicial: 440, signo: -1 },
+};
+const ANCHO_MAPA_MIN = 320; // el mapa nunca queda más angosto que esto
+const ANCHO_PANEL_COLAPSADO = 56; // lg:w-14
+const CLAVE_ANCHOS = "anchosPaneles";
+const preferido = { ranking: PANELES.ranking.inicial, detalle: PANELES.detalle.inicial };
+const esPantallaAncha = () => window.matchMedia("(min-width: 1024px)").matches;
+
+/** Mínimo y máximo del panel según el espacio libre (deja al menos ANCHO_MAPA_MIN al mapa). */
+function limitesAncho(clave) {
+  const cfg = PANELES[clave];
+  const layout = $("layoutPrincipal");
+  const estilo = getComputedStyle(layout);
+  const interior = layout.clientWidth - parseFloat(estilo.paddingLeft) - parseFloat(estilo.paddingRight);
+  const mapa = $("heatmapPanel").classList.contains("lg:w-14") ? ANCHO_PANEL_COLAPSADO : ANCHO_MAPA_MIN;
+  const libre = interior - $(cfg.otro).offsetWidth - mapa - 32; // 32 = los dos huecos entre paneles
+  return { min: cfg.min, max: Math.max(cfg.min, Math.min(cfg.max, libre)) };
+}
+
+/** Aplica el ancho preferido recortado a los límites actuales (no lo sobrescribe: al ampliar la ventana vuelve). */
+function aplicarAncho(clave) {
+  if (!esPantallaAncha()) return;
+  const cfg = PANELES[clave];
+  const { min, max } = limitesAncho(clave);
+  const ancho = Math.round(Math.min(max, Math.max(min, preferido[clave])));
+  $("layoutPrincipal").style.setProperty(cfg.variable, `${ancho}px`);
+  const sep = $(cfg.separador);
+  sep.setAttribute("aria-valuemin", min);
+  sep.setAttribute("aria-valuemax", Math.round(max));
+  sep.setAttribute("aria-valuenow", ancho);
+}
+
+function reajustarAnchos() {
+  Object.keys(PANELES).forEach(aplicarAncho);
+}
+
+/** Reajusta sin animar (carga y cambio de ventana): al leer offsetWidth el cambio se aplica antes de volver a activar la transición. */
+function reajustarAnchosSinAnimar() {
+  const layout = $("layoutPrincipal");
+  layout.classList.add("sin-transicion");
+  reajustarAnchos();
+  void layout.offsetWidth;
+  layout.classList.remove("sin-transicion");
+}
+
+function fijarAncho(clave, px) {
+  const { min, max } = limitesAncho(clave);
+  preferido[clave] = Math.round(Math.min(max, Math.max(min, px)));
+  aplicarAncho(clave);
+}
+
+function guardarAnchos() {
+  try { localStorage.setItem(CLAVE_ANCHOS, JSON.stringify(preferido)); } catch { /* sin almacenamiento: no se recuerda */ }
+}
+
+function iniciarSeparador(clave) {
+  const cfg = PANELES[clave];
+  const sep = $(cfg.separador);
+  const layout = $("layoutPrincipal");
+  let arrastre = null;
+
+  sep.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    arrastre = { x: e.clientX, ancho: $(cfg.panel).offsetWidth };
+    sep.setPointerCapture(e.pointerId);
+    layout.classList.add("arrastrando");
+    e.preventDefault();
+  });
+  sep.addEventListener("pointermove", (e) => {
+    if (arrastre) fijarAncho(clave, arrastre.ancho + cfg.signo * (e.clientX - arrastre.x));
+  });
+  const soltar = () => {
+    if (!arrastre) return;
+    arrastre = null;
+    layout.classList.remove("arrastrando");
+    guardarAnchos();
+  };
+  sep.addEventListener("pointerup", soltar);
+  sep.addEventListener("pointercancel", soltar);
+  sep.addEventListener("dblclick", () => { fijarAncho(clave, cfg.inicial); guardarAnchos(); });
+  sep.addEventListener("keydown", (e) => {
+    const flecha = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    // se parte del ancho ya aplicado (aria-valuenow), no de offsetWidth: este va retrasado por la transición del panel
+    if (flecha) fijarAncho(clave, Number(sep.getAttribute("aria-valuenow")) + cfg.signo * flecha * (e.shiftKey ? 48 : 16));
+    else if (e.key === "Home") fijarAncho(clave, cfg.inicial);
+    else return;
+    e.preventDefault();
+    guardarAnchos();
+  });
+}
+
+function iniciarRedimension() {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(CLAVE_ANCHOS));
+    for (const clave of Object.keys(PANELES)) {
+      if (Number.isFinite(guardado?.[clave])) preferido[clave] = guardado[clave];
+    }
+  } catch { /* valor ilegible o sin almacenamiento: se usan los anchos iniciales */ }
+  Object.keys(PANELES).forEach(iniciarSeparador);
+  reajustarAnchosSinAnimar();
+  window.addEventListener("resize", reajustarAnchosSinAnimar);
 }
 
 function aplicarZoom(z) {
@@ -394,6 +504,7 @@ function iniciar() {
   modal.addEventListener("click", (e) => { if (e.target === modal) abrir(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrir(false); });
 
+  iniciarRedimension();
   cargarBase();
 }
 

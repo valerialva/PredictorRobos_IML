@@ -180,3 +180,22 @@ class ModeloEstadoSalida(BaseModel):
     version_dataset: str
     entrenado_en: datetime
     desactualizado: bool
+
+
+class LoginEntrada(Entrada):
+    correo: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class UsuarioSalida(Salida):
+    id_usuario: int
+    correo: str
+    nombre_completo: str
+    rol: str
+
+
+class TokenSalida(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int  # segundos
+    usuario: UsuarioSalida
