@@ -129,6 +129,9 @@ tailwind.config = {
 <div class="flex flex-col gap-1"><label class="font-label-sm text-label-sm text-on-surface-variant" for="fEstadoColonia">Colonia asignada</label>
 <select class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-2 px-space-md text-title-sm" id="fEstadoColonia">
 <option value="">Todas</option><option value="VALIDADA">Validada</option><option value="AMBIGUA">Ambigua</option><option value="SIN_COLONIA">Sin colonia</option></select></div>
+<div class="flex flex-col gap-1"><label class="font-label-sm text-label-sm text-on-surface-variant" for="fVerificacion">Verificación</label>
+<select class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-2 px-space-md text-title-sm" id="fVerificacion">
+<option value="">Todos</option><option value="true">Requiere verificación</option><option value="false">Sin marca</option></select></div>
 <div class="flex flex-col gap-1"><label class="font-label-sm text-label-sm text-on-surface-variant" for="fOrden">Orden por fecha</label>
 <select class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-2 px-space-md text-title-sm" id="fOrden">
 <option value="desc">Más recientes primero</option><option value="asc">Más antiguos primero</option></select></div>
@@ -206,6 +209,8 @@ tailwind.config = {
 <label class="flex items-center gap-space-xs cursor-pointer"><input class="text-primary focus:ring-0 w-4 h-4" name="aForma" type="radio" value="CON_VIOLENCIA">Con violencia</label>
 <label class="flex items-center gap-space-xs cursor-pointer"><input class="text-primary focus:ring-0 w-4 h-4" name="aForma" type="radio" value="SIN_VIOLENCIA">Sin violencia</label>
 </div></fieldset>
+<div><label class="flex items-center gap-space-xs cursor-pointer font-title-sm text-title-sm"><input class="rounded border-outline-variant text-primary focus:ring-0 w-4 h-4" id="aVerificar" type="checkbox">Requiere verificación</label>
+<p class="font-label-sm text-label-sm text-on-surface-variant mt-1">Marque si la colonia o la fecha son dudosas. Es solo un aviso: no cambia el análisis ni el modelo, y se quita a mano.</p></div>
 <p class="font-label-md text-label-md text-error min-h-4" id="formError" role="alert"></p>
 <div class="flex items-center justify-end gap-space-sm">
 <button class="px-space-lg py-2.5 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors font-title-sm text-title-sm cursor-pointer" data-cerrar type="button">Cancelar</button>
