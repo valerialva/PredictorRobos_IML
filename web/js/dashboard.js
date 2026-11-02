@@ -154,14 +154,20 @@ function renderMapa() {
   }
   estadoMapa(null);
   const xy = proyectar(conCoord);
-  grupo.innerHTML = conCoord.map((c) => {
+  const capa = (c) => (c.id_colonia === estado.seleccion ? 2 : predDe(c.id_colonia) ? 1 : 0); // los puntos con dato quedan encima
+  grupo.innerHTML = [...conCoord].sort((a, b) => capa(a) - capa(b)).map((c) => {
     const p = predDe(c.id_colonia);
     const nivel = p ? nivelInfo(p.nivel_prioridad) : NIVEL_SIN_DATO;
     const sel = c.id_colonia === estado.seleccion;
     const [x, y] = xy(c);
+    // con ~1,000 colonias: puntos chicos y nombre solo para la seleccionada o las que tienen predicción
+    const r = sel ? 10 : p ? 7 : 4;
+    const etiqueta = sel || p
+      ? `<text x="${x.toFixed(1)}" y="${(y + r + 13).toFixed(1)}" fill="#172033" font-family="Plus Jakarta Sans" font-size="11" font-weight="600" text-anchor="middle" pointer-events="none">${esc(c.nombre_oficial)}</text>`
+      : "";
     return `<g>
-      <circle class="punto-colonia" data-id="${Number(c.id_colonia)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${sel ? 17 : 13}" fill="${nivel.color}" stroke="${sel ? "#172033" : "#FFFFFF"}" stroke-width="${sel ? 3 : 2}"></circle>
-      <text x="${x.toFixed(1)}" y="${(y + 30).toFixed(1)}" fill="#172033" font-family="Plus Jakarta Sans" font-size="11" font-weight="600" text-anchor="middle" pointer-events="none">${esc(c.nombre_oficial)}</text>
+      <circle class="punto-colonia" data-id="${Number(c.id_colonia)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${nivel.color}" stroke="${sel ? "#172033" : "#FFFFFF"}" stroke-width="${sel ? 3 : 1.5}"></circle>
+      ${etiqueta}
     </g>`;
   }).join("");
 }

@@ -27,6 +27,7 @@ services:
     volumes:
       - ./api/app:/app/app
       - ./api/alembic:/app/alembic
+      - ./datos:/app/datos  # CSV de la Fiscalía y colonias para el ETL (python -m app.etl.cargar)
     depends_on:
       db:
         condition: service_healthy
