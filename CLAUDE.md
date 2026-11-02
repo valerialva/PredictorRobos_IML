@@ -35,6 +35,9 @@ docker-compose.yml
 - Todo debe correr con `docker compose up`.
 - No instales nada en la máquina host (ni pip, ni npm, ni Postgres): todo corre dentro de contenedores.
 - Verificar siempre contra el stack real con docker compose. Si Docker no está disponible, detente y avísame; no uses servidores simulados ni des una tarea por terminada sin esa verificación.
+- El front no inventa endpoints, roles ni datos: si algo no existe en la API, se quita de la pantalla y se registra como pendiente o solicitud de cambio.
+- Los datos de riesgo son simulados mientras no exista el modelo real; toda pantalla que los muestre lo indica de forma visible.
+- El front nunca muestra calle ni datos personales, y todo texto que viene de la API se escapa antes de insertarlo en el HTML.
 
 ## Comandos frecuentes
 
