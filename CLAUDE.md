@@ -13,13 +13,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Front: HTML/CSS/JS estático servido por nginx (sin framework ni build de Node).
 - Orquestación: Docker Compose con los servicios `web` (nginx), `api` y `db`.
 
-## Estructura de carpetas propuesta
+## Estructura de carpetas
 
 ```
-api/         # FastAPI: app/ (routers, modelos, esquemas), alembic/, Dockerfile
-web/         # front estático (HTML/CSS/JS) + nginx.conf + Dockerfile
-docs/        # plan y diagramas (fuente de verdad)
+api/         # FastAPI: app/ (routers, models, schemas, seed, etl/), alembic/, Dockerfile
+web/         # front estático: index.html, accidentes.html, js/ + nginx.conf + Dockerfile
+docs/        # plan, diagramas, reporte de estado, pruebas.md y pendientes.md
 prototipo/   # maquetas HTML de referencia visual; no se despliegan
+scripts/     # prueba_api.sh: secuencia repetible de pruebas de la API
+datos/       # CSV de la Fiscalía y colonias para el ETL; en .gitignore, no se sube
 docker-compose.yml
 ```
 
@@ -41,16 +43,21 @@ docker-compose.yml
 
 ## Comandos frecuentes
 
-Aún no existen `docker-compose.yml` ni `api/`; estos son los comandos objetivo.
-
 ```bash
-docker compose up -d --build        # levantar web, api y db
+docker compose up -d --build        # levantar web, api y db (front en :8080, api directa en :8000, db en :5433)
 docker compose down                 # detener (agrega -v para borrar el volumen de la BD)
 docker compose logs -f api          # logs de un servicio (api, web o db)
 docker compose exec api alembic revision --autogenerate -m "mensaje"   # nueva migración
-docker compose exec api alembic upgrade head                          # aplicar migraciones
+docker compose exec api alembic upgrade head                          # aplicar migraciones (api ya lo hace al arrancar)
+docker compose exec api python -m app.seed                            # datos de ejemplo y usuario de desarrollo
+docker compose exec api python -m app.etl.cargar                      # ETL de datos/*.csv (repetible)
 docker compose exec db psql -U <usuario> -d <base>                    # consola SQL
+scripts/prueba_api.sh                                                  # pruebas de la API vía nginx
 ```
+
+- La `api` monta `api/app` y recarga sola con cada cambio de código. El front **no** se monta: tras editar `web/`, corre `docker compose up -d --build web` y recarga la página (el navegador puede conservar el JS anterior).
+- Recrear `web` puede reiniciar `api`; durante unos segundos todo responde 502/504 hasta que `api` esté lista (`/api/health`).
+- La contraseña de la BD sale de `.env` (`POSTGRES_PASSWORD` es obligatoria).
 
 ## MCP de base de datos
 
@@ -62,14 +69,28 @@ docker compose exec db psql -U <usuario> -d <base>                    # consola 
 
 ## Estado del repo
 
-Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo a la decisión que estima un índice de riesgo de robos reportados por colonia y periodo, más un módulo CRUD de «accidentes» (robos reportados). **Todavía no hay backend, ETL ni modelo implementados**; solo documentación, un esquema SQL y un prototipo estático. No hay build, lint ni tests.
+Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo a la decisión que estima un índice de riesgo de robos reportados por colonia y periodo, más un módulo CRUD de «accidentes» (robos reportados).
+
+**Ya implementado y verificado contra el stack real:**
+- Stack con Docker Compose (`web`, `api`, `db`), modelo de datos, migraciones `0001` (esquema) y `0002` (rol lector) y seed.
+- API `/api/v1`: colonias, tipos de robo, accidentes (listar con filtros y paginación, detalle, crear por encuesta, `PATCH`, borrado lógico con motivo, restaurar, historial) y riesgo. El listado acepta `incluir_eliminados` y `solo_eliminados`.
+- ETL de la Fiscalía (`api/app/etl/cargar.py`): ~56 mil registros (ene 2020–ago 2026), sin calle, colonias normalizadas con alias.
+- Front real conectado a la API: mapa de puntos con ranking y detalle (`index.html`) y listado de accidentes con filtros, alta, modificación, baja con motivo, «Solo eliminados», restaurar con confirmación e historial (`accidentes.html`). Estados de carga y de error con «Reintentar».
+
+**Todavía no existe:**
+- **Riesgo real:** `/predicciones` y `/modelo/estado` devuelven un ranking fijo de 8 colonias, marcado como simulado; no hay ML ni predicciones calculadas.
+- **Autenticación y roles:** no hay JWT; `usuario_actual` devuelve el admin del seed (`TODO(JWT)`), así que hoy no se aplican permisos por rol.
+- Importación CSV, `PUT` de accidentes, vista `v_ranking_activo`, cartografía validada, pruebas automatizadas (solo `scripts/prueba_api.sh` para la API) ni lint.
+
+**Documentos de estado (léelos antes de planear trabajo nuevo):** `docs/pendientes.md` (riesgos con pasos para reproducirlos, errores y pendientes), `docs/pruebas.md` (recorrido de 11 pasos con capturas y comparación prototipo vs real) y `docs/ReporteEstadoProyecto.md` (contexto general, anterior a la API y al front actuales).
 
 - `docs/planProyecto.docx`: plan y propuesta técnica (alcance Fase 1, indicadores, módulo de IA, riesgos, ética). Fuente de verdad funcional. `docs/diagramas.pdf`: diagramas de contexto (A1), DAR (A2) y DER (A3); es un PDF sin capa de texto, léelo de forma visual.
 - `Riesgo_Robos_Leon_Documentacion_A3_A4_A5.md`: diccionario de datos, objetos de BD y diseño de la API REST (FastAPI, prefijo `/api/v1`, JWT).
 - `schema_riesgo_robos.sql`: esquema PostgreSQL 16 ejecutable (tablas, CHECKs, 2 índices, 2 vistas). Referencia del modelo de datos; se prueba dentro del contenedor `db`, no con un `psql` del host.
-- `prototipo/`: `mapaPrincipal.html` (mapa/ranking/detalle de colonia) y `registrosRobos.html` (Consultar/Crear/Editar/Eliminar). HTML autocontenido con Tailwind por CDN y Google Fonts; se abre directo en el navegador. Los datos son estáticos de ejemplo, sin llamadas a API.
+- `prototipo/`: `mapaPrincipal.html` (mapa/ranking/detalle de colonia) y `registrosRobos.html` (Consultar/Crear/Editar/Eliminar). HTML autocontenido con Tailwind por CDN y Google Fonts; se abre directo en el navegador. Los datos son estáticos de ejemplo, sin llamadas a API. Son referencia visual: las pantallas reales ya existen en `web/` y difieren a propósito (ver «Discrepancias conocidas»).
+- `web/`: front real. Usa también Tailwind por CDN y Google Fonts (pendiente servirlos localmente). `js/api.js` (cliente, timeout de 15 s, errores en español), `js/util.js`, `js/dashboard.js` y `js/accidentes.js`.
 
-## Arquitectura (objetivo, definida en los docs)
+## Arquitectura (objetivo, definida en los docs; lo no implementado se indica en «Estado del repo»)
 
 Front end → Nginx (DMZ) → API FastAPI → PostgreSQL, con ETL y módulo de ML en red privada. Decisiones que cruzan varios archivos:
 
@@ -88,6 +109,9 @@ Front end → Nginx (DMZ) → API FastAPI → PostgreSQL, con ETL y módulo de M
 
 ## Discrepancias conocidas
 
-- `registrosRobos.html` presenta «Eliminar definitivamente / acción destructiva permanente» y no tiene CSV, historial, roles ni restauración; el plan exige borrado lógico con motivo. Al alinear el prototipo, sigue el plan.
+- `registrosRobos.html` presenta «Eliminar definitivamente / acción destructiva permanente» y no tiene CSV, historial, roles ni restauración; el plan exige borrado lógico con motivo. Al alinear el prototipo, sigue el plan. La pantalla real ya sigue el plan.
+- Las pantallas reales difieren de los prototipos por reglas del proyecto o por falta de API (macrozonas, variación entre periodos, series históricas, desglose por tipo, resumen y exportación de registros). Cada diferencia y su decisión (esperada, corregida o descartada) están en `docs/pruebas.md`; no se agregan al front sin que exista el endpoint.
 - `Riesgo_Robos_Leon_Documentacion_A3_A4_A5.md` referencia `Riesgo_Robos_Leon_Diagramas.drawio`, que no está en el repo.
+- `v_ranking_activo` se menciona como lectura del dashboard pero hoy solo existe `v_accidentes_activos`.
+- El front limita `fecha_hecho` a la fecha local del navegador y la API usa `date.today()` en UTC; ver R10 en `docs/pendientes.md`.
 - En UI/API se dice «accidentes»; en BD el término es `robo_reportado`.
