@@ -209,6 +209,51 @@ llamar 200 "ADMIN: solo_eliminados" GET "/accidentes?solo_eliminados=true&page_s
 llamar 200 "ADMIN: GET historial del registro del analista" GET "/accidentes/$ID_ANALISTA_ROBO/historial"
 llamar 204 "ADMIN: DELETE registro del analista" DELETE "/accidentes/$ID_ANALISTA_ROBO?motivo=Limpieza%20de%20prueba"
 
+echo "== SC-001: marca requiere_verificacion (informativa; docs/solicitudes_cambio.md)"
+TOKEN=$TOKEN_ANALISTA
+llamar 201 "SC-001: POST sin el campo nace en false" POST /accidentes "{$OK}"
+contiene '"requiere_verificacion":false'
+ID_SC_FALSE=$(primero id_robo)
+llamar 201 "SC-001: POST con requiere_verificacion=true" POST /accidentes "{$OK,\"requiere_verificacion\":true}"
+contiene '"requiere_verificacion":true'
+ID_SC=$(primero id_robo)
+[ -n "$ID_SC" ] && echo "ok      se creó el accidente marcado (#$ID_SC)" || { echo "FALLA   no se creó el accidente marcado"; fallos=$((fallos + 1)); }
+llamar 422 "SC-001: POST con valor no booleano" POST /accidentes "{$OK,\"requiere_verificacion\":\"talvez\"}"
+llamar 200 "SC-001: GET detalle" GET "/accidentes/$ID_SC"
+contiene '"requiere_verificacion":true'
+llamar 200 "SC-001: PATCH solo la marca a false" PATCH "/accidentes/$ID_SC" '{"requiere_verificacion":false}'
+contiene '"requiere_verificacion":false'
+llamar 200 "SC-001: PATCH la marca a true" PATCH "/accidentes/$ID_SC" '{"requiere_verificacion":true}'
+contiene '"requiere_verificacion":true'
+llamar 422 "SC-001: PATCH con null" PATCH "/accidentes/$ID_SC" '{"requiere_verificacion":null}'
+llamar 200 "SC-001: GET historial con la marca" GET "/accidentes/$ID_SC/historial"
+contiene '"requiere_verificacion":true'
+contiene '"requiere_verificacion":false'
+llamar 200 "SC-001: filtro =true" GET "/accidentes?requiere_verificacion=true&page_size=100"
+contiene "\"id_robo\":$ID_SC,"
+contiene '"requiere_verificacion":true'
+! grep -q '"requiere_verificacion":false' "$TMP" && echo "ok      el filtro =true no trae no marcados" || { echo "FALLA   el filtro =true trae no marcados"; fallos=$((fallos + 1)); }
+llamar 200 "SC-001: filtro =false" GET "/accidentes?requiere_verificacion=false&page_size=100"
+[ -n "$ID_SC" ] && ! grep -q "\"id_robo\":$ID_SC," "$TMP" && echo "ok      el filtro =false excluye el marcado" || { echo "FALLA   el filtro =false trae el marcado"; fallos=$((fallos + 1)); }
+! grep -q '"requiere_verificacion":true' "$TMP" && echo "ok      el filtro =false no trae marcados" || { echo "FALLA   el filtro =false trae marcados"; fallos=$((fallos + 1)); }
+llamar 422 "SC-001: filtro con valor inválido" GET "/accidentes?requiere_verificacion=abc"
+llamar 200 "SC-001: total sin filtro" GET "/accidentes?page_size=1"; T_TODOS=$(primero total)
+llamar 200 "SC-001: total marcados" GET "/accidentes?requiere_verificacion=true&page_size=1"; T_SI=$(primero total)
+llamar 200 "SC-001: total no marcados" GET "/accidentes?requiere_verificacion=false&page_size=1"; T_NO=$(primero total)
+[ -n "$T_SI" ] && [ -n "$T_NO" ] && [ "$((T_SI + T_NO))" = "$T_TODOS" ] && echo "ok      marcados + no marcados = total ($T_TODOS)" || { echo "FALLA   $T_SI + $T_NO != $T_TODOS"; fallos=$((fallos + 1)); }
+TOKEN=$TOKEN_MANDO
+llamar 200 "SC-001: MANDO puede filtrar" GET "/accidentes?requiere_verificacion=true"
+contiene '"requiere_verificacion":true'
+llamar 403 "SC-001: MANDO no puede marcar" PATCH "/accidentes/$ID_SC" '{"requiere_verificacion":false}'
+TOKEN=$TOKEN_ADMIN
+llamar 200 "SC-001: ADMIN solo_eliminados trae el campo" GET "/accidentes?solo_eliminados=true&page_size=1"
+contiene '"requiere_verificacion"'
+SQL_VISTA=$(docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA -c "SELECT count(*) FROM v_accidentes_activos WHERE requiere_verificacion IS NOT NULL"' 2>&1 | tr -d '\r')
+if docker compose exec -T db true >/dev/null 2>&1; then
+  case "$SQL_VISTA" in ''|*[!0-9]*) echo "FALLA   la vista no expone requiere_verificacion: $SQL_VISTA"; fallos=$((fallos + 1));; *) echo "ok      la vista expone requiere_verificacion ($SQL_VISTA filas)";; esac
+else echo "omitido consulta a la vista (sin docker compose)"; fi
+for i in "$ID_SC" "$ID_SC_FALSE"; do llamar 204 "SC-001: limpieza #$i" DELETE "/accidentes/$i?motivo=Limpieza%20de%20prueba"; done
+
 echo "== Limpieza: el accidente de prueba queda eliminado (lógico)"
 llamar 204 "DELETE accidente de prueba" DELETE "/accidentes/$ID?motivo=Limpieza%20de%20prueba"
 
