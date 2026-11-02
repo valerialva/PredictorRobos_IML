@@ -93,14 +93,17 @@ def listar(
     estado_colonia: EstadoColonia | None = None,
     # TODO(JWT): incluir_eliminados quedará restringido al rol ADMIN_DATOS.
     incluir_eliminados: bool = False,
+    solo_eliminados: bool = False,
     orden: Literal["desc", "asc"] = "desc",
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> dict[str, Any]:
     if desde and hasta and desde > hasta:
         raise ErrorNegocio(422, "desde no puede ser posterior a hasta.")
-    sq = _base(incluir_eliminados).subquery()
+    sq = _base(incluir_eliminados or solo_eliminados).subquery()
     consulta = select(sq)
+    if solo_eliminados:
+        consulta = consulta.where(sq.c.eliminado)
     for columna, valor in (("id_colonia", id_colonia), ("id_tipo_robo", id_tipo_robo),
                            ("origen", origen), ("estado_colonia", estado_colonia)):
         if valor is not None:

@@ -51,9 +51,17 @@ def norm(texto: str) -> str:
     return " ".join(sin_acentos.lower().split())
 
 
+def _decodificar(linea: bytes) -> str:
+    try:
+        return linea.decode("utf-8")
+    except UnicodeDecodeError:
+        return linea.decode("mac_roman")  # filas agregadas desde Excel en Mac (ó = 0x97, espacio duro = 0xCA)
+
+
 def leer_csv(ruta: Path) -> list[dict[str, str]]:
-    with ruta.open(newline="", encoding="utf-8-sig") as f:
-        return list(csv.DictReader(f))
+    """Lee el CSV línea por línea: un archivo puede mezclar UTF-8 y MacRoman si se editó en Excel."""
+    lineas = (_decodificar(l).replace("\xa0", " ") for l in ruta.read_bytes().removeprefix(b"\xef\xbb\xbf").splitlines())
+    return list(csv.DictReader(lineas))
 
 
 # ---------- Colonias y alias ----------
@@ -86,17 +94,34 @@ def cargar_alias_manuales(s: Session) -> Counter:
     ruta = DATOS / "alias.csv"
     if not ruta.exists():
         return stats
-    colonias = {c.nombre_normalizado: c.id_colonia for c in s.scalars(select(Colonia).where(Colonia.activa))}
+    todas = {c.nombre_normalizado: c for c in s.scalars(select(Colonia))}
     for f in leer_csv(ruta):
         alias, colonia = norm(f.get("alias", "")), norm(f.get("colonia", ""))
         if not alias or not colonia:
             continue  # fila sin llenar (p. ej. copiada de reporte_sin_match.csv)
-        if colonia not in colonias:
-            stats["alias con colonia inexistente (ignorados)"] += 1
-            print(f"  alias.csv: no existe la colonia «{f['colonia']}» (alias «{f['alias']}»)")
+        destino = todas.get(colonia)
+        if destino is None or not destino.activa:
+            stats["alias con colonia inexistente o inactiva (ignorados)"] += 1
+            print(f"  alias.csv: no existe (o está inactiva) la colonia «{f['colonia']}» (alias «{f['alias']}»)")
             continue
-        s.execute(insert(ColoniaAlias).values(id_colonia=colonias[colonia], alias_normalizado=alias, origen="MANUAL")
-                  .on_conflict_do_update(index_elements=["alias_normalizado"], set_={"id_colonia": colonias[colonia], "origen": "MANUAL"}))
+        repetida = todas.get(alias)  # el alias es el nombre de otra colonia activa
+        if repetida is not None and repetida.activa and repetida.id_colonia != destino.id_colonia:
+            if norm(f.get("fusionar", "")) not in ("si", "1", "x", "true"):
+                stats["alias omitidos: coincide con una colonia activa (use fusionar=si)"] += 1
+                print(f"  alias.csv: «{f['alias']}» ya es una colonia activa; ponga fusionar=si para fusionarla en «{f['colonia']}»")
+                continue
+            # fusión: los robos y alias de la repetida pasan al destino y la repetida se desactiva
+            movidos = s.execute(update(RoboReportado).where(RoboReportado.id_colonia == repetida.id_colonia)
+                                .values(id_colonia=destino.id_colonia, actualizado_en=func.now())
+                                .execution_options(synchronize_session=False)).rowcount
+            s.execute(update(ColoniaAlias).where(ColoniaAlias.id_colonia == repetida.id_colonia)
+                      .values(id_colonia=destino.id_colonia).execution_options(synchronize_session=False))
+            repetida.activa = False
+            s.flush()
+            stats["colonias fusionadas"] += 1
+            stats["robos movidos por fusión"] += movidos
+        s.execute(insert(ColoniaAlias).values(id_colonia=destino.id_colonia, alias_normalizado=alias, origen="MANUAL")
+                  .on_conflict_do_update(index_elements=["alias_normalizado"], set_={"id_colonia": destino.id_colonia, "origen": "MANUAL"}))
         stats["alias manuales"] += 1
     s.flush()
     return stats

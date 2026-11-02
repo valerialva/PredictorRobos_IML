@@ -1,5 +1,6 @@
 // Cliente de la API. Mismo origen: nginx quita /api, el navegador ve /api/v1/...
 const API_BASE = "/api/v1";
+const TIMEOUT_MS = 15000;
 
 /** Error de la API; `mensaje` ya viene en español (detail de la API o texto genérico). */
 class ApiError extends Error {
@@ -20,9 +21,12 @@ async function api(ruta, { method = "GET", params, body } = {}) {
       method,
       headers: body ? { "Content-Type": "application/json" } : {},
       body: body ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-  } catch {
-    throw new ApiError(0, "No se pudo conectar con el servidor. Revise su conexión e intente de nuevo.");
+  } catch (e) {
+    throw new ApiError(0, e.name === "TimeoutError"
+      ? "El servidor tardó demasiado en responder. Intente de nuevo en un momento."
+      : "No se pudo conectar con el servidor. Revise su conexión e intente de nuevo.");
   }
   if (resp.status === 204) return null;
   let datos = null;
@@ -30,7 +34,8 @@ async function api(ruta, { method = "GET", params, body } = {}) {
     datos = await resp.json();
   } catch { /* respuesta sin JSON */ }
   if (!resp.ok) {
-    const detalle = datos && typeof datos.detail === "string" ? datos.detail : null;
+    // La API antepone el campo ("fecha_hecho: no puede..."); al usuario solo le sirve el mensaje.
+    const detalle = datos && typeof datos.detail === "string" ? datos.detail.replace(/^[a-z_]+:\s+(\S)/, (_, c) => c.toUpperCase()) : null;
     throw new ApiError(
       resp.status,
       detalle ?? (resp.status >= 500 ? "Error del servidor. Intente de nuevo en un momento." : "No se pudo completar la operación."),
