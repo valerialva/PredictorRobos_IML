@@ -1,0 +1,64 @@
+// Cliente de la API. Mismo origen: nginx quita /api, el navegador ve /api/v1/...
+const API_BASE = "/api/v1";
+
+/** Error de la API; `mensaje` ya viene en español (detail de la API o texto genérico). */
+class ApiError extends Error {
+  constructor(status, mensaje) {
+    super(mensaje);
+    this.status = status;
+  }
+}
+
+async function api(ruta, { method = "GET", params, body } = {}) {
+  const url = new URL(API_BASE + ruta, window.location.origin);
+  for (const [k, v] of Object.entries(params ?? {})) {
+    if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, v);
+  }
+  let resp;
+  try {
+    resp = await fetch(url, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "No se pudo conectar con el servidor. Revise su conexión e intente de nuevo.");
+  }
+  if (resp.status === 204) return null;
+  let datos = null;
+  try {
+    datos = await resp.json();
+  } catch { /* respuesta sin JSON */ }
+  if (!resp.ok) {
+    const detalle = datos && typeof datos.detail === "string" ? datos.detail : null;
+    throw new ApiError(
+      resp.status,
+      detalle ?? (resp.status >= 500 ? "Error del servidor. Intente de nuevo en un momento." : "No se pudo completar la operación."),
+    );
+  }
+  return datos;
+}
+
+const Api = {
+  /** Todas las colonias activas (la API pagina a 100 como máximo). */
+  async colonias() {
+    const items = [];
+    for (let page = 1; ; page++) {
+      const r = await api("/colonias", { params: { activa: true, page, page_size: 100 } });
+      items.push(...r.items);
+      if (items.length >= r.total || r.items.length === 0) return items;
+    }
+  },
+  tiposRobo: () => api("/tipos-robo"),
+  // Riesgo: hoy SIMULADO (respuesta con simulado: true).
+  predicciones: (horizonte, fechaObjetivo) => api("/predicciones", { params: { horizonte, fecha_objetivo: fechaObjetivo } }),
+  modeloEstado: () => api("/modelo/estado"),
+
+  accidentes: (filtros) => api("/accidentes", { params: filtros }),
+  accidente: (id, incluirEliminados = false) => api(`/accidentes/${id}`, { params: { incluir_eliminados: incluirEliminados || undefined } }),
+  crearAccidente: (datos) => api("/accidentes", { method: "POST", body: datos }),
+  modificarAccidente: (id, cambios) => api(`/accidentes/${id}`, { method: "PATCH", body: cambios }),
+  eliminarAccidente: (id, motivo) => api(`/accidentes/${id}`, { method: "DELETE", params: { motivo } }),
+  restaurarAccidente: (id) => api(`/accidentes/${id}/restaurar`, { method: "POST" }),
+  historial: (id) => api(`/accidentes/${id}/historial`),
+};

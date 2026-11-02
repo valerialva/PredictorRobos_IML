@@ -1,0 +1,279 @@
+<!DOCTYPE html><html lang="es"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>Listado de accidentes — León, Guanajuato</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<style>
+@layer base {
+  html, body { margin: 0; padding: 0; }
+  body { overscroll-behavior: none; }
+}
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f2ede5; }
+::-webkit-scrollbar-thumb { background: #c4c6d1; border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: #747780; }
+</style>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      "colors": {
+        "surface-container": "#f2ede5",
+        "primary-container": "#1b3b6f",
+        "secondary-container": "#bbcffd",
+        "outline": "#747780",
+        "surface-container-low": "#f8f3eb",
+        "secondary": "#4b5e86",
+        "error": "#ba1a1a",
+        "background": "#fef9f0",
+        "surface-container-high": "#ede7df",
+        "surface-container-highest": "#e7e2da",
+        "on-surface": "#1d1c17",
+        "primary": "#002555",
+        "surface-container-lowest": "#ffffff",
+        "on-surface-variant": "#43474f",
+        "error-container": "#ffdad6",
+        "outline-variant": "#c4c6d1"
+      },
+      "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" },
+      "spacing": {
+        "space-sm": "0.5rem", "space-md": "0.75rem", "margin": "1.25rem", "space-lg": "1rem",
+        "space-xs": "0.25rem", "margin-lg": "2rem", "space-xl": "1.5rem"
+      },
+      "fontFamily": {
+        "body-md": ["Plus Jakarta Sans"], "label-md": ["Plus Jakarta Sans"], "headline-md": ["Plus Jakarta Sans"],
+        "label-sm": ["Plus Jakarta Sans"], "title-sm": ["Plus Jakarta Sans"], "title-lg": ["Plus Jakarta Sans"],
+        "data-mono": ["Plus Jakarta Sans"]
+      },
+      "fontSize": {
+        "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.01em", "fontWeight": "500" }],
+        "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+        "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "600" }],
+        "title-sm": ["14px", { "lineHeight": "20px", "fontWeight": "600" }],
+        "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+        "title-lg": ["16px", { "lineHeight": "24px", "letterSpacing": "-0.005em", "fontWeight": "600" }],
+        "data-mono": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "500" }]
+      }
+    }
+  }
+}
+</script>
+</head>
+<body class="bg-background font-body-md text-on-surface antialiased min-h-screen flex flex-col selection:bg-secondary-container selection:text-primary">
+<!-- BARRA SUPERIOR -->
+<header class="fixed top-0 left-0 right-0 z-40 bg-[#1F4B7A] shadow-md border-b border-[#16375A]">
+<div class="h-16 max-w-[1920px] mx-auto px-margin-lg flex items-center justify-between gap-space-lg">
+<div class="flex items-center gap-space-md shrink-0">
+<div class="h-10 w-10 rounded-lg bg-surface-container-lowest text-[#1F4B7A] flex items-center justify-center shadow-xs shrink-0">
+<span class="material-symbols-outlined text-2xl">account_balance</span>
+</div>
+<div class="flex flex-col">
+<div class="flex items-center gap-space-xs">
+<h1 class="font-title-lg text-title-lg text-white tracking-tight leading-snug">Mapa de riesgo estimado de robos reportados</h1>
+<span class="hidden sm:inline-flex items-center px-space-xs py-0.5 rounded text-label-sm font-label-sm bg-white/15 text-white border border-white/20">Académico</span>
+</div>
+<p class="font-label-sm text-label-sm text-white/80 leading-tight">León, Guanajuato · Proyecto académico</p>
+</div>
+</div>
+<nav class="flex items-center bg-black/20 p-1 rounded-lg border border-white/15">
+<a class="px-space-md py-1.5 rounded-md text-label-md font-label-md text-white/85 hover:text-white hover:bg-white/10 transition-colors flex items-center gap-1.5" href="index.html">
+<span class="material-symbols-outlined text-base">map</span><span>Modelo predictivo</span>
+</a>
+<a aria-current="page" class="px-space-md py-1.5 rounded-md bg-white text-[#1F4B7A] shadow-xs font-title-sm cursor-default" href="accidentes.html">Listado de accidentes</a>
+</nav>
+</div>
+</header>
+
+<main class="pt-16 flex-1 w-full max-w-[1920px] mx-auto px-margin-lg py-margin flex flex-col">
+<div class="fixed top-20 right-6 z-[60] flex flex-col gap-space-sm pointer-events-none" id="toast-container" aria-live="polite"></div>
+
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md mb-space-lg pt-5">
+<div class="flex items-center gap-space-md">
+<div class="h-12 w-12 rounded-xl bg-primary-container text-white flex items-center justify-center shadow-sm"><span class="material-symbols-outlined text-2xl">database</span></div>
+<div>
+<div class="flex items-center gap-space-xs">
+<span class="font-headline-md text-headline-md text-on-surface tracking-tight">Listado de accidentes</span>
+<span class="px-space-xs py-0.5 rounded text-label-sm font-label-sm bg-surface-container-high text-on-surface-variant">Módulo de datos</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">Robos reportados · consulta, captura, corrección y baja lógica con historial</p>
+</div>
+</div>
+<button class="inline-flex items-center gap-space-xs px-space-lg py-2 rounded-lg bg-primary text-white font-title-sm text-title-sm shadow-sm hover:bg-primary-container transition-all cursor-pointer self-start md:self-auto" id="btnNuevo" type="button">
+<span class="material-symbols-outlined text-lg">add_circle</span><span>Registrar accidente</span>
+</button>
+</div>
+
+<div class="mb-space-lg p-space-md rounded-lg bg-surface-container text-on-surface-variant font-label-md text-label-md flex items-start gap-space-sm border border-outline-variant/20">
+<span class="material-symbols-outlined text-primary text-lg shrink-0">info</span>
+<span>Los registros no incluyen calle ni datos personales. Eliminar es un <strong>borrado lógico</strong>: el registro se conserva con su motivo, deja de contarse en el análisis y puede restaurarse. Los robos reportados tienen subregistro.</span>
+</div>
+
+<!-- FILTROS -->
+<form class="bg-surface-container-lowest border border-outline-variant/40 rounded-xl p-space-lg shadow-sm mb-space-lg" id="formFiltros">
+<div class="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 gap-space-md items-end">
+<div class="flex flex-col gap-1"><label class="font-label-sm text-label-sm text-on-surface-variant" for="fDesde">Desde</label>
+<input class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-2 px-space-md text-title-sm" id="fDesde" type="date" min="2020-01-01"></div>
+<div class="flex flex-col gap-1"><label class="font-label-sm text-label-sm text-on-surface-variant" for="fHasta">Hasta</label>
+<input class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-2 px-space-md text-title-sm" id="fHasta" type="date" min="2020-01-01"></div>
+<div class="flex flex-col gap-1"><label class="font-label-sm text-label-sm text-on-surface-variant" for="fColonia">Colonia</label>
+<select class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-2 px-space-md text-title-sm" id="fColonia"><option value="">Todas</option></select></div>
+<div class="flex flex-col gap-1"><label class="font-label-sm text-label-sm text-on-surface-variant" for="fTipo">Tipo de robo</label>
+<select class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-2 px-space-md text-title-sm" id="fTipo"><option value="">Todos</option></select></div>
+<div class="flex flex-col gap-1"><label class="font-label-sm text-label-sm text-on-surface-variant" for="fOrigen">Origen</label>
+<select class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-2 px-space-md text-title-sm" id="fOrigen">
+<option value="">Todos</option><option value="FISCALIA">Fiscalía</option><option value="CSV">CSV</option><option value="ENCUESTA">Encuesta</option></select></div>
+<div class="flex flex-col gap-1"><label class="font-label-sm text-label-sm text-on-surface-variant" for="fEstadoColonia">Colonia asignada</label>
+<select class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-2 px-space-md text-title-sm" id="fEstadoColonia">
+<option value="">Todas</option><option value="VALIDADA">Validada</option><option value="AMBIGUA">Ambigua</option><option value="SIN_COLONIA">Sin colonia</option></select></div>
+<div class="flex flex-col gap-1"><label class="font-label-sm text-label-sm text-on-surface-variant" for="fOrden">Orden por fecha</label>
+<select class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-2 px-space-md text-title-sm" id="fOrden">
+<option value="desc">Más recientes primero</option><option value="asc">Más antiguos primero</option></select></div>
+<label class="flex items-center gap-space-xs font-title-sm text-title-sm text-on-surface-variant pb-2 cursor-pointer"><input class="rounded border-outline-variant text-primary focus:ring-0" id="fEliminados" type="checkbox">Mostrar eliminados</label>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-space-md mt-space-lg">
+<p class="font-label-md text-label-md text-error min-h-4" id="filtrosError" role="alert"></p>
+<div class="flex items-center gap-space-sm">
+<button class="px-space-lg py-2 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors font-title-sm text-title-sm cursor-pointer" id="btnLimpiar" type="button">Limpiar</button>
+<button class="inline-flex items-center gap-space-xs px-space-xl py-2 rounded-lg bg-primary text-white font-title-sm text-title-sm shadow-sm hover:bg-primary-container transition-all cursor-pointer" type="submit"><span class="material-symbols-outlined text-lg">filter_alt</span>Filtrar</button>
+</div>
+</div>
+</form>
+
+<!-- TABLA -->
+<div class="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden flex flex-col">
+<div class="p-space-lg flex items-center justify-between gap-space-md border-b border-surface-container">
+<div class="flex items-center gap-space-sm">
+<span class="font-title-lg text-title-lg text-on-surface">Robos reportados</span>
+<span class="px-space-sm py-0.5 rounded-full font-data-mono text-label-sm bg-surface-container text-on-surface-variant font-medium" id="badgeTotal">— resultados</span>
+</div>
+<div class="flex items-center gap-space-sm font-label-md text-label-md text-on-surface-variant">
+<label for="tamPagina">Filas por página</label>
+<select class="rounded-lg bg-surface-container-low border border-outline-variant/30 py-1 px-space-md text-title-sm" id="tamPagina"><option>10</option><option selected>20</option><option>50</option><option>100</option></select>
+</div>
+</div>
+<div class="overflow-x-auto w-full">
+<table class="w-full text-left font-body-md text-body-md">
+<thead class="bg-surface-container-low text-on-surface-variant font-label-md text-label-md uppercase tracking-wider">
+<tr>
+<th class="py-3 px-space-lg" scope="col">ID</th>
+<th class="py-3 px-space-md" scope="col">Fecha del hecho</th>
+<th class="py-3 px-space-md" scope="col">Tipo de robo</th>
+<th class="py-3 px-space-md" scope="col">Colonia</th>
+<th class="py-3 px-space-md" scope="col">Forma de acción</th>
+<th class="py-3 px-space-md" scope="col">Origen</th>
+<th class="py-3 px-space-md" scope="col">Estado</th>
+<th class="py-3 px-space-lg text-right" scope="col">Acciones</th>
+</tr>
+</thead>
+<tbody id="tablaCuerpo"></tbody>
+</table>
+</div>
+<div class="p-space-lg bg-surface-container-low flex flex-col sm:flex-row sm:items-center justify-between gap-space-md font-label-md text-label-md text-on-surface-variant">
+<div id="pieConteo"></div>
+<div class="flex items-center gap-space-xs">
+<button class="px-space-md py-1.5 rounded-lg bg-surface-container-lowest text-on-surface shadow-xs hover:bg-surface-container transition-colors disabled:opacity-40 cursor-pointer" id="btnAnterior" type="button" disabled>Anterior</button>
+<span class="px-space-md py-1.5 rounded-lg bg-primary text-white font-semibold" id="paginaActual">1</span>
+<button class="px-space-md py-1.5 rounded-lg bg-surface-container-lowest text-on-surface shadow-xs hover:bg-surface-container transition-colors disabled:opacity-40 cursor-pointer" id="btnSiguiente" type="button" disabled>Siguiente</button>
+</div>
+</div>
+</div>
+</main>
+
+<!-- MODAL: crear / modificar -->
+<div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-space-md hidden" id="modalForm">
+<div class="bg-surface-container-lowest w-full max-w-lg rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+<div class="bg-surface-container-low px-space-lg py-space-md flex items-center justify-between border-b border-surface-container">
+<div>
+<h3 class="font-title-lg text-title-lg text-on-surface" id="formTitulo">Registrar accidente</h3>
+<p class="font-label-sm text-label-sm text-on-surface-variant" id="formSubtitulo">Captura por encuesta. No se registran calle ni datos personales.</p>
+</div>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer" data-cerrar type="button" aria-label="Cerrar"><span class="material-symbols-outlined text-xl">close</span></button>
+</div>
+<form class="p-space-lg flex flex-col gap-space-md overflow-y-auto" id="formAccidente" novalidate>
+<div><label class="block font-title-sm text-title-sm mb-1.5" for="aFecha">Fecha del hecho</label>
+<input class="w-full rounded-lg bg-surface-container-low border border-outline-variant/30 py-2.5 px-space-md" id="aFecha" type="date" min="2020-01-01" required>
+<p class="font-label-sm text-label-sm text-on-surface-variant mt-1">Solo fecha, sin hora; no puede ser futura.</p></div>
+<div><label class="block font-title-sm text-title-sm mb-1.5" for="aTipo">Tipo de robo</label>
+<select class="w-full rounded-lg bg-surface-container-low border border-outline-variant/30 py-2.5 px-space-md" id="aTipo" required></select></div>
+<div><label class="block font-title-sm text-title-sm mb-1.5" for="aColonia">Colonia</label>
+<select class="w-full rounded-lg bg-surface-container-low border border-outline-variant/30 py-2.5 px-space-md" id="aColonia" required></select></div>
+<fieldset><legend class="block font-title-sm text-title-sm mb-1.5">Forma de acción</legend>
+<div class="flex items-center gap-space-lg">
+<label class="flex items-center gap-space-xs cursor-pointer"><input class="text-primary focus:ring-0 w-4 h-4" name="aForma" type="radio" value="CON_VIOLENCIA">Con violencia</label>
+<label class="flex items-center gap-space-xs cursor-pointer"><input class="text-primary focus:ring-0 w-4 h-4" name="aForma" type="radio" value="SIN_VIOLENCIA">Sin violencia</label>
+</div></fieldset>
+<p class="font-label-md text-label-md text-error min-h-4" id="formError" role="alert"></p>
+<div class="flex items-center justify-end gap-space-sm">
+<button class="px-space-lg py-2.5 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors font-title-sm text-title-sm cursor-pointer" data-cerrar type="button">Cancelar</button>
+<button class="inline-flex items-center gap-space-xs px-space-xl py-2.5 rounded-lg bg-primary text-white font-title-sm text-title-sm shadow-sm hover:bg-primary-container transition-all cursor-pointer disabled:opacity-50" id="btnGuardar" type="submit"><span class="material-symbols-outlined text-lg">save</span><span id="btnGuardarTexto">Guardar</span></button>
+</div>
+</form>
+</div>
+</div>
+
+<!-- MODAL: detalle -->
+<div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-space-md hidden" id="modalDetalle">
+<div class="bg-surface-container-lowest w-full max-w-md rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+<div class="bg-surface-container-low px-space-lg py-space-md flex items-center justify-between border-b border-surface-container">
+<h3 class="font-title-lg text-title-lg text-on-surface" id="detalleTitulo">Detalle</h3>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer" data-cerrar type="button" aria-label="Cerrar"><span class="material-symbols-outlined text-xl">close</span></button>
+</div>
+<div class="p-space-lg overflow-y-auto" id="detalleCuerpo"></div>
+</div>
+</div>
+
+<!-- MODAL: eliminar (borrado lógico) -->
+<div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-space-md hidden" id="modalEliminar">
+<div class="bg-surface-container-lowest w-full max-w-lg rounded-2xl shadow-xl overflow-hidden flex flex-col">
+<div class="bg-error-container/40 px-space-lg py-space-md flex items-center justify-between border-b border-error/20">
+<div class="flex items-center gap-space-sm">
+<div class="w-8 h-8 rounded-lg bg-error text-white flex items-center justify-center"><span class="material-symbols-outlined text-lg">delete</span></div>
+<div>
+<h3 class="font-title-lg text-title-lg text-error" id="eliminarTitulo">Eliminar registro</h3>
+<p class="font-label-sm text-label-sm text-on-surface-variant">Borrado lógico: el registro se conserva y puede restaurarse</p>
+</div>
+</div>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer" data-cerrar type="button" aria-label="Cerrar"><span class="material-symbols-outlined text-xl">close</span></button>
+</div>
+<form class="p-space-lg flex flex-col gap-space-md" id="formEliminar" novalidate>
+<div><label class="block font-title-sm text-title-sm mb-1.5" for="eMotivo">Motivo de la baja (obligatorio)</label>
+<textarea class="w-full rounded-lg bg-surface-container-low border border-outline-variant/30 py-2.5 px-space-md" id="eMotivo" rows="3" maxlength="200" placeholder="Ej.: registro duplicado de la carga anterior"></textarea>
+<p class="font-label-sm text-label-sm text-on-surface-variant mt-1">Entre 5 y 200 caracteres. Queda en el historial. <span id="eContador">0/200</span></p></div>
+<div class="p-space-md rounded-lg bg-surface-container text-on-surface-variant font-label-md text-label-md flex items-start gap-space-sm border border-outline-variant/20">
+<span class="material-symbols-outlined text-primary text-lg shrink-0">info</span>
+<span>El registro deja de aparecer en el listado normal, el panel y el entrenamiento. Podrá restaurarse desde «Mostrar eliminados».</span>
+</div>
+<p class="font-label-md text-label-md text-error min-h-4" id="eliminarError" role="alert"></p>
+<div class="flex items-center justify-end gap-space-sm">
+<button class="px-space-lg py-2.5 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container transition-colors font-title-sm text-title-sm cursor-pointer" data-cerrar type="button">Cancelar</button>
+<button class="inline-flex items-center gap-space-xs px-space-xl py-2.5 rounded-lg bg-error text-white font-title-sm text-title-sm shadow-sm hover:opacity-90 transition-all cursor-pointer disabled:opacity-50" id="btnEliminar" type="submit"><span class="material-symbols-outlined text-lg">delete</span>Eliminar registro</button>
+</div>
+</form>
+</div>
+</div>
+
+<!-- MODAL: historial -->
+<div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-space-md hidden" id="modalHistorial">
+<div class="bg-surface-container-lowest w-full max-w-xl rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+<div class="bg-surface-container-low px-space-lg py-space-md flex items-center justify-between border-b border-surface-container">
+<h3 class="font-title-lg text-title-lg text-on-surface" id="historialTitulo">Historial de cambios</h3>
+<button class="p-1.5 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer" data-cerrar type="button" aria-label="Cerrar"><span class="material-symbols-outlined text-xl">close</span></button>
+</div>
+<div class="p-space-lg overflow-y-auto flex flex-col gap-space-md" id="historialCuerpo"></div>
+</div>
+</div>
+
+<footer class="w-full bg-surface-container-low border-t border-outline-variant py-space-md px-margin-lg mt-auto text-on-surface-variant font-label-sm text-label-sm">
+<div class="max-w-[1920px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-space-xs">
+<span>Modelo de riesgo de robos reportados · León, Guanajuato</span>
+<span>Datos con fines académicos; resultados agregados, sin calle ni datos personales</span>
+</div>
+</footer>
+
+<script src="js/util.js"></script>
+<script src="js/api.js"></script>
+<script src="js/accidentes.js"></script>
+</body></html>
