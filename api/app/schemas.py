@@ -257,6 +257,39 @@ class ModelosActivosSalida(BaseModel):
     modelos: list[ModeloActivoSalida]
 
 
+class RechazoCsv(BaseModel):
+    fila: int  # número de fila de datos (1 = la primera después del encabezado)
+    motivo: str
+
+
+class ImportacionSalida(BaseModel):
+    id_lote: int
+    nombre_archivo: str
+    leidas: int
+    insertadas: int
+    rechazadas: int
+    rechazos: list[RechazoCsv]  # los primeros; `rechazos_omitidos` cuenta el resto
+    rechazos_omitidos: int
+    columnas_ignoradas: list[str]  # columnas que no se leen (p. ej. calle: nunca se guarda)
+
+
+class LoteSalida(BaseModel):
+    id_lote: int
+    tipo_carga: str
+    nombre_archivo: str
+    fecha_corte: date | None
+    registros_leidos: int
+    registros_validos: int
+    registros_excluidos: int
+    estado: str
+    cargado_en: datetime
+    correo: str
+
+
+class LotesSalida(BaseModel):
+    lotes: list[LoteSalida]
+
+
 class ActivarEntrada(Entrada):
     """Activar el juego de versiones de una corrida de `predecir` (SC-008 L7): ADMIN_DATOS, con motivo."""
     id_corrida: int = Field(gt=0)

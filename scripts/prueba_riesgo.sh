@@ -21,6 +21,14 @@ llamar() {  # llamar ESPERADO DESCRIPCION METODO RUTA [JSON]
   if [ "$CODIGO" = "$esperado" ]; then echo "ok    $desc ($CODIGO)"
   else echo "FALLA $desc: esperado $esperado, obtenido $CODIGO"; cat "$TMP"; echo; fallos=$((fallos + 1)); fi
 }
+subir() {  # subir ESPERADO DESCRIPCION ARCHIVO [CONTENT_TYPE] [RUTA]: POST de un archivo crudo (importación CSV)
+  local esperado=$1 desc=$2 archivo=$3 tipo=${4:-text/csv} ruta=${5:-/accidentes/importar-csv?nombre_archivo=prueba.csv}
+  local opts=(-s -o "$TMP" -w '%{http_code}' -X POST "$BASE$ruta" -H "Content-Type: $tipo" --data-binary "@$archivo")
+  [ -n "$TOKEN" ] && opts+=(-H "Authorization: Bearer $TOKEN")
+  CODIGO=$(curl "${opts[@]}")
+  if [ "$CODIGO" = "$esperado" ]; then echo "ok    $desc ($CODIGO)"
+  else echo "FALLA $desc: esperado $esperado, obtenido $CODIGO"; cat "$TMP"; echo; fallos=$((fallos + 1)); fi
+}
 contiene() {  # la última respuesta debe incluir el texto
   if grep -qF -- "$1" "$TMP"; then echo "ok      contiene $1"; else echo "FALLA   falta $1 en:"; cat "$TMP"; echo; fallos=$((fallos + 1)); fi
 }
@@ -255,6 +263,76 @@ no_contiene_hiperparametros() { llamar 200 "/modelos/activo sin hiperparámetros
 no_contiene_hiperparametros
 sql "UPDATE version_modelo SET es_activa = false" >/dev/null
 llamar 404 "sin modelos activos, el ranking del paso 2" GET "/riesgo/ranking?granularidad=dia&pasos=2"
+
+echo "== SC-008 L1: importación de CSV con hash por archivo"
+D=$(mktemp -d)
+CAB="fecha_hecho,tipo_robo,colonia,forma_accion"
+printf '%s\n' "$CAB,calle" \
+  "2026-02-10,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA,Calle Secreta 123" \
+  "2026-02-10,negocio,colonia prueba b,con violencia,Calle Oculta 9" \
+  "2026-02-11,TRANSEUNTE,Colonia Prueba C,CON_VIOLENCIA,Av. Privada 5" \
+  "2026-02-12,VEHICULO,Colonia Prueba D,SIN_VIOLENCIA,Otra Calle 1" > "$D/valido.csv"
+printf '\xef\xbb\xbf%s\r\n%s\r\n' "$CAB" "2026-02-13,DIVERSOS,Colonia Prueba E,SIN_VIOLENCIA" > "$D/bom_crlf.csv"
+printf '%s\n' "$CAB" \
+  "2026-02-14,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA" \
+  "2099-01-01,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA" \
+  "2026-02-14,ROBO_INVENTADO,Colonia Prueba A,SIN_VIOLENCIA" \
+  "2026-02-14,CASA_HABITACION,Colonia Que No Existe,SIN_VIOLENCIA" \
+  "2026-02-14,CASA_HABITACION,Colonia Prueba A,A_MEDIAS" \
+  "14/02/2026,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA" \
+  "2026-02-14,CASA_HABITACION" \
+  "2026-02-15,AUTOPARTES,Colonia Prueba B,SIN_VIOLENCIA" > "$D/mezcla.csv"
+printf '%s\n' "$CAB" "2099-01-01,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA" "2026-02-14,XX,Colonia Prueba A,SIN_VIOLENCIA" > "$D/todo_malo.csv"
+printf '%s\n' "fecha_hecho,tipo_robo,colonia" "2026-02-10,CASA_HABITACION,Colonia Prueba A" > "$D/falta_columna.csv"
+printf '%s\n' "$CAB" > "$D/solo_encabezado.csv"
+python3 -c "print('$CAB'); [print('2026-02-10,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA') for _ in range(30000)]" > "$D/grande.csv"
+lotes() { sql "SELECT count(*) FROM lote_carga WHERE tipo_carga = 'CSV'"; }
+robos_csv() { sql "SELECT count(*) FROM robo_reportado WHERE origen = 'CSV'"; }
+TOKEN=""
+subir 401 "sin sesión" "$D/valido.csv"
+llamar 401 "GET /lotes sin sesión" GET /lotes
+TOKEN=$TOKEN_MANDO
+subir 403 "MANDO no importa" "$D/valido.csv"
+llamar 403 "MANDO no ve los lotes" GET /lotes
+TOKEN=$TOKEN_ANALISTA
+[ "$(lotes)" = 0 ] && echo "ok      sin lotes CSV al empezar" || { echo "FALLA   ya había lotes CSV"; fallos=$((fallos + 1)); }
+echo "-- rechazos del archivo completo: no crean lote ni registros"
+subir 415 "Content-Type distinto de text/csv" "$D/valido.csv" application/json
+subir 413 "archivo de más de 1 MB" "$D/grande.csv"; contiene "1 MB"
+subir 422 "falta una columna" "$D/falta_columna.csv"; contiene forma_accion
+subir 422 "solo encabezado" "$D/solo_encabezado.csv"; contiene "filas de datos"
+subir 422 "ninguna fila válida" "$D/todo_malo.csv"; contiene "fila 1"
+subir 422 "ninguna fila válida, otra vez: el hash no se quemó" "$D/todo_malo.csv"
+[ "$(lotes)" = 0 ] && [ "$(robos_csv)" = 0 ] && echo "ok      nada se guardó" || { echo "FALLA   los rechazos guardaron algo"; fallos=$((fallos + 1)); }
+echo "-- importar"
+subir 201 "archivo válido (4 filas, con columna calle)" "$D/valido.csv" text/csv "/accidentes/importar-csv?nombre_archivo=valido.csv"
+contiene '"insertadas":4'; contiene '"rechazadas":0'; contiene '"leidas":4'; contiene '"id_lote"'; contiene '"columnas_ignoradas":["calle"]'; no_contiene Secreta
+subir 409 "el mismo archivo otra vez" "$D/valido.csv"; contiene "ya se importó"; contiene "lote"
+subir 201 "con BOM y CRLF" "$D/bom_crlf.csv" text/csv "/accidentes/importar-csv?nombre_archivo=bom_crlf.csv"; contiene '"insertadas":1'
+subir 201 "archivo con rechazos por fila" "$D/mezcla.csv" text/csv "/accidentes/importar-csv?nombre_archivo=mezcla.csv"
+contiene '"insertadas":2'; contiene '"rechazadas":6'; contiene '"leidas":8'
+contiene "fecha futura"; contiene "tipo de robo desconocido"; contiene "colonia no encontrada"; contiene "forma de acción"; contiene "fecha inválida"; contiene "incompleta"
+contiene '"fila":2'; contiene '"fila":7'
+[ "$(lotes)" = 3 ] && echo "ok      3 lotes CSV" || { echo "FALLA   lotes CSV: $(lotes)"; fallos=$((fallos + 1)); }
+[ "$(robos_csv)" = 7 ] && echo "ok      7 registros con origen CSV" || { echo "FALLA   registros CSV: $(robos_csv)"; fallos=$((fallos + 1)); }
+[ "$(sql "SELECT count(*) FROM robo_reportado r JOIN lote_carga l USING (id_lote) WHERE r.origen = 'CSV' AND l.tipo_carga = 'CSV' AND r.fila_origen IS NOT NULL AND r.estado_colonia = 'VALIDADA' AND NOT r.requiere_verificacion AND r.forma_accion IS NOT NULL")" = 7 ] \
+  && echo "ok      cada registro con su lote, su fila de origen y su forma de acción" || { echo "FALLA   registros CSV mal formados"; fallos=$((fallos + 1)); }
+[ "$(sql "SELECT registros_leidos || '/' || registros_validos || '/' || registros_excluidos FROM lote_carga WHERE nombre_archivo = 'mezcla.csv'")" = "8/2/6" ] && echo "ok      el lote anota leídas, válidas y excluidas" || { echo "FALLA   conteos del lote"; fallos=$((fallos + 1)); }
+[ "$(sql "SELECT count(*) FROM historial_robo h JOIN robo_reportado r USING (id_robo) WHERE r.origen = 'CSV' AND h.accion = 'CREAR' AND h.id_usuario = (SELECT id_usuario FROM usuario WHERE correo = 'analista@ejemplo.mx')")" = 7 ] \
+  && echo "ok      el historial anotó 7 altas del analista" || { echo "FALLA   historial de la importación"; fallos=$((fallos + 1)); }
+[ "$(sql "SELECT count(*) FROM bitacora_auditoria WHERE accion = 'IMPORTAR_CSV' AND codigo_respuesta = 201")" = 3 ] && echo "ok      la bitácora anotó 3 importaciones" || { echo "FALLA   bitácora de importaciones"; fallos=$((fallos + 1)); }
+echo "-- lo importado se ve y no trae calle"
+llamar 200 "listado de origen CSV" GET "/accidentes?origen=CSV&page_size=50"; contiene '"total":7'; contiene '"origen":"CSV"'; no_contiene Secreta; no_contiene calle
+llamar 200 "GET /lotes (ANALISTA)" GET /lotes; contiene valido; contiene mezcla.csv; contiene bom_crlf; contiene '"registros_validos":2'; contiene analista@ejemplo.mx; no_contiene hash
+TOKEN=$TOKEN_ADMIN; llamar 200 "GET /lotes (ADMIN_DATOS)" GET /lotes; TOKEN=$TOKEN_ANALISTA
+echo "-- una importación marca los modelos como desactualizados"
+sql "UPDATE version_modelo SET es_activa = true WHERE version = 'dia-prueba'" >/dev/null
+reiniciar_entrenamiento; llamar 200 "antes de importar" GET /modelos/activo; contiene '"datos_modificados_desde_entrenamiento":false'
+printf '%s\n' "$CAB" "2026-02-20,MOTOCICLETA,Colonia Prueba A,SIN_VIOLENCIA" > "$D/nuevo.csv"
+subir 201 "importar un archivo nuevo" "$D/nuevo.csv"
+llamar 200 "después de importar" GET /modelos/activo; contiene '"datos_modificados_desde_entrenamiento":true'
+sql "UPDATE version_modelo SET es_activa = false" >/dev/null
+rm -rf "$D"
 
 echo
 [ "$fallos" = 0 ] && echo "TODO OK" || { echo "$fallos FALLAS"; exit 1; }

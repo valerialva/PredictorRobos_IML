@@ -157,3 +157,26 @@ Ningún candidato cumple D21: el baseline sigue como oficial en ese grupo. Degra
 | `futuro_del_grupo` con el panel real (corte 2026-08-31), solo lectura | día: 973 filas (paso 1), 5,838 (2-7, 3.5 s), 6,811 (8-14), 13,622 (15-28), 40,866 (29-70, 29 s); semana: 973, 1,946, 2,919 y 3,892; los objetivos empiezan en 2026-09-01 (día) y 2026-08-31 (semana) y el último día es 2026-11-09 |
 
 **Límites:** no se corrió `predecir` por grupo contra la base real: necesita `pipeline.modelos` en todos los grupos (los de día tardan horas) y escribiría versiones y 70 días de predicciones por colonia. Tampoco hay datos de septiembre en la base real todavía.
+
+## L1 · Importación de CSV con hash por archivo
+
+**Comando:** `scripts/prueba_riesgo.sh` (API de prueba y base `riesgo_robos_test`; nunca la real), sección «SC-008 L1».
+
+| | Resultado |
+|---|---|
+| Antes (rojo) | `54 FALLAS`, 294 correctas: `POST /accidentes/importar-csv` respondía 405 y `GET /lotes` 404. |
+| Después (verde) | `TODO OK`, 348 correctas (294 + 54 nuevas); a la primera. |
+
+**Cambios** (`api/app/routers/importar.py`, esquemas nuevos en `schemas.py`; sin migración ni dependencias nuevas):
+- `POST /v1/accidentes/importar-csv?nombre_archivo=` (`ANALISTA` y `ADMIN_DATOS`; `MANDO` 403): cuerpo `Content-Type: text/csv` (otro tipo, 415; más de 1 MB, 413; sin `python-multipart`). Columnas `fecha_hecho, tipo_robo (clave), colonia, forma_accion`; acepta BOM, CRLF y mayúsculas o minúsculas; las demás columnas se ignoran y se reportan (`columnas_ignoradas`), y **la calle nunca se lee ni se guarda**.
+- El hash SHA-256 del contenido va en `lote_carga.hash_archivo` (único): el mismo archivo da 409 con el lote que ya lo cargó.
+- Validación fila por fila, un motivo por fila: fecha inválida, fecha futura (hora de México), tipo desconocido, colonia no encontrada (nombre o alias; no se crean registros `SIN_COLONIA`), forma de acción inválida, fila incompleta. Las filas válidas entran en una sola transacción como origen `CSV` con su lote, su `fila_origen`, `requiere_verificacion` en falso y un `CREAR` en `historial_robo` del usuario que importó; también una fila `IMPORTAR_CSV` en `bitacora_auditoria`.
+- Sin filas válidas (todas rechazadas, solo encabezado, falta una columna, archivo vacío): 422 y **no se crea lote**, así el hash no se quema y se puede enviar el archivo corregido.
+- Respuesta 201: `id_lote`, `leidas`, `insertadas`, `rechazadas`, `rechazos` (los primeros 200 con fila y motivo) y `rechazos_omitidos`.
+- `GET /v1/lotes` (`ANALISTA` y `ADMIN_DATOS`): lotes con conteos, estado y quién cargó; sin el hash.
+
+**Lo que comprueba el script:** 401 sin sesión y 403 para `MANDO` (importar y listar); 415, 413, falta una columna, solo encabezado, ninguna fila válida (dos veces: sigue 422, no 409) sin guardar nada; archivo válido de 4 filas con columna `calle` (4 insertadas, `columnas_ignoradas` = `["calle"]`, el texto de la calle no aparece en ninguna respuesta); el mismo archivo otra vez → 409; archivo con BOM y CRLF; archivo con 6 rechazos distintos (insertadas 2, rechazadas 6, leídas 8, filas 2 y 7 con su motivo); 3 lotes y 7 registros `CSV`, cada uno con lote, fila de origen, colonia validada y forma de acción; el lote anota 8/2/6; 7 altas del analista en el historial; 3 importaciones en la bitácora; el listado `origen=CSV` trae 7 y ningún campo de calle; `GET /lotes` sin hash; tras importar con un modelo activo, `datos_modificados_desde_entrenamiento` pasa a `true`.
+
+**Contra el stack real:** la API recargó el router nuevo (`GET /api/v1/lotes` sin token por nginx da 401) y la base real no tiene lotes `CSV`: no se importó nada ahí.
+
+**Nombre del endpoint:** `docs/pendientes.md` y el diseño de la API (A5) hablaban de `POST /accidentes/importaciones`; se usó `importar-csv`, el del plan aprobado. Lo que sigue pendiente de ese punto es `PUT /accidentes/{id}`.

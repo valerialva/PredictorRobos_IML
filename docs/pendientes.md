@@ -315,7 +315,8 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 - [x] Autenticación `/auth/login` y `/auth/me` con JWT, roles y permisos; cerrar los `TODO(JWT)` (R1). **Resuelto el 2026-11-02**, ver R1.
 - [x] Límite de intentos de login (5 por minuto, 429) y `bitacora_auditoria` para login (R12). **Resuelto el 2026-11-03.** Siguen pendientes la bitácora de escrituras y el límite de escrituras por usuario de A5.
 - [x] Revocación de tokens, cambio de contraseña y contraseñas de ejemplo por entorno (R13, R14). **Resuelto el 2026-11-03**; queda la cookie `HttpOnly` (límite documentado).
-- [ ] Importación CSV (`POST /accidentes/importaciones`) con validación fila por fila y reporte de insertadas y rechazadas. Falta también `PUT /accidentes/{id}` (solo existe `PATCH`).
+- [x] Importación CSV con validación fila por fila y reporte de insertadas y rechazadas. **Resuelto el 2026-11-03** (SC-008 L1: `POST /v1/accidentes/importar-csv` y `GET /v1/lotes`; sin pantalla en el front todavía).
+- [ ] `PUT /accidentes/{id}` (solo existe `PATCH`).
 - [x] Endpoints de riesgo real que reemplacen los simulados: `/riesgo/ranking`, `/riesgo/mapa`, `/riesgo/colonias/{id}`, `/incidencia/series`, `/modelos/activo`. **Resuelto el 2026-11-03** (SC-005).
 - [x] Crear la vista `v_ranking_activo` en una migración Alembic (R5). **Resuelto el 2026-11-03** (`0006`).
 - [x] Activar un modelo en la base real: las versiones 34 (`DIA`) y 35 (`SEMANA`, ambas `BASELINE_PROMEDIO`) están activas (consultado el 2026-11-02) y el dashboard muestra su ficha.
