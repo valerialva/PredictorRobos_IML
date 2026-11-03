@@ -1,60 +1,159 @@
-"""Endpoints SIMULADOS de riesgo: ranking fijo, sin BD ni modelo. Se reemplazarán por lecturas de
-v_ranking_activo / version_modelo cuando exista el módulo de ML por lotes."""
-from datetime import date, datetime, timezone
-from typing import Annotated
+"""Riesgo del modelo activo y series históricas (SC-005, diseño A5).
+
+El riesgo sale de v_ranking_activo (solo la versión activa de cada horizonte) y las series de v_accidentes_activos (solo
+vigentes, agregados por periodo): ningún endpoint expone calle ni registros individuales. `/modelos/activo` lee además
+metadatos de version_modelo, historial_robo y lote_carga (nombre, fechas, métricas y cambios de datos; nunca hiperparámetros).
+"""
+from datetime import date, datetime, timedelta
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from ..deps import usuario_actual
-from ..schemas import Horizonte, ModeloEstadoSalida, PrediccionesSalida, PrediccionSimulada, VariableInfluyente
+from ..deps import ErrorNegocio, get_db, usuario_actual
+from ..schemas import (
+    ColoniaRiesgo, ColoniaRiesgoDetalle, GranularidadSerie, HorizonteRiesgo, MapaSalida, ModeloActivoSalida, ModelosActivosSalida,
+    PuntoMapa, PuntoSerie, RangoFechas, RankingSalida, SerieSalida, VariableInfluyente,
+)
 
-router = APIRouter(tags=["Simulado"], dependencies=[Depends(usuario_actual)])
+router = APIRouter(dependencies=[Depends(usuario_actual)])
+Sesion = Annotated[Session, Depends(get_db)]
+HorizonteParam = Annotated[HorizonteRiesgo, Query(description="Horizonte del modelo activo")]
+FechaParam = Annotated[date | None, Query(description="Por defecto, la fecha más reciente con predicciones")]
 
-AVISO = ("SIMULADO: datos fijos de ejemplo, no provienen de un modelo entrenado. "
-         "El índice es prioridad relativa, no probabilidad; hay subregistro de robos.")
-MODELO, VERSION, DATASET = "BASELINE_PROMEDIO", "simulado-0.1", "simulado-2026-10"
-TOP_K = 5
-
-# (id_colonia, colonia, score) de mayor a menor; ids según el orden del seed
-_RANKING = [
-    (1, "Centro Histórico", 82.4), (2, "San Miguel", 74.1), (4, "Las Joyas", 68.9), (3, "El Coecillo", 61.3),
-    (5, "10 de Mayo", 54.2), (8, "Piletas", 41.7), (7, "Campestre", 27.5), (10, "Jardines de Jerez", 18.9),
+MAX_PUNTOS_SERIE = 2000
+ADVERTENCIAS = [
+    "Hay subregistro: los datos son denuncias a la Fiscalía; los robos que no se denuncian no aparecen y la tasa de denuncia cambia entre colonias.",
+    "El índice (0 a 100) es una prioridad relativa entre colonias, no la probabilidad de sufrir un delito. Úselo como apoyo a la decisión, no como sustituto del criterio del mando.",
+    "Los datos solo traen el día del hecho (sin hora) y no hay cartografía validada de colonias: el mapa es de puntos.",
 ]
-_VARIABLES = [
-    VariableInfluyente(variable="robos_ultimos_30_dias", peso=0.41),
-    VariableInfluyente(variable="promedio_historico_mes", peso=0.33),
-    VariableInfluyente(variable="proporcion_con_violencia", peso=0.26),
-]
 
 
-def _nivel(score: float) -> str:
-    if score < 30:
-        return "BAJO"
-    return "MODERADO" if score <= 55 else "ALTO" if score <= 70 else "MUY_ALTO"
+# ---------- ayudas ----------
+def _sin_modelo(horizonte: str | None = None) -> ErrorNegocio:
+    return ErrorNegocio(404, "No hay un modelo activo." if horizonte is None else f"No hay un modelo activo para el horizonte {horizonte}.")
 
 
-@router.get("/predicciones", response_model=PrediccionesSalida, summary="Ranking de riesgo (SIMULADO)")
-def predicciones(
-    fecha_objetivo: Annotated[date | None, Query(description="Por defecto, hoy")] = None,
-    horizonte: Horizonte = "SEMANA",
-) -> PrediccionesSalida:
-    """**SIMULADO.** Devuelve siempre el mismo ranking, con la estructura de `prediccion_riesgo`."""
-    fecha = fecha_objetivo or date.today()
-    filas = [
-        PrediccionSimulada(
-            id_colonia=i, colonia=nombre, fecha_objetivo=fecha, horizonte=horizonte, score_riesgo=score,
-            nivel_prioridad=_nivel(score), posicion_ranking=pos, en_top_k=pos <= TOP_K,
-            variables_influyentes=_VARIABLES, modelo=MODELO, version_modelo=VERSION, version_dataset=DATASET,
-        )
-        for pos, (i, nombre, score) in enumerate(_RANKING, start=1)
-    ]
-    return PrediccionesSalida(aviso=AVISO, fecha_objetivo=fecha, horizonte=horizonte, predicciones=filas)
+def _fecha_con_predicciones(db: Session, horizonte: str, fecha: date | None) -> tuple[date, dict[str, Any]]:
+    """La fecha pedida (o la más reciente) y los datos del modelo activo; 404 si no hay modelo o no hay predicciones ese día."""
+    modelo = db.execute(text("SELECT min(fecha_objetivo) AS desde, max(fecha_objetivo) AS hasta, min(modelo) AS modelo, min(version_modelo) AS version "
+                             "FROM v_ranking_activo WHERE horizonte = :h"), {"h": horizonte}).mappings().one()
+    if modelo["hasta"] is None:
+        raise _sin_modelo(horizonte)
+    if fecha is None:
+        return modelo["hasta"], dict(modelo)
+    if db.execute(text("SELECT 1 FROM v_ranking_activo WHERE horizonte = :h AND fecha_objetivo = :f LIMIT 1"), {"h": horizonte, "f": fecha}).first() is None:
+        raise ErrorNegocio(404, f"No hay predicciones para {fecha} en el horizonte {horizonte}; hay del {modelo['desde']} al {modelo['hasta']}.")
+    return fecha, dict(modelo)
 
 
-@router.get("/modelo/estado", response_model=ModeloEstadoSalida, summary="Estado del modelo (SIMULADO)")
-def modelo_estado() -> ModeloEstadoSalida:
-    """**SIMULADO.** `desactualizado` es fijo; lo real se calculará comparando cambios de datos vs `entrenado_en`."""
-    return ModeloEstadoSalida(
-        aviso=AVISO, modelo=MODELO, version_modelo=VERSION, version_dataset=DATASET,
-        entrenado_en=datetime(2026, 10, 1, tzinfo=timezone.utc), desactualizado=False,
-    )
+# ---------- riesgo ----------
+@router.get("/riesgo/ranking", response_model=RankingSalida, tags=["Riesgo"], summary="Ranking de colonias del modelo activo")
+def ranking(db: Sesion, horizonte: HorizonteParam = "SEMANA", fecha_objetivo: FechaParam = None,
+            top_k: Annotated[int, Query(ge=1, le=1000, description="Cuántas colonias, de mayor a menor riesgo")] = 20) -> RankingSalida:
+    fecha, modelo = _fecha_con_predicciones(db, horizonte, fecha_objetivo)
+    filas = db.execute(text("SELECT id_colonia, colonia, score_riesgo::float AS score_riesgo, nivel_prioridad, posicion_ranking, en_top_k FROM v_ranking_activo "
+                            "WHERE horizonte = :h AND fecha_objetivo = :f ORDER BY posicion_ranking LIMIT :k"),
+                       {"h": horizonte, "f": fecha, "k": top_k}).mappings().all()
+    total = db.execute(text("SELECT count(*) FROM v_ranking_activo WHERE horizonte = :h AND fecha_objetivo = :f"), {"h": horizonte, "f": fecha}).scalar_one()
+    return RankingSalida(horizonte=horizonte, fecha_objetivo=fecha, modelo=modelo["modelo"], version=modelo["version"], total=total,
+                         colonias=[ColoniaRiesgo(**f) for f in filas])
+
+
+@router.get("/riesgo/mapa", response_model=MapaSalida, tags=["Riesgo"], summary="Un punto por colonia con su riesgo")
+def mapa(db: Sesion, horizonte: HorizonteParam = "SEMANA", fecha_objetivo: FechaParam = None) -> MapaSalida:
+    fecha, modelo = _fecha_con_predicciones(db, horizonte, fecha_objetivo)
+    filas = db.execute(text("SELECT id_colonia, colonia, latitud, longitud, score_riesgo::float AS score_riesgo, nivel_prioridad FROM v_ranking_activo "
+                            "WHERE horizonte = :h AND fecha_objetivo = :f AND latitud IS NOT NULL AND longitud IS NOT NULL ORDER BY posicion_ranking"),
+                       {"h": horizonte, "f": fecha}).mappings().all()  # las colonias sin coordenadas no tienen punto
+    return MapaSalida(horizonte=horizonte, fecha_objetivo=fecha, modelo=modelo["modelo"], version=modelo["version"], puntos=[PuntoMapa(**f) for f in filas])
+
+
+@router.get("/riesgo/colonias/{id_colonia}", response_model=ColoniaRiesgoDetalle, tags=["Riesgo"], summary="Riesgo de una colonia")
+def riesgo_colonia(id_colonia: int, db: Sesion, horizonte: HorizonteParam = "SEMANA", fecha_objetivo: FechaParam = None) -> ColoniaRiesgoDetalle:
+    if db.execute(text("SELECT 1 FROM colonia WHERE id_colonia = :i"), {"i": id_colonia}).first() is None:
+        raise ErrorNegocio(404, f"No existe la colonia {id_colonia}.")
+    fecha, modelo = _fecha_con_predicciones(db, horizonte, fecha_objetivo)
+    fila = db.execute(text("SELECT id_colonia, colonia, score_riesgo::float AS score_riesgo, nivel_prioridad, posicion_ranking, en_top_k, variables_influyentes, "
+                           "(SELECT count(*) FROM v_ranking_activo WHERE horizonte = :h AND fecha_objetivo = :f) AS total_colonias "
+                           "FROM v_ranking_activo WHERE horizonte = :h AND fecha_objetivo = :f AND id_colonia = :i"),
+                      {"h": horizonte, "f": fecha, "i": id_colonia}).mappings().first()
+    if fila is None:
+        raise ErrorNegocio(404, f"No hay predicción para la colonia {id_colonia} el {fecha} (horizonte {horizonte}).")
+    anterior = db.execute(text("SELECT score_riesgo::float FROM v_ranking_activo WHERE horizonte = :h AND id_colonia = :i AND fecha_objetivo < :f "
+                               "ORDER BY fecha_objetivo DESC LIMIT 1"), {"h": horizonte, "i": id_colonia, "f": fecha}).scalar()
+    cambio = None if anterior is None else round(fila["score_riesgo"] - anterior)
+    variables = fila["variables_influyentes"]
+    return ColoniaRiesgoDetalle(
+        **{k: fila[k] for k in ("id_colonia", "colonia", "score_riesgo", "nivel_prioridad", "posicion_ranking", "en_top_k", "total_colonias")},
+        horizonte=horizonte, fecha_objetivo=fecha, cambio_indice=cambio,
+        tendencia=None if cambio is None else "SUBE" if cambio > 0 else "BAJA" if cambio < 0 else "IGUAL",
+        variables_influyentes=[VariableInfluyente(**v) for v in variables] if variables else None, modelo=modelo["modelo"], version=modelo["version"])
+
+
+# ---------- series históricas reales ----------
+def _inicio_de_periodo(f: date, granularidad: str) -> date:
+    return f if granularidad == "DIA" else f - timedelta(days=f.weekday()) if granularidad == "SEMANA" else f.replace(day=1)
+
+
+def _siguiente(f: date, granularidad: str) -> date:
+    return f + timedelta(days=1 if granularidad == "DIA" else 7) if granularidad != "MES" else (f.replace(day=28) + timedelta(days=4)).replace(day=1)
+
+
+@router.get("/incidencia/series", response_model=SerieSalida, tags=["Incidencia"], summary="Conteo histórico de accidentes vigentes por periodo")
+def series(db: Sesion, id_colonia: int | None = None, tipo_robo: Annotated[str | None, Query(description="Clave del tipo, p. ej. CASA_HABITACION")] = None,
+           desde: date | None = None, hasta: date | None = None, granularidad: GranularidadSerie = "MES") -> SerieSalida:
+    """Solo accidentes vigentes (nunca eliminados), agregados por periodo. Sin `id_colonia` es el total de la ciudad (incluye
+    los que no tienen colonia). Los periodos sin accidentes salen con 0. Por defecto, los últimos 12 meses de datos."""
+    if id_colonia is not None and db.execute(text("SELECT 1 FROM colonia WHERE id_colonia = :i"), {"i": id_colonia}).first() is None:
+        raise ErrorNegocio(404, f"No existe la colonia {id_colonia}.")
+    id_tipo = None
+    if tipo_robo is not None:
+        id_tipo = db.execute(text("SELECT id_tipo_robo FROM tipo_robo WHERE clave = :c"), {"c": tipo_robo}).scalar()
+        if id_tipo is None:
+            raise ErrorNegocio(422, f"Tipo de robo desconocido: {tipo_robo}.")
+    hasta = hasta or db.execute(text("SELECT max(fecha_hecho) FROM v_accidentes_activos")).scalar() or date.today()
+    desde = desde or (hasta - timedelta(days=365))
+    if desde > hasta:
+        raise ErrorNegocio(422, "«desde» no puede ser posterior a «hasta».")
+    clave = {"DIA": "fecha_hecho", "SEMANA": "date_trunc('week', fecha_hecho)::date", "MES": "date_trunc('month', fecha_hecho)::date"}[granularidad]
+    filas = db.execute(text(f"SELECT {clave} AS periodo, count(*) AS conteo FROM v_accidentes_activos WHERE fecha_hecho BETWEEN :d AND :h "
+                            "AND (CAST(:c AS int) IS NULL OR id_colonia = :c) AND (CAST(:t AS int) IS NULL OR id_tipo_robo = :t) GROUP BY 1"),
+                       {"d": desde, "h": hasta, "c": id_colonia, "t": id_tipo}).all()
+    conteos, periodo, serie = dict(filas), _inicio_de_periodo(desde, granularidad), []
+    while periodo <= hasta:
+        if len(serie) >= MAX_PUNTOS_SERIE:
+            raise ErrorNegocio(422, f"El rango tiene demasiados periodos; pida a lo más {MAX_PUNTOS_SERIE} o use una granularidad más gruesa.")
+        serie.append(PuntoSerie(periodo=periodo.strftime("%Y-%m" if granularidad == "MES" else "%Y-%m-%d"), conteo=conteos.get(periodo, 0)))
+        periodo = _siguiente(periodo, granularidad)
+    return SerieSalida(granularidad=granularidad, id_colonia=id_colonia, tipo_robo=tipo_robo, desde=desde, hasta=hasta, serie=serie)
+
+
+# ---------- modelo activo ----------
+def _resumen_de_metricas(metricas: dict | None) -> dict | None:
+    """Las métricas guardadas sin las tablas por mes y por trimestre (pesadas y de detalle)."""
+    if not metricas:
+        return None
+    resultados = {n: {k: v for k, v in r.items() if k not in ("por_mes", "por_trimestre")} for n, r in metricas.get("resultados", {}).items()}
+    return {**{k: v for k, v in metricas.items() if k != "resultados"}, "resultados": resultados}
+
+
+@router.get("/modelos/activo", response_model=ModelosActivosSalida, tags=["Modelos"], summary="Modelos activos: versión, fechas, métricas y datos modificados")
+def modelos_activos(db: Sesion, horizonte: Annotated[HorizonteRiesgo | None, Query(description="Un solo horizonte; sin él, todos los activos")] = None) -> ModelosActivosSalida:
+    versiones = db.execute(text("SELECT id_version_modelo, granularidad, nombre_algoritmo, version, entrenado_en, fecha_corte_datos, metricas_validacion, metricas_prueba "
+                                "FROM version_modelo WHERE es_activa AND (CAST(:h AS text) IS NULL OR granularidad = :h) ORDER BY granularidad"), {"h": horizonte}).mappings().all()
+    if not versiones:
+        raise _sin_modelo(horizonte)
+    salida = []
+    for v in versiones:
+        rango = db.execute(text("SELECT min(fecha_objetivo) AS desde, max(fecha_objetivo) AS hasta FROM v_ranking_activo WHERE horizonte = :h"), {"h": v["granularidad"]}).mappings().one()
+        if rango["desde"] is None:  # activa pero sin predicciones: no hay nada que mostrar
+            raise _sin_modelo(v["granularidad"])
+        modificados = db.execute(text("SELECT EXISTS (SELECT 1 FROM historial_robo WHERE ocurrido_en > :e) OR EXISTS (SELECT 1 FROM lote_carga WHERE cargado_en > :e)"),
+                                 {"e": v["entrenado_en"]}).scalar_one()  # alta, modificación, eliminación, restauración o carga de lote posteriores
+        salida.append(ModeloActivoSalida(
+            horizonte=v["granularidad"], modelo=v["nombre_algoritmo"], version=v["version"], entrenado_en=v["entrenado_en"], fecha_corte_datos=v["fecha_corte_datos"],
+            datos_modificados_desde_entrenamiento=modificados, predicciones=RangoFechas(desde=rango["desde"], hasta=rango["hasta"]),
+            metricas_validacion=_resumen_de_metricas(v["metricas_validacion"]), metricas_prueba=_resumen_de_metricas(v["metricas_prueba"]), advertencias=ADVERTENCIAS))
+    return ModelosActivosSalida(modelos=salida)

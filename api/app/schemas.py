@@ -145,44 +145,97 @@ class HistorialSalida(Salida):
     ocurrido_en: datetime
 
 
-# ---------- Simulados: predicciones y estado del modelo ----------
+# ---------- Riesgo del modelo activo (SC-005) ----------
+HorizonteRiesgo = Literal["DIA", "SEMANA"]
+TendenciaRiesgo = Literal["SUBE", "BAJA", "IGUAL"]
+GranularidadSerie = Literal["DIA", "SEMANA", "MES"]
+
+
 class VariableInfluyente(BaseModel):
     variable: str
     peso: float
 
 
-class PrediccionSimulada(BaseModel):
-    """Misma estructura que prediccion_riesgo + datos de version_modelo (como v_ranking_activo)."""
+class RangoFechas(BaseModel):
+    desde: date
+    hasta: date
+
+
+class ColoniaRiesgo(BaseModel):
     id_colonia: int
     colonia: str
-    fecha_objetivo: date
-    horizonte: Horizonte
-    score_riesgo: float = Field(ge=0, le=100)
+    score_riesgo: float = Field(ge=0, le=100)  # índice 0-100: prioridad relativa entre colonias, no probabilidad
     nivel_prioridad: NivelPrioridad
     posicion_ranking: int = Field(ge=1)
     en_top_k: bool
-    variables_influyentes: list[VariableInfluyente]
-    modelo: str
-    version_modelo: str
-    version_dataset: str
 
 
-class PrediccionesSalida(BaseModel):
-    simulado: Literal[True] = True
-    aviso: str
+class RankingSalida(BaseModel):
+    horizonte: HorizonteRiesgo
     fecha_objetivo: date
-    horizonte: Horizonte
-    predicciones: list[PrediccionSimulada]
-
-
-class ModeloEstadoSalida(BaseModel):
-    simulado: Literal[True] = True
-    aviso: str
     modelo: str
-    version_modelo: str
-    version_dataset: str
+    version: str
+    total: int  # colonias con predicción ese día; `colonias` trae solo las `top_k` primeras
+    colonias: list[ColoniaRiesgo]
+
+
+class PuntoMapa(BaseModel):
+    id_colonia: int
+    colonia: str
+    latitud: float
+    longitud: float
+    score_riesgo: float = Field(ge=0, le=100)
+    nivel_prioridad: NivelPrioridad
+
+
+class MapaSalida(BaseModel):
+    horizonte: HorizonteRiesgo
+    fecha_objetivo: date
+    modelo: str
+    version: str
+    puntos: list[PuntoMapa]
+
+
+class ColoniaRiesgoDetalle(ColoniaRiesgo):
+    horizonte: HorizonteRiesgo
+    fecha_objetivo: date
+    total_colonias: int
+    cambio_indice: int | None  # contra la predicción anterior de la colonia; None si no hay anterior
+    tendencia: TendenciaRiesgo | None
+    variables_influyentes: list[VariableInfluyente] | None
+    modelo: str
+    version: str
+
+
+class PuntoSerie(BaseModel):
+    periodo: str  # día y semana: YYYY-MM-DD (en semana, el lunes); mes: YYYY-MM
+    conteo: int
+
+
+class SerieSalida(BaseModel):
+    granularidad: GranularidadSerie
+    id_colonia: int | None
+    tipo_robo: str | None
+    desde: date
+    hasta: date
+    serie: list[PuntoSerie]
+
+
+class ModeloActivoSalida(BaseModel):
+    horizonte: HorizonteRiesgo
+    modelo: str
+    version: str
     entrenado_en: datetime
-    desactualizado: bool
+    fecha_corte_datos: date | None
+    datos_modificados_desde_entrenamiento: bool
+    predicciones: RangoFechas  # fechas con predicciones: el selector de fecha solo ofrece este rango
+    metricas_validacion: dict[str, Any] | None
+    metricas_prueba: dict[str, Any] | None
+    advertencias: list[str]
+
+
+class ModelosActivosSalida(BaseModel):
+    modelos: list[ModeloActivoSalida]
 
 
 class LoginEntrada(Entrada):
