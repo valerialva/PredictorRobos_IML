@@ -22,11 +22,11 @@ Contenido: [1. Riesgos](#1-riesgos-detectados) · [2. Errores](#2-errores-que-no
 |---|---|---|---|
 | R1 | ~~Sin autenticación ni roles~~ | ~~Alta~~ | **Resuelto el 2026-11-02** |
 | R2 | ~~El ranking simulado no refleja los datos~~ | ~~Alta~~ | **Resuelto el 2026-11-03** (SC-005) |
-| R3 | Faltan pruebas automatizadas de la API y del front | Media | Verificado; el pipeline ya tiene `pytest` (ver R15) |
-| R4 | Documentación del proyecto desactualizada | Media | Verificado; CLAUDE.md y README.md actualizados el 2026-11-02 |
+| R3 | ~~Faltan pruebas automatizadas de la API y del front~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-010: `pytest` de la API, humo del front y CI) |
+| R4 | ~~Documentación del proyecto desactualizada~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-010 L4: reporte de estado, `.drawio`, CLAUDE.md, README) |
 | R5 | ~~`v_ranking_activo` no existe en la BD~~ | ~~Media~~ | **Resuelto el 2026-11-03** (migración `0006`) |
 | R6 | ~~Caché del navegador sirve JS viejo~~ | ~~Media~~ | **Resuelto el 2026-11-02** (`Cache-Control: no-cache`) |
-| R7 | El front depende de CDN externos | Media | Verificado |
+| R7 | ~~El front depende de CDN externos~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-009: `web/vendor/`; quedan las teselas de OSM) |
 | R8 | Calidad del catálogo de colonias | Media | Verificado |
 | R9 | ~~Recrear `web` deja la API caída unos segundos~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
 | R10 | ~~Validación de «fecha futura» con zona horaria distinta~~ | ~~Baja~~ | **Resuelto el 2026-11-03** (SC-007) |
@@ -337,7 +337,7 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 - [ ] Hallazgos del pipeline: R15, R16, R17, R19 y la seguridad de R20 resueltos el 2026-11-03; falta R18 (SC-008) y los menores de R20.
 - [x] Panel colonia-fecha y baseline histórico leyendo `v_accidentes_activos`. **Resuelto** (`pipeline/`).
 - [x] Aviso de «resultados pueden estar desactualizados» cuando cambien los datos sin reentrenar. **Resuelto el 2026-11-03** (`datos_modificados_desde_entrenamiento`).
-- [ ] Reporte académico final: metodología, limitaciones, ética y guía de interpretación.
+- [x] Guía de interpretación (`docs/guia_interpretacion.md`) y reporte académico (`docs/reporte_academico.md`). **Escritos el 2026-11-03** (SC-010 L4/L6); falta la revisión de la autora.
 
 ### Front
 
@@ -353,15 +353,15 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 - [ ] **Tailwind** se sirve como el runtime del Play CDN copiado (419 KB, avisa en consola que no es para producción). Alternativa: CLI standalone en una etapa de Docker.
 - [ ] **Íconos:** el subconjunto de Material Symbols es fijo; todo ícono nuevo se añade a `scripts/regenerar_iconos.sh` y se vuelve a generar (sin eso sale como texto).
 - [ ] Pantallas que siguen sin existir: activar un modelo, selector de horizonte (pasos > 1), importar CSV y ver lotes (el panel de comparación es solo lectura).
-- [ ] `scripts/prueba_api.sh` no se corrió en el SC-009 (necesita la contraseña de la base real).
+- [ ] `scripts/prueba_api.sh` no se corrió en el SC-009 (necesita la contraseña de la base real); desde el SC-010 lo corre `scripts/ci.sh` en un stack desechable.
 
 ### Calidad y documentación
 
 - [x] Pruebas automatizadas del pipeline (`pytest`, 212 pruebas, contra una base de prueba; R15 resuelto).
-- [ ] Pruebas automatizadas mínimas de la API (reglas de fecha, borrado lógico, historial) y un humo del front (R3).
+- [x] Pruebas automatizadas mínimas de la API (`api/app/tests`, pytest, base `_test`) y humo del front ampliado (R3). **Resuelto el 2026-11-03** (SC-010 L1–L2); CI en `.github/workflows/ci.yml` y `scripts/ci.sh`.
 - [x] Actualizar CLAUDE.md: estado del repo y «comandos frecuentes» (R4); crear README.md. **Resuelto el 2026-11-02.**
-- [ ] Actualizar `docs/ReporteEstadoProyecto.md` (dice que el ETL no se ha cargado y que el front es el prototipo).
-- [ ] Restituir o eliminar la referencia al `.drawio` ausente.
+- [x] Actualizar `docs/ReporteEstadoProyecto.md`. **Resuelto el 2026-11-03** (SC-010 L4).
+- [x] Restituir el `.drawio` ausente: `docs/Riesgo_Robos_Leon_Diagramas.drawio`. **Resuelto el 2026-11-03** (SC-010 L4).
 - [x] R10 (zona horaria): la API valida contra la fecha de México con UTC-6 fijo. **Resuelto el 2026-11-03.**
 
 ---

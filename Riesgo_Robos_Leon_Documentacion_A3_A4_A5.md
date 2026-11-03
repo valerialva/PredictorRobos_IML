@@ -1,6 +1,6 @@
 # Riesgo Robos en León — Documentación de apoyo A3, A4 y A5 (v2, con módulo CRUD)
 
-Complementa `Riesgo_Robos_Leon_Diagramas.drawio` (A1 contexto, A2 DAR, A3 DER). Esta versión incorpora la página **«Listado de accidentes»**: consultar, registrar (encuesta o CSV), modificar y eliminar. En la interfaz y la API se usa «accidentes»; en la base de datos se conserva `robo_reportado`, el término del plan.
+Complementa `docs/Riesgo_Robos_Leon_Diagramas.drawio` (recreado en SC-010 con las migraciones `0001`–`0010`) (A1 contexto, A2 DAR, A3 DER). Esta versión incorpora la página **«Listado de accidentes»**: consultar, registrar (encuesta o CSV), modificar y eliminar. En la interfaz y la API se usa «accidentes»; en la base de datos se conserva `robo_reportado`, el término del plan.
 
 ## A3 · Diccionario de datos (DDA)
 

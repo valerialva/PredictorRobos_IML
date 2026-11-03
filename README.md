@@ -68,13 +68,23 @@ Reglas del pipeline: nunca usa datos posteriores a la fecha que predice; toda co
 
 ## Pruebas
 
+Todo en un stack aislado y desechable (el mismo que usa el CI de GitHub Actions; se niega si el puerto 8080 está ocupado):
+
 ```bash
-docker compose run --rm pipeline python -m pytest   # pipeline: datos sintéticos
-scripts/prueba_api.sh                               # API vía nginx: CRUD, autenticación y roles (requiere el stack arriba)
-scripts/prueba_riesgo.sh                            # endpoints de riesgo con predicciones sintéticas, en una base de prueba (perfil test)
+scripts/ci.sh
 ```
 
-Los datos de las pruebas del pipeline son sintéticos, no los CSV reales. Estado conocido: `tests/test_activar.py` (y la parte de versiones de `test_predecir.py`) se conecta a la base del stack con rollback y falla mientras haya versiones activas; ver «Pendiente».
+Por separado (con el stack arriba y `SEED_PASSWORD` exportada):
+
+```bash
+scripts/prueba_api.sh                               # API vía nginx: CRUD, autenticación y roles
+scripts/prueba_riesgo.sh                            # endpoints de riesgo con predicciones sintéticas (crea la base riesgo_robos_test)
+scripts/prueba_front.sh                             # humo del front (assets locales, reglas del proyecto, endpoints que usa)
+docker compose --profile test run --rm -e SEED_PASSWORD api_test python -m pytest app/tests    # API (tras prueba_riesgo.sh)
+docker compose run --rm pipeline python -m pytest   # pipeline (tras prueba_riesgo.sh)
+```
+
+Las pruebas de `pytest` usan solo la base `riesgo_robos_test` y se niegan a correr contra otra.
 
 ## Estructura
 
@@ -84,17 +94,16 @@ web/         front estático (login.html, index.html, accidentes.html, js/) serv
 pipeline/    ML por lotes: pipeline/ (paquete), tests/, artefactos/ (ignorado)
 docs/        plan, diagramas, pendientes.md, pruebas.md, pruebasPredictivo.md, solicitudes_cambio.md, reglas_negocio.md; docs/ml/ reportes y decisiones del modelo
 prototipo/   maquetas HTML de referencia visual (no se despliegan)
-scripts/     prueba_api.sh, prueba_riesgo.sh, datos_prueba_riesgo.sql
+scripts/     ci.sh, prueba_api.sh, prueba_riesgo.sh, prueba_front.sh, datos_prueba_riesgo.sql
 datos/       CSV de la Fiscalía (ignorado por git)
 docker-compose.yml  servicios web, api, db; perfiles batch (pipeline) y test (api_test, web_test)
 ```
 
 ## Pendiente
 
-Detalle y pasos para reproducir en [docs/pendientes.md](docs/pendientes.md) y [docs/solicitudes_cambio.md](docs/solicitudes_cambio.md).
+Detalle y pasos para reproducir en [docs/pendientes.md](docs/pendientes.md) y [docs/solicitudes_cambio.md](docs/solicitudes_cambio.md). Guía para quien consulta el tablero: [docs/guia_interpretacion.md](docs/guia_interpretacion.md).
 
-- Un modelo que supere al baseline (hoy los activos son la media móvil).
-- Endurecer la autenticación: límite de intentos de login, bitácora de auditoría, revocación de tokens, cambio de contraseña, y control de quién activa un modelo (R12–R14, SC-004).
-- Pipeline: unificar el hash del dataset entre módulos, limitar la medición de la prueba a una vez por granularidad, fijar el universo de colonias con datos de entrenamiento, registrar semilla y hash en todos los reportes y mover las pruebas que usan la base real a una base de prueba.
-- Importación CSV desde la interfaz, `PUT` de accidentes, cartografía validada, pruebas automatizadas del front y lint.
-- Servir Tailwind y las fuentes localmente (hoy vienen de CDN).
+- Un modelo que supere al baseline (hoy los activos son la media móvil, D21).
+- Correr el pipeline por grupo de horizonte con los datos de septiembre en la base real (SC-008).
+- Pantallas de activar modelo, selector de horizonte e importar CSV (existen en la API).
+- `PUT` de accidentes, cartografía validada (mapa coroplético) y lint.
