@@ -10,6 +10,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | SC-002 | Un accidente eliminado no se modifica; no se restaura con colonia o tipo inactivos (RN4) | 2026-11-02 | Verificada (2026-11-02) |
 | SC-004 | Activar una versión de modelo sin autenticación ni bitácora | 2026-11-02 | Registrada |
 | SC-005 | El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo, no datos simulados | 2026-11-03 | Verificada con la base de prueba (2026-11-03) |
+| SC-007 | Saneamiento: arranque, seguridad de la API, aislamiento y reproducibilidad del pipeline (R9, R10, R12–R17, R19, R20) | 2026-11-03 | Plan aprobado (2026-11-03) |
 
 ---
 
@@ -139,3 +140,38 @@ Texto del cliente: «El mapa, el ranking y el detalle de colonia deben mostrar e
 ### Verificación
 
 `scripts/prueba_riesgo.sh` (156 comprobaciones), `scripts/prueba_api.sh`, `pytest` de `pipeline` (187) y el recorrido en el navegador contra la API de prueba (`docs/pruebas.md`, paso 13). Commits por capa: registro, BD (`0006`), pruebas, API, front y documentación.
+
+---
+
+## SC-007 · Saneamiento (R9, R10, R12–R17, R19, R20)
+
+- **Fecha de registro:** 2026-11-03
+- **Solicitante:** cliente
+- **Estado:** Plan aprobado (2026-11-03).
+
+### Descripción
+
+Cerrar los riesgos de `docs/pendientes.md` R9, R10, R12, R13, R14, R15, R16, R17, R19 y la parte de seguridad de R20, por capas, con las pruebas escritas antes (deben fallar) y evidencia por paso en `docs/saneamiento_evidencia.md`.
+
+### Fuera de alcance
+
+- Modelo, regla D21 y ventana de prueba: no cambian.
+- R18 (universo de colonias): solo se documenta en D8; la corrección es tarea del SC-008 (reentrenar con los horizontes nuevos y los datos de septiembre).
+- Insignia de entrenamiento y estilo del botón «Volver al modelo predictivo»: SC-009.
+- Cookie `HttpOnly` para el token (R14): límite documentado, no se hace.
+- Resto de R20 (texto fijo del reporte, F1 optimista, frame de `evaluar`, validación de `config`): no es seguridad.
+
+### Impacto
+
+| Capa | Cambio |
+|---|---|
+| 1. Arranque | R9: confirmar la causa; `healthcheck` de `api` y `web` espera a `api` sana. |
+| 2. API | R12: `bitacora_auditoria` (migración `0007`) y 429 a los 5 fallos por minuto por IP o correo. R13: el seed exige `SEED_PASSWORD` y `POST /auth/cambiar-password`. R10: «fecha futura» contra UTC-6 fijo. R14: `POST /auth/logout` y revocación (espera aprobación de la migración, ver abajo). |
+| 3. Pruebas del pipeline | R15: `pytest` contra `riesgo_robos_test`, con guarda que se niega a correr contra otra base. |
+| 4. Reproducibilidad | R16: hash sin `etiqueta` y con nombres de columna, `hash_algoritmo` en `hiperparametros`, el hash viejo se acepta al reutilizar las versiones 34 y 35. R17: la prueba se mide una vez por versión (llave = versión, no hash). R19: semilla en todos los reportes; hash y semilla junto a cada artefacto. |
+| 5. Seguridad del pipeline | R20: `registrar_version` valida llaves; migración `0008` limita el `UPDATE` de `pipeline_ml` sobre `version_modelo`. |
+| Documentación | `pendientes.md`, `CLAUDE.md`, D8 (R18). |
+
+### Verificación
+
+Por capa: pruebas en rojo (salida en la evidencia), luego en verde contra el stack real; `scripts/prueba_api.sh`, `scripts/prueba_riesgo.sh` y `pytest` del pipeline sin regresiones.
