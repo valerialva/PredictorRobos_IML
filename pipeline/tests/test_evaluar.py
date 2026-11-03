@@ -1,102 +1,147 @@
+"""Protocolo de validación (docs/ml/protocolo_validacion.md): periodos, métricas por periodo y evaluación sin tocar la prueba."""
 import numpy as np
 import pandas as pd
 import pytest
 
+from pipeline import baseline as bl
 from pipeline import config
-from pipeline.baseline import agregar_baseline
+from pipeline import evaluar as ev
 from pipeline.etiqueta import etiquetar
-from pipeline.evaluar import candidato_baseline, evaluar, metricas, supera_baseline, ventanas_temporales
-from pipeline.variables import columnas_variables, construir_variables
+from pipeline.variables import construir_variables, descartar_sin_historia
 
 
-def panel_sintetico(granularidad: str, colonias: int = 30) -> pd.DataFrame:
-    largo = config.PERIODOS_VENTANA[granularidad]
-    paso = "D" if granularidad == "dia" else "7D"
-    periodos = pd.date_range("2024-01-01", periods=config.N_VENTANAS * largo + 40, freq=paso)  # lunes
+# ---------- particiones en el tiempo ----------
+def periodos(granularidad: str) -> pd.Series:
+    if granularidad == "dia":
+        return pd.Series(pd.date_range("2020-01-01", "2026-08-31", freq="D"))
+    return pd.Series(pd.date_range("2020-01-06", "2026-08-24", freq="7D"))  # lunes
+
+
+@pytest.mark.parametrize("granularidad,esperado", [("dia", (1827, 365, 243, 0)), ("semana", (260, 51, 34, 2))])
+def test_particion_cuenta_los_periodos_de_cada_conjunto(granularidad: str, esperado: tuple[int, ...]) -> None:
+    etiquetas = ev.particion(periodos(granularidad), granularidad)
+    cuenta = etiquetas.value_counts()
+    assert tuple(cuenta.get(c, 0) for c in ("entrenamiento", "validacion", "prueba", "descartado")) == esperado
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_los_conjuntos_no_se_traslapan_y_van_en_orden(granularidad: str) -> None:
+    p = periodos(granularidad)
+    etiquetas = ev.particion(p, granularidad)
+    paso = 1 if granularidad == "dia" else 7
+    rangos = {c: (p[etiquetas == c].min(), p[etiquetas == c].max() + pd.to_timedelta(paso - 1, unit="D"))
+              for c in ("entrenamiento", "validacion", "prueba")}  # de la primera fecha cubierta a la última
+    assert rangos["entrenamiento"][1] < rangos["validacion"][0]
+    assert rangos["validacion"][1] < rangos["prueba"][0]
+    assert rangos["entrenamiento"][0] >= pd.Timestamp("2020-01-01") and rangos["entrenamiento"][1] <= pd.Timestamp("2024-12-31")
+    assert rangos["validacion"][0] >= pd.Timestamp("2025-01-01") and rangos["validacion"][1] <= pd.Timestamp("2025-12-31")
+    assert rangos["prueba"][0] >= pd.Timestamp("2026-01-01") and rangos["prueba"][1] <= pd.Timestamp("2026-08-31")
+
+
+def test_las_semanas_que_cruzan_un_limite_no_van_a_ningun_conjunto() -> None:
+    p = periodos("semana")
+    etiquetas = ev.particion(p, "semana")
+    for lunes in ("2024-12-30", "2025-12-29"):  # cruzan el 31 de diciembre
+        assert etiquetas[p == pd.Timestamp(lunes)].iloc[0] == "descartado"
+
+
+# ---------- métricas por periodo ----------
+def un_dia(fecha: str, positivos: list[int], n: int = 10) -> pd.DataFrame:
+    """n colonias con puntaje n..1 (la colonia 0 es la de mayor puntaje); las colonias de `positivos` tienen etiqueta 1."""
+    return pd.DataFrame({"periodo": pd.Timestamp(fecha), "id_colonia": range(n), "puntaje": np.arange(n, 0, -1, dtype=float),
+                         "etiqueta": [int(c in positivos) for c in range(n)]})
+
+
+def test_un_dia_con_3_positivos_y_k_igual_2() -> None:
+    m = ev.metricas_por_periodo(un_dia("2026-01-05", [0, 1, 5]), ks=(2,))
+    assert m.loc[pd.Timestamp("2026-01-05"), "recall_at_2"] == pytest.approx(2 / 3)  # el top 2 acierta 2 de los 3 positivos
+    assert m.loc[pd.Timestamp("2026-01-05"), "precision_at_2"] == pytest.approx(1.0)
+    assert m.loc[pd.Timestamp("2026-01-05"), "n_positivos"] == 3
+
+
+def test_metricas_con_varios_k() -> None:
+    m = ev.metricas_por_periodo(un_dia("2026-01-05", [0, 1, 5]), ks=(2, 3, 10)).iloc[0]
+    assert (m["recall_at_3"], m["precision_at_3"]) == (pytest.approx(2 / 3), pytest.approx(2 / 3))  # top 3: colonias 0, 1, 2
+    assert (m["recall_at_10"], m["precision_at_10"]) == (pytest.approx(1.0), pytest.approx(3 / 10))
+
+
+def test_resumen_promedia_por_dia_y_excluye_los_dias_sin_positivos() -> None:
+    datos = pd.concat([un_dia("2026-01-05", [0, 1, 5]), un_dia("2026-01-06", [0, 4, 5]), un_dia("2026-01-07", [])])
+    por_periodo = ev.metricas_por_periodo(datos, ks=(2,))
+    resumen = ev.resumir(por_periodo)
+    assert resumen["recall_at_2"] == pytest.approx((2 / 3 + 1 / 3) / 2)
+    assert resumen["precision_at_2"] == pytest.approx((1.0 + 0.5) / 2)
+    assert resumen["periodos_evaluados"] == 2 and resumen["periodos_excluidos_sin_positivos"] == 1
+
+
+def test_resumen_por_mes() -> None:
+    datos = pd.concat([un_dia("2026-01-05", [0, 1, 5]), un_dia("2026-01-06", [0, 4, 5]), un_dia("2026-02-02", [0, 1])])
+    por_mes = ev.resumir_por_mes(ev.metricas_por_periodo(datos, ks=(2,)))
+    assert por_mes.index.tolist() == ["2026-01", "2026-02"]
+    assert por_mes.loc["2026-01", "recall_at_2"] == pytest.approx(0.5) and por_mes.loc["2026-02", "recall_at_2"] == pytest.approx(1.0)
+    assert por_mes["periodos_evaluados"].tolist() == [2, 1]
+
+
+# ---------- F1 con umbral elegido en validación y PR-AUC global ----------
+DATOS_UMBRAL = pd.DataFrame({"periodo": pd.Timestamp("2025-03-01"), "id_colonia": range(5),
+                             "puntaje": [0.9, 0.8, 0.7, 0.2, 0.1], "etiqueta": [1, 1, 0, 1, 0]})
+
+
+def test_el_umbral_es_el_que_maximiza_el_f1_y_se_aplica_tal_cual_a_otros_datos() -> None:
+    umbral = ev.elegir_umbral(DATOS_UMBRAL)
+    assert umbral == pytest.approx(0.2)  # TP=3, FP=1, FN=0: F1 = 6/7, el mejor de los cinco cortes posibles
+    assert ev.f1_con_umbral(DATOS_UMBRAL, umbral) == pytest.approx(6 / 7)
+    # Con otros datos, el mismo umbral 0.2 predice positivas las colonias de puntaje >= 0.2 (4 de 5).
+    otros = DATOS_UMBRAL.assign(puntaje=[0.5, 0.4, 0.3, 0.2, 0.1], etiqueta=[0, 1, 0, 0, 1])
+    assert ev.f1_con_umbral(otros, umbral) == pytest.approx(1 / 3)  # TP=1, FP=3, FN=1: P=0.25, R=0.5, F1=2*0.25*0.5/0.75
+
+
+def test_pr_auc_global_con_valor_conocido() -> None:
+    assert ev.pr_auc(DATOS_UMBRAL) == pytest.approx(1 / 3 + 1 / 3 + 0.75 / 3)  # precisión en cada positivo recuperado
+
+
+# ---------- evaluar no toca la prueba ----------
+def panel_sintetico(granularidad: str, colonias: int = 60) -> pd.DataFrame:
+    p = periodos(granularidad)
     rng = np.random.default_rng(0)
-    malla = pd.MultiIndex.from_product([range(colonias), periodos], names=["id_colonia", "periodo"])
-    ritmo = np.repeat(np.linspace(0.1, 2.0, colonias), len(periodos))  # colonias más o menos peligrosas
-    return malla.to_frame(index=False).assign(robos=rng.poisson(ritmo))
+    malla = pd.MultiIndex.from_product([range(colonias), p], names=["id_colonia", "periodo"]).to_frame(index=False)
+    return malla.assign(robos=rng.poisson(np.repeat(np.linspace(0.05, 1.5, colonias), len(p))))
 
 
-def test_metricas_con_resultado_conocido() -> None:
-    datos = pd.DataFrame({
-        "periodo": pd.Timestamp("2026-01-05"), "puntaje": [5, 4, 3, 2, 1], "etiqueta": [1, 0, 1, 0, 0],
-    })
-    m = metricas(datos, k=2)  # top 2 = puntajes 5 y 4: 1 acierto de 2 positivos
-    assert m["recall_at_k"] == 0.5 and m["precision_at_k"] == 0.5 and m["f1_score"] == 0.5
-    assert 0 < m["pr_auc"] <= 1
-
-
-def test_metricas_promedian_por_periodo_y_ignoran_periodos_sin_positivos_en_recall() -> None:
-    a = pd.DataFrame({"periodo": pd.Timestamp("2026-01-05"), "puntaje": [3, 2, 1], "etiqueta": [1, 0, 0]})
-    b = pd.DataFrame({"periodo": pd.Timestamp("2026-01-06"), "puntaje": [3, 2, 1], "etiqueta": [0, 0, 0]})
-    m = metricas(pd.concat([a, b]), k=1)
-    assert m["recall_at_k"] == 1.0  # el periodo sin positivos no cuenta
-    assert m["precision_at_k"] == 0.5  # sí cuenta en precision: 1 acierto de 1 y 0 de 1
-
-
-def test_empates_toman_exactamente_k_y_son_reproducibles() -> None:
-    datos = pd.DataFrame({"periodo": pd.Timestamp("2026-01-05"), "puntaje": 0.0, "etiqueta": [1] * 5 + [0] * 5})
-    assert metricas(datos, k=3)["precision_at_k"] in {0, 1 / 3, 2 / 3, 1}
-    assert metricas(datos, k=3) == metricas(datos, k=3)
-
-
-@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
-def test_ventanas_consecutivas_sin_traslape_y_terminan_al_final(granularidad: str) -> None:
-    largo = config.PERIODOS_VENTANA[granularidad]
-    periodos = panel_sintetico(granularidad)["periodo"]
-    ventanas = ventanas_temporales(periodos, granularidad)
-    assert len(ventanas) == config.N_VENTANAS
-    assert ventanas[-1][1] == periodos.max()
-    paso = pd.to_timedelta(1 if granularidad == "dia" else 7, unit="D")
-    for (_, fin), (inicio, _) in zip(ventanas, ventanas[1:]):
-        assert inicio == fin + paso
-    assert (ventanas[0][1] - ventanas[0][0]) / paso == largo - 1
-
-
-@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
-def test_serie_muy_corta_falla(granularidad: str) -> None:
-    with pytest.raises(ValueError):
-        ventanas_temporales(pd.Series(pd.date_range("2026-01-05", periods=5)), granularidad)
-
-
-@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
-def test_evaluar_oraculo_supera_al_baseline_y_el_entrenamiento_es_anterior(granularidad: str) -> None:
+def preparar(granularidad: str) -> pd.DataFrame:
     panel = etiquetar(panel_sintetico(granularidad), granularidad)
-    variables = agregar_baseline(construir_variables(panel, granularidad), panel, granularidad)
-    inicios = {}
-
-    def oraculo(entrenamiento: pd.DataFrame, prueba: pd.DataFrame) -> pd.Series:
-        inicios[prueba["periodo"].min()] = entrenamiento["periodo"].max() < prueba["periodo"].min()
-        return prueba["etiqueta"].astype(float)
-
-    res = evaluar(variables, granularidad, {"BASELINE_PROMEDIO": candidato_baseline, "ORACULO": oraculo}, k=5)
-    assert len(res) == 2 * config.N_VENTANAS
-    assert all(inicios.values())
-    assert supera_baseline(res, "ORACULO")
-    assert not supera_baseline(res, "BASELINE_PROMEDIO", baseline="ORACULO")
-
-
-def test_supera_baseline_exige_dos_ventanas_y_el_promedio() -> None:
-    def resultados(modelo: list[float]) -> pd.DataFrame:
-        return pd.DataFrame({"modelo": ["BASELINE_PROMEDIO"] * 3 + ["M"] * 3, "ventana": [1, 2, 3] * 2,
-                             "recall_at_k": [0.3, 0.3, 0.3] + modelo})
-    assert supera_baseline(resultados([0.5, 0.4, 0.1]), "M")  # gana 2 de 3 y el promedio
-    assert not supera_baseline(resultados([0.4, 0.2, 0.2]), "M")  # gana solo 1
-    assert not supera_baseline(resultados([0.31, 0.31, 0.0]), "M")  # gana 2 pero pierde el promedio
+    variables = bl.agregar_baselines(construir_variables(panel, granularidad), panel, granularidad)
+    return descartar_sin_historia(variables, granularidad)[0]
 
 
 @pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
-def test_el_entrenamiento_excluye_las_filas_sin_historia(granularidad: str) -> None:
-    panel = etiquetar(panel_sintetico(granularidad), granularidad)
-    variables = agregar_baseline(construir_variables(panel, granularidad), panel, granularidad)  # con NaN al inicio
-    assert variables[columnas_variables(granularidad)].isna().any().any()
-    vistos = []
+def test_evaluar_nunca_entrega_filas_de_la_prueba_ni_traslapa_los_conjuntos(granularidad: str) -> None:
+    vistos: dict[str, list[pd.DataFrame]] = {"entrenamiento": [], "prueba": []}
 
-    def espia(entrenamiento: pd.DataFrame, prueba: pd.DataFrame) -> pd.Series:
-        vistos.append(entrenamiento)
-        return prueba["etiqueta"].astype(float)
+    def espia(entrenamiento: pd.DataFrame, evaluado: pd.DataFrame) -> pd.Series:
+        vistos["entrenamiento"].append(entrenamiento)
+        vistos["prueba"].append(evaluado)
+        return evaluado["baseline_media_movil"]
 
-    evaluar(variables, granularidad, {"ESPIA": espia}, k=5)
-    assert vistos and all(not e[columnas_variables(granularidad)].isna().any().any() for e in vistos)
+    ev.evaluar(preparar(granularidad), granularidad, {"ESPIA": espia})
+    entrenamiento, evaluado = vistos["entrenamiento"][0], vistos["prueba"][0]
+    assert entrenamiento["periodo"].max() < pd.Timestamp("2025-01-01") and evaluado["periodo"].between("2025-01-01", "2025-12-31").all()
+    assert not (evaluado["periodo"] >= pd.Timestamp("2026-01-01")).any()  # ninguna fila de 2026 llega a un candidato
+    assert not entrenamiento["periodo"].isin(evaluado["periodo"]).any()
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_evaluar_se_niega_a_usar_el_periodo_de_prueba(granularidad: str) -> None:
+    with pytest.raises(ValueError, match="prueba"):
+        ev.evaluar(preparar(granularidad), granularidad, {}, conjunto="prueba")
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_evaluar_reporta_resumen_por_mes_umbral_f1_y_pr_auc_por_candidato(granularidad: str) -> None:
+    candidatos = {"MEDIA_MOVIL": lambda e, p: p["baseline_media_movil"], "ALEATORIO": lambda e, p: p["baseline_aleatorio"]}
+    resultado = ev.evaluar(preparar(granularidad), granularidad, candidatos)
+    assert set(resultado) == {"MEDIA_MOVIL", "ALEATORIO"}
+    r = resultado["MEDIA_MOVIL"]
+    assert {"recall_at_10", "recall_at_20", "recall_at_50", "precision_at_10", "precision_at_20", "precision_at_50"} <= set(r["resumen"])
+    assert r["por_mes"].index.tolist()[0] == "2025-01" and len(r["por_mes"]) == 12
+    assert 0 <= r["f1"] <= 1 and 0 <= r["pr_auc"] <= 1 and r["umbral"] is not None
