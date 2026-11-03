@@ -127,3 +127,11 @@ Texto del cliente: «El mapa, el ranking y el detalle de colonia deben mostrar e
 - **Versión activa:** una por horizonte (`DIA` y `SEMANA`). Requiere cambiar el índice único de `version_modelo` a una activa por granularidad, y `pipeline.activar` actúa solo sobre la misma granularidad (precisa SC-004).
 - **Pruebas:** base de prueba `riesgo_robos_test` con predicciones sintéticas, una API de prueba en un perfil `test` de compose y un script `scripts/prueba_riesgo.sh`, sin dependencias nuevas.
 - **Orden de commits:** registro, BD (migración `0006`), pruebas, API, front y documentación.
+
+### Cambios al plan (2026-11-03): granularidad Día/Semana
+
+- **Parámetro `granularidad`:** todos los endpoints de riesgo (`/riesgo/ranking`, `/riesgo/mapa`, `/riesgo/colonias/{id}`) reciben `granularidad` (`dia` o `semana`, por defecto `dia`) en lugar de `horizonte` (`DIA` o `SEMANA`, por defecto `SEMANA`). Las respuestas devuelven `granularidad` en minúsculas. `/incidencia/series` usa los mismos valores en minúsculas (`dia`, `semana`, `mes`; por defecto `mes`). En la base se conservan `DIA` y `SEMANA`.
+- **`/modelos/activo`:** devuelve los dos modelos activos (día y semana), cada uno con su propio `datos_modificados_desde_entrenamiento` calculado con su propia fecha de entrenamiento. Sin parámetro de filtro.
+- **Front:** un selector Día/Semana. Al elegir Semana, el selector de fecha muestra rangos de lunes a domingo (solo las semanas con predicciones). La ficha del modelo indica qué granularidad se está viendo y muestra el modelo de esa granularidad.
+- **Pruebas:** se actualizan primero (`scripts/prueba_riesgo.sh` pasa de `horizonte=DIA` a `granularidad=dia`, y prueba que el valor por defecto es `dia`).
+- **Pendiente de decidir:** qué debe pasar si solo hay un modelo activo.
