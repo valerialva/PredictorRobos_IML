@@ -89,8 +89,8 @@ docker compose run --rm pipeline python -m pipeline.activar --version <id>     #
 
 `predecir` sin `--modelo` lee `artefactos/oficial_<granularidad>.json`, que escribe `pipeline.modelos`: corre el paso 3 antes. `evaluar --granularidad` imprime las métricas de baselines en validación sin escribir nada.
 
-- La `api` monta `api/app` y recarga sola con cada cambio de código. El front **no** se monta: tras editar `web/`, corre `docker compose up -d --build web` y recarga la página (el navegador puede conservar el JS anterior).
-- Recrear `web` puede reiniciar `api`; durante unos segundos todo responde 502/504 hasta que `api` esté lista (`/api/health`).
+- La `api` monta `api/app` y recarga sola con cada cambio de código. El front **no** se monta: tras editar `web/`, corre `docker compose up -d --build --no-deps web` y recarga la página (el navegador puede conservar el JS anterior).
+- Recrear `web` sin `--no-deps` reconstruye y recrea también `api` (R9): usa siempre `--no-deps`. `api` tiene `healthcheck` y `web` espera a que esté sana.
 - Variables de `.env` (no se sube a git): `POSTGRES_PASSWORD` y **`JWT_SECRET`** (mínimo 32 caracteres; p. ej. `openssl rand -hex 32`) son obligatorias; sin `JWT_SECRET` compose falla y la API no arranca. **`PIPELINE_ML_PASSWORD`** (8-64 caracteres; p. ej. `openssl rand -hex 16`) también es obligatoria: la migración `0004` crea con ella el rol `pipeline_ml`. Con una clave nueva se invalidan las sesiones abiertas.
 - Usuarios de ejemplo (`python -m app.seed`): `mando@ejemplo.mx`, `analista@ejemplo.mx` y `admin@ejemplo.mx`, todos con la contraseña `SEED_PASSWORD` (si no se define, el valor por defecto de `api/app/seed.py`; solo para desarrollo, ver R13).
 - `scripts/prueba_api.sh` inicia sesión con esos tres usuarios y comprueba 401/403/200 por rol además del CRUD. Es la prueba de regresión de la autenticación; córrela tras cualquier cambio de la API.
