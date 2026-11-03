@@ -85,7 +85,22 @@ Recencia y más historia:
 - `suma_91` y `media_historica`: ventanas más largas que terminan en D-1, para el nivel base de la colonia.
 - `prop_violencia_28` y `suma_tipo_<tipo>_28`: proporción con violencia y conteo por tipo en los últimos 28 días; el panel ya trae estas columnas.
 
-No son viables hoy: festivos y eventos (necesitan un calendario externo, o sea datos nuevos) y vecindad espacial (`pipeline_ml` no lee `colonia.latitud/longitud`).
+Festivos y vecindad ya no están en la lista de no viables: el SC-008 los agrega como variables ampliadas (sección siguiente). Siguen sin viabilidad los eventos (conciertos, partidos), que necesitan datos nuevos.
+
+## Variables ampliadas (SC-008, D26)
+
+`columnas_variables(g, ampliadas=True)` agrega, después de las de D18 y antes de `pasos`, las de `pipeline/calendario.py` y `pipeline/vecindad.py`. El catálogo de D18 no cambia: sin `ampliadas` todo es igual que antes.
+
+Calendario (sale de la fecha del periodo predicho, que se conoce de antemano; no usa conteos). Festivos de México: 1 de enero, primer lunes de febrero, tercer lunes de marzo, 1 de mayo, 16 de septiembre, tercer lunes de noviembre y 25 de diciembre.
+
+- `dia`: `fin_de_semana`, `quincena` (día 15 y último día del mes), `festivo`, `vispera_festivo` y `semana_del_mes` (1 a 5).
+- `semana`: `festivos_en_semana`, `quincenas_en_semana` y `semana_del_mes` (la del lunes).
+
+Vecindad (con origen t-h como las demás): `vec_suma_<w>` es la suma de los conteos de las `K_VECINOS = 5` colonias más cercanas (distancia haversine entre sus puntos) en los w periodos que terminan en el origen, con las mismas ventanas que `suma_<w>`; `sin_vecinos` vale 1 si la colonia no tiene vecinos conocidos (su suma vale 0). Sin historia suficiente queda `NaN`, igual que `suma_<w>`.
+
+Pruebas de no-fuga: cambiar los conteos de los vecinos después del origen no altera `vec_suma_<w>` (día y semana, h = 1 y 3); el calendario no cambia si cambian los conteos.
+
+**Estado:** las funciones y el catálogo existen y están probados; las coordenadas las lee `pipeline_ml` de la vista `v_colonia_vecindad` que crea la migración `0008` (L6), y la comparación con y sin variables ampliadas entra al reporte de cada grupo cuando esa lectura exista. Un candidato las usa solo si D21 lo respalda con esa comparación.
 
 ## Riesgo abierto: retraso de captura
 

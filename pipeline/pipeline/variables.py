@@ -4,14 +4,17 @@ Recibe `granularidad` (dia | semana ISO; config.GRANULARIDADES). Definiciones en
 """
 import pandas as pd
 
-from . import config
+from . import calendario, config, vecindad
 
 
-def columnas_variables(granularidad: str, con_pasos: bool = False) -> list[str]:
-    """Las variables de D18; con `con_pasos` (modelos por grupo de horizonte) se agrega `pasos` al final."""
+def columnas_variables(granularidad: str, con_pasos: bool = False, ampliadas: bool = False) -> list[str]:
+    """Las variables de D18; con `ampliadas`, también las de calendario y vecindad (D26); con `con_pasos` (modelos por grupo de horizonte), `pasos` al final."""
     g = config.validar_granularidad(granularidad)
-    calendario = ["dia_semana", "mes", "dia_mes"] if g == "dia" else ["semana_iso", "mes"]
-    return calendario + [f"rezago_{k}" for k in config.REZAGOS[g]] + [f"suma_{w}" for w in config.VENTANAS[g]] + (["pasos"] if con_pasos else [])
+    calendario_d18 = ["dia_semana", "mes", "dia_mes"] if g == "dia" else ["semana_iso", "mes"]
+    base = calendario_d18 + [f"rezago_{k}" for k in config.REZAGOS[g]] + [f"suma_{w}" for w in config.VENTANAS[g]]
+    if ampliadas:
+        base += calendario.columnas(g) + vecindad.columnas(g)
+    return base + (["pasos"] if con_pasos else [])
 
 
 def construir_variables(panel: pd.DataFrame, granularidad: str, pasos: int = 1) -> pd.DataFrame:
