@@ -51,6 +51,18 @@ function sumarDias(iso, dias) {
   return `${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}`;
 }
 
+/** Insignia de entrenamiento (SC-009): qué día se entrenó el modelo, hasta qué fecha llegan sus datos y si los datos cambiaron después. `m` es un modelo de /modelos/activo. */
+function insigniaModelo(m) {
+  const viejo = Boolean(m.datos_modificados_desde_entrenamiento);
+  const clases = viejo ? "bg-amber-50 border-amber-300 text-amber-900" : "bg-emerald-50 border-emerald-300 text-emerald-900";
+  const titulo = viejo
+    ? "Hubo altas, cambios, eliminaciones, restauraciones o cargas de datos después de entrenarlo. El reentrenamiento lo decide el responsable de datos."
+    : "No hubo cambios en los datos después del entrenamiento.";
+  return `<span class="insignia-entrenamiento inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[11px] font-semibold ${clases}" data-estado="${viejo ? "desactualizado" : "vigente"}" title="${esc(titulo)}">`
+    + `<span class="material-symbols-outlined" style="font-size:14px">${viejo ? "update" : "check_circle"}</span>`
+    + `${viejo ? "Posiblemente desactualizado" : "Vigente"} · entrenado ${esc(fmtFecha(m.entrenado_en))} · datos hasta ${esc(fmtFecha(m.fecha_corte_datos))}</span>`;
+}
+
 const FORMA_ACCION = { CON_VIOLENCIA: "Con violencia", SIN_VIOLENCIA: "Sin violencia" };
 const ORIGEN = { FISCALIA: "Fiscalía", CSV: "CSV", ENCUESTA: "Encuesta" };
 const ESTADO_COLONIA = { VALIDADA: "Validada", AMBIGUA: "Ambigua", SIN_COLONIA: "Sin colonia" };

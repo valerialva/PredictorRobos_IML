@@ -2,8 +2,6 @@
 <meta charset="utf-8">
 <meta content="width=device-width, initial-scale=1.0" name="viewport">
 <title>Mapa de riesgo estimado de robos reportados — León, Guanajuato</title>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
 <style>
 @layer base {
   html, body { margin: 0; padding: 0; }
@@ -22,7 +20,8 @@
 .punto-colonia { transition: r 0.15s ease, stroke-width 0.15s ease; cursor: pointer; }
 .punto-colonia:hover { stroke: #172033 !important; stroke-width: 3px !important; }
 </style>
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="css/compartido.css" rel="stylesheet">
+<script src="vendor/tailwind.js"></script>
 <script id="tailwind-config">
 tailwind.config = {
   darkMode: "class",
@@ -84,12 +83,12 @@ tailwind.config = {
 <input class="bg-transparent border-none p-0 text-xs text-white focus:ring-0 [color-scheme:dark]" id="fechaObjetivo" type="date">
 <select class="hidden bg-transparent border-none p-0 pr-5 text-xs text-white focus:ring-0 [color-scheme:dark] max-w-[17rem]" id="semanaObjetivo" aria-label="Semana (de lunes a domingo)"></select>
 </label>
-<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/25 bg-white/15 text-white hover:bg-white/20 transition-colors text-xs font-semibold shadow-xs" id="btnOpenMethodology" type="button">
-<span class="material-symbols-outlined text-base text-white/90">info</span>
+<button class="btn-encabezado" id="btnOpenMethodology" type="button">
+<span class="material-symbols-outlined">info</span>
 <span>Cómo interpretar el mapa</span>
 </button>
-<a class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/25 bg-white/15 text-white hover:bg-white/20 transition-colors text-xs font-semibold shadow-xs" href="accidentes.html">
-<span class="material-symbols-outlined text-base text-white/90">receipt_long</span>
+<a class="btn-encabezado" href="accidentes.html">
+<span class="material-symbols-outlined">receipt_long</span>
 <span>Listado de accidentes</span>
 </a>
 <div class="flex items-center gap-2" id="sesionUsuario"></div>

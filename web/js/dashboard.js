@@ -137,16 +137,14 @@ function renderFicha() {
   const metrica = prueba?.recall_at_20 != null ? `Recall@20 en la prueba: ${Number(prueba.recall_at_20).toFixed(3)}` : null;
   const dato = (etiqueta, valor) => `<div class="flex flex-col"><span class="text-[10px] uppercase font-semibold text-subtle">${esc(etiqueta)}</span><span class="font-semibold">${esc(valor)}</span></div>`;
   const desactualizado = m.datos_modificados_desde_entrenamiento
-    ? `<div class="flex items-start gap-2 mt-1.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900" id="avisoDesactualizado">
-        <span class="material-symbols-outlined text-amber-700 text-base shrink-0">update</span>
-        <p><strong>El modelo puede estar desactualizado:</strong> hubo altas, cambios, eliminaciones, restauraciones o cargas de datos después de entrenarlo (${esc(fmtFecha(m.entrenado_en))}). El reentrenamiento lo decide el responsable de datos.</p>
-      </div>` : "";
+    ? `<p class="mt-1.5 text-[11px] text-amber-900"><strong>El modelo puede estar desactualizado:</strong> hubo altas, cambios, eliminaciones, restauraciones o cargas de datos después de entrenarlo. El reentrenamiento lo decide el responsable de datos.</p>` : "";
   const otra = estado.granularidad === "dia" ? "semana" : "dia";
   const faltante = estado.modelos[otra]
     ? "" : `<p class="mt-1.5 text-[11px] text-amber-900" id="avisoSinOtroModelo"><strong>Solo hay modelo ${estado.granularidad === "dia" ? "diario" : "semanal"}:</strong> no hay un modelo activo para la vista ${esc(NOMBRE_GRANULARIDAD[otra])}, por eso ese botón está desactivado.</p>`;
   cont.innerHTML = `<div class="flex flex-wrap items-start gap-x-6 gap-y-2">
       <div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-inst-blue text-base">model_training</span><span class="font-bold">Modelo activo</span>
-        <span class="px-1.5 py-0.5 rounded bg-inst-blue-light text-inst-blue font-bold text-[11px]">Vista: ${esc(NOMBRE_GRANULARIDAD[estado.granularidad])}${estado.granularidad === "semana" ? " (lunes a domingo)" : ""}</span></div>
+        <span class="px-1.5 py-0.5 rounded bg-inst-blue-light text-inst-blue font-bold text-[11px]">Vista: ${esc(NOMBRE_GRANULARIDAD[estado.granularidad])}${estado.granularidad === "semana" ? " (lunes a domingo)" : ""}</span>
+        ${insigniaModelo(m)}</div>
       ${dato("Modelo", `${m.modelo} · versión ${m.version}`)}
       ${dato("Entrenado el", fmtFecha(m.entrenado_en))}
       ${dato("Datos hasta", fmtFecha(m.fecha_corte_datos))}
