@@ -12,7 +12,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | SC-005 | El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo, no datos simulados | 2026-11-03 | Verificada con la base de prueba (2026-11-03) |
 | SC-007 | Saneamiento: arranque, seguridad de la API, aislamiento y reproducibilidad del pipeline (R9, R10, R12–R17, R19, R20) | 2026-11-03 | Verificada contra el stack real (2026-11-03) |
 | SC-008 | Reentrenar con los horizontes nuevos y los datos de septiembre; corregir el universo de colonias (R18) | 2026-11-03 | Implementada (2026-11-04); verificada con la base de prueba; falta correrla con los datos de septiembre en la base real |
-| SC-009 | Front: assets locales, mapa Leaflet con círculos, dashboard general y de colonia, calendario semanal, comparación de modelos, insignia de entrenamiento y CSS compartido del botón | 2026-11-03 | Plan aprobado (2026-11-03) |
+| SC-009 | Front: assets locales, mapa Leaflet con círculos, dashboard general y de colonia, calendario semanal, comparación de modelos, insignia de entrenamiento y CSS compartido del botón | 2026-11-03 | Implementada y verificada con la base de prueba (2026-11-03) |
 
 ---
 
@@ -233,7 +233,7 @@ Texto del cliente: «Reentrenar con los horizontes nuevos y los datos de septiem
 
 ## SC-009 · Front: assets locales, mapa Leaflet, dashboards, calendario semanal y comparación de modelos
 
-- **Fecha de registro:** 2026-11-03 · **Plan aprobado:** 2026-11-03 · **Estado:** Plan aprobado. Rama `feat/sc-009-front`, un commit por capa, pruebas smoke primero y evidencia con capturas en `docs/sc009_evidencia.md`.
+- **Fecha de registro:** 2026-11-03 · **Plan aprobado:** 2026-11-03 · **Estado:** Implementada y verificada con la base de prueba (2026-11-03). Rama `feat/sc-009-front`, un commit por capa, pruebas smoke primero y evidencia con capturas en `docs/sc009_evidencia.md`.
 
 ### Descripción
 
