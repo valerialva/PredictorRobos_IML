@@ -11,12 +11,13 @@ REPORTES = Path(os.environ.get("REPORTES_DIR", "/app/docs/ml"))
 SEMILLA = 42  # toda corrida fija la semilla (CLAUDE.md, reglas del pipeline)
 FRACCION_MES_MINIMO = 0.25  # corte automático: ignora meses finales con menos de esta fracción de la mediana mensual
 UMBRAL_PERCENTIL = 80  # etiqueta: 20 % superior del periodo (docs/ml/decisiones.md, D4)
-VENTANAS = {"dia": (7, 28, 91), "semana": (4, 12, 26)}  # periodos hacia atrás de las medias móviles
+REZAGOS = {"dia": (1, 7, 14, 28), "semana": (1, 2, 4)}  # periodos hacia atrás del conteo de la colonia (D18)
+VENTANAS = {"dia": (7, 14), "semana": (2, 4)}  # sumas móviles que terminan en el periodo anterior (D18)
 VENTANA_BASELINE = {"dia": 28, "semana": 4}  # el baseline es la media móvil de esa ventana (D6)
-K_EVALUACION = 20  # colonias del ranking que se evalúan (D11)
-N_VENTANAS = 3  # ventanas de validación temporal consecutivas (D12)
-PERIODOS_VENTANA = {"dia": 90, "semana": 13}  # largo de cada ventana de prueba
-VENTANAS_A_GANAR = 2  # el candidato debe ganar al baseline en al menos 2 de N_VENTANAS (D12)
+KS = (10, 20, 50)  # colonias del ranking que se evalúan (D19)
+ENTRENAMIENTO = ("2020-01-01", "2024-12-31")  # protocolo de validación (D19)
+VALIDACION = ("2025-01-01", "2025-12-31")
+PRUEBA = ("2026-01-01", "2026-08-31")  # no se toca hasta la medición final
 
 
 def validar_granularidad(valor: str) -> Granularidad:
