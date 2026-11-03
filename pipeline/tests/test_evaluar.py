@@ -229,3 +229,51 @@ def test_el_ranking_semanal_desempata_igual_que_el_diario() -> None:
 def test_baselines_que_se_evaluan_por_granularidad() -> None:
     assert set(ev.candidatos_baseline("dia")) == {"MEDIA_MOVIL", "MISMO_DIA_SEMANA", "ALEATORIO"}
     assert set(ev.candidatos_baseline("semana")) == {"MEDIA_MOVIL_4", "MEDIA_MOVIL_8", "ALEATORIO"}
+
+
+# ---------- regla de selección de modelos (D21) ----------
+MESES = [f"2025-{m:02d}" for m in range(1, 13)]
+
+
+def resultado_mensual(por_k: dict[int, list[float]]) -> dict:
+    """Resultado de `evaluar` con el Recall@K de cada mes; el resumen es el promedio de los 12 meses."""
+    por_mes = pd.DataFrame({f"recall_at_{k}": v for k, v in por_k.items()}, index=pd.Index(MESES, name="mes"))
+    return {"por_mes": por_mes, "resumen": {f"recall_at_{k}": float(np.mean(v)) for k, v in por_k.items()}}
+
+
+def plano(valor: float) -> dict:
+    return resultado_mensual({k: [valor] * 12 for k in (10, 20, 50)})
+
+
+def candidato_con(valores: list[float]) -> dict:
+    return resultado_mensual({k: valores for k in (10, 20, 50)})
+
+
+def test_pasa_con_promedio_mayor_y_8_meses_ganados() -> None:
+    resultados = {"BASE_A": plano(0.10), "BASE_B": plano(0.12), "MODELO": candidato_con([0.13] * 8 + [0.11] * 4)}
+    r = ev.cumple_regla(resultados, "MODELO", baselines=("BASE_A", "BASE_B"))
+    assert r["cumple"] and r["mejor_baseline"] == "BASE_B" and r["meses_ganados"] == 8 and r["meses"] == 12
+    assert r["promedio_candidato"] == pytest.approx((8 * 0.13 + 4 * 0.11) / 12) and r["promedio_baseline"] == pytest.approx(0.12)
+
+
+def test_no_pasa_con_solo_7_meses_aunque_el_promedio_sea_mayor() -> None:
+    r = ev.cumple_regla({"BASE": plano(0.12), "MODELO": candidato_con([0.15] * 7 + [0.11] * 5)}, "MODELO", baselines=("BASE",))
+    assert r["meses_ganados"] == 7 and r["promedio_candidato"] > r["promedio_baseline"] and not r["cumple"]
+
+
+def test_no_pasa_con_10_meses_si_el_promedio_no_mejora() -> None:
+    r = ev.cumple_regla({"BASE": plano(0.12), "MODELO": candidato_con([0.121] * 10 + [0.05] * 2)}, "MODELO", baselines=("BASE",))
+    assert r["meses_ganados"] == 10 and r["promedio_candidato"] < r["promedio_baseline"] and not r["cumple"]
+
+
+def test_un_empate_no_cuenta_como_mes_ganado() -> None:
+    r = ev.cumple_regla({"BASE": plano(0.12), "MODELO": candidato_con([0.12] * 6 + [0.2] * 6)}, "MODELO", baselines=("BASE",))
+    assert r["meses_ganados"] == 6 and not r["cumple"]
+
+
+def test_el_promedio_es_el_de_los_tres_k_y_el_aleatorio_nunca_es_el_mejor_baseline() -> None:
+    modelo = resultado_mensual({10: [0.05] * 12, 20: [0.10] * 12, 50: [0.30] * 12})
+    assert ev.promedio_recall(modelo) == pytest.approx(0.15)
+    resultados = {"BASE": plano(0.14), "ALEATORIO": plano(0.9), "MODELO": modelo}
+    r = ev.cumple_regla(resultados, "MODELO", baselines=("BASE", "ALEATORIO"))
+    assert r["mejor_baseline"] == "BASE" and r["cumple"]  # ALEATORIO se ignora aunque tenga el promedio más alto

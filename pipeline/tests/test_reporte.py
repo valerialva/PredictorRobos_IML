@@ -42,3 +42,23 @@ def test_el_reporte_completo_tiene_un_apartado_por_granularidad() -> None:
     completo = rp.documento(secciones)
     assert completo.index("## Día") < completo.index("## Semana")
     assert completo.count("## Día") == 1 and completo.count("## Semana") == 1
+
+
+# ---------- reporte de modelos ----------
+def resultados_de_modelos() -> dict[str, dict]:
+    base = resultados_de_juguete()["MEDIA_MOVIL_4"]
+    return {"MEDIA_MOVIL_4": base, "POISSON": {**base, "tiempo_entrenamiento_s": 1.5}, "HGB": {**base, "tiempo_entrenamiento_s": 20.0}}
+
+
+def test_la_seccion_de_modelos_compara_por_k_por_mes_con_regla_importancia_y_busqueda() -> None:
+    regla = {"cumple": False, "mejor_baseline": "MEDIA_MOVIL_4", "promedio_candidato": 0.12, "promedio_baseline": 0.15,
+             "meses_ganados": 5, "meses": 12}
+    importancia = pd.DataFrame({"variable": ["suma_14", "mes"], "caida_media": [0.05, 0.0], "caida_desv": [0.004, 0.0]})
+    busqueda = {"HGB": pd.DataFrame({"parametros": [{"max_iter": 100}], "promedio_recall": [0.12], "tiempo_entrenamiento_s": [20.0]})}
+    texto = rp.seccion_modelos("semana", resultados_de_modelos(), {"HGB": regla}, importancia, "HGB", busqueda)
+    for titulo in ("## Semana", "### Comparación por K", "### Comparación por mes", "### Regla de selección (D21)",
+                   "### Importancia de variables (permutación en validación)", "### Búsqueda de hiperparámetros"):
+        assert titulo in texto
+    assert all(nombre in texto for nombre in ("MEDIA_MOVIL_4", "POISSON", "HGB", "suma_14"))
+    assert "No cumple" in texto and "5 de 12" in texto
+    assert texto.count("| 2025-03 |") == 1  # una fila por mes con una columna por modelo
