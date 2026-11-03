@@ -134,4 +134,4 @@ Texto del cliente: «El mapa, el ranking y el detalle de colonia deben mostrar e
 - **`/modelos/activo`:** devuelve los dos modelos activos (día y semana), cada uno con su propio `datos_modificados_desde_entrenamiento` calculado con su propia fecha de entrenamiento. Sin parámetro de filtro.
 - **Front:** un selector Día/Semana. Al elegir Semana, el selector de fecha muestra rangos de lunes a domingo (solo las semanas con predicciones). La ficha del modelo indica qué granularidad se está viendo y muestra el modelo de esa granularidad.
 - **Pruebas:** se actualizan primero (`scripts/prueba_riesgo.sh` pasa de `horizonte=DIA` a `granularidad=dia`, y prueba que el valor por defecto es `dia`).
-- **Pendiente de decidir:** qué debe pasar si solo hay un modelo activo.
+- **Si solo hay un modelo activo:** `/modelos/activo` responde 200 con el que exista. En el front, la opción sin modelo del selector Día/Semana queda desactivada con la nota «Sin modelo activo» y se elige sola la que sí lo tiene; las llamadas de riesgo a la granularidad sin modelo siguen respondiendo 404. Si no hay ninguno, 404 y el dashboard muestra solo el histórico.
