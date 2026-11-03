@@ -1,6 +1,6 @@
-"""Variables de cada colonia-periodo con datos anteriores al periodo predicho (D3).
+"""Variables de cada colonia-periodo con datos de periodos anteriores al periodo predicho (D3, D18).
 
-Recibe `granularidad` (dia | semana ISO; config.GRANULARIDADES).
+Recibe `granularidad` (dia | semana ISO; config.GRANULARIDADES). Definiciones en docs/ml/variables.md.
 """
 import pandas as pd
 
@@ -9,38 +9,38 @@ from . import config
 
 def columnas_variables(granularidad: str) -> list[str]:
     g = config.validar_granularidad(granularidad)
-    calendario = ["dia_semana", "mes"] if g == "dia" else ["semana_iso", "mes"]
-    ventanas = config.VENTANAS[g]
-    return (["robos_ult1", "top_ult1", "media_historica"] + [f"media_{w}" for w in ventanas]
-            + [f"top_{w}" for w in ventanas] + calendario)
+    calendario = ["dia_semana", "mes", "dia_mes"] if g == "dia" else ["semana_iso", "mes"]
+    return calendario + [f"rezago_{k}" for k in config.REZAGOS[g]] + [f"suma_{w}" for w in config.VENTANAS[g]]
 
 
 def construir_variables(panel: pd.DataFrame, granularidad: str) -> pd.DataFrame:
-    """Una fila por colonia-periodo con `id_colonia`, `periodo`, `robos`, `etiqueta` y las variables.
+    """Una fila por colonia-periodo con `id_colonia`, `periodo`, `robos`, `etiqueta` (si el panel la trae) y las variables.
 
-    `panel` trae `etiqueta` (etiqueta.etiquetar) y la malla completa de periodos por colonia.
-    Todo lo que viene del pasado se desplaza un periodo antes de promediar, así que la fila de un
-    periodo nunca ve su propio conteo ni el de periodos posteriores. El calendario sí es del
-    periodo predicho: se conoce de antemano.
+    Solo usa el conteo total de la colonia, desplazado: el rezago k es el conteo k periodos atrás y la
+    suma de w periodos termina en el periodo anterior, así que la fila de un periodo nunca ve su propio
+    conteo ni el de periodos posteriores. El calendario sale de la fecha del periodo, que se conoce de
+    antemano. Donde no hay historia suficiente queda `NaN` (no 0): ver `descartar_sin_historia`.
     """
     g = config.validar_granularidad(granularidad)
     p = panel.sort_values(["id_colonia", "periodo"]).reset_index(drop=True)
-    colonia = p["id_colonia"]
-    previo = {nombre: p.groupby("id_colonia")[nombre].shift(1) for nombre in ("robos", "etiqueta")}
-
-    salida = p[["id_colonia", "periodo", "robos", "etiqueta"]].copy()
-    salida["robos_ult1"] = previo["robos"]
-    salida["top_ult1"] = previo["etiqueta"]
-    salida["media_historica"] = previo["robos"].groupby(colonia).expanding().mean().reset_index(level=0, drop=True)
-    for w in config.VENTANAS[g]:
-        for prefijo, nombre in (("media", "robos"), ("top", "etiqueta")):
-            salida[f"{prefijo}_{w}"] = previo[nombre].groupby(colonia).rolling(w, min_periods=1).mean().reset_index(level=0, drop=True)
+    robos = p.groupby("id_colonia")["robos"]
+    previo = robos.shift(1)
+    salida = p[[c for c in ("id_colonia", "periodo", "robos", "etiqueta") if c in p]].copy()
     if g == "dia":
         salida["dia_semana"] = p["periodo"].dt.weekday
+        salida["mes"] = p["periodo"].dt.month
+        salida["dia_mes"] = p["periodo"].dt.day
     else:
         salida["semana_iso"] = p["periodo"].dt.isocalendar().week.astype("int64")
-    salida["mes"] = p["periodo"].dt.month
-
-    historia = [c for c in columnas_variables(g) if c not in ("dia_semana", "semana_iso", "mes")]
-    salida[historia] = salida[historia].fillna(0.0)  # sin historia todavía: 0
+        salida["mes"] = p["periodo"].dt.month  # el mes del lunes de la semana
+    for k in config.REZAGOS[g]:
+        salida[f"rezago_{k}"] = robos.shift(k)
+    for w in config.VENTANAS[g]:
+        salida[f"suma_{w}"] = previo.groupby(p["id_colonia"]).rolling(w, min_periods=w).sum().reset_index(level=0, drop=True)
     return salida
+
+
+def descartar_sin_historia(variables: pd.DataFrame, granularidad: str) -> tuple[pd.DataFrame, int]:
+    """Quita las filas con alguna variable sin valor (los primeros periodos de cada colonia) y dice cuántas quitó."""
+    completa = variables[columnas_variables(granularidad)].notna().all(axis=1)
+    return variables[completa].reset_index(drop=True), int((~completa).sum())
