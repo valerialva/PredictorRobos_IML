@@ -22,7 +22,7 @@ pipeline/    # ML por lotes (perfil batch): pipeline/ (paquete), tests/, artefac
 docs/        # plan, diagramas, ReporteEstadoProyecto, pruebas.md (+ pruebas/), pruebasPredictivo.md (+ pruebas/predictivo/), pendientes.md,
              # reglas_negocio.md y solicitudes_cambio.md; docs/ml/ decisiones y reportes del modelo (se escriben desde el contenedor)
 prototipo/   # maquetas HTML de referencia visual; no se despliegan
-scripts/     # prueba_api.sh, prueba_riesgo.sh, prueba_front.sh (smoke del front), regenerar_iconos.sh y datos_prueba_riesgo.sql (predicciones sintéticas para la base de prueba)
+scripts/     # ci.sh (todo en stack aislado), prueba_api.sh, prueba_riesgo.sh, prueba_front.sh (smoke del front), regenerar_iconos.sh y datos_prueba_riesgo.sql (predicciones sintéticas para la base de prueba)
 datos/       # colonias.csv, alias.csv (opcional) y 20XX.csv de la Fiscalía para el ETL; en .gitignore, no viajan en git
 .env.example # variables de .env (no se sube .env); docker-compose.yml, .mcp.json
 ```
@@ -62,6 +62,8 @@ El ML vive en `pipeline/` y corre por lotes (servicio `pipeline` bajo el perfil 
 ## Comandos frecuentes
 
 ```bash
+scripts/ci.sh                       # TODAS las pruebas en un stack aislado (proyecto robos_ci); lo usa .github/workflows/ci.yml
+docker compose --profile test run --rm -e SEED_PASSWORD api_test python -m pytest app/tests   # pruebas de la API (base _test; antes corre scripts/prueba_riesgo.sh)
 docker compose up -d --build        # levantar web, api y db (front en :8080, api directa en :8000, db en :5433)
 docker compose down                 # detener (agrega -v para borrar el volumen de la BD)
 docker compose logs -f api          # logs de un servicio (api, web o db)
@@ -126,7 +128,9 @@ Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo
 - **Pruebas del pipeline contra una base de prueba (R15, 2026-11-03):** `python -m pytest` da 194 pasadas contra `riesgo_robos_test`; ya no tocan la base real.
 - **Pendientes del pipeline:** R16, R17 y R19 se corrigieron en el SC-007 (hash sin `etiqueta` y con nombres de columna, `hash_algoritmo` 2 en `hiperparametros` y reconocimiento del hash anterior; la prueba solo se mide para el modelo de `oficial_<g>.json`; semilla en todos los reportes y hash y semilla en `oficial_<g>.json`, y `predecir` se niega a usar una decisión tomada con otros datos). Siguen abiertos el universo de colonias con todo el historial, incluida la prueba (R18, SC-008) y los menores de R20 que no son de seguridad.
 - **Endurecimiento de la autenticación** (ver R12–R14 en `docs/pendientes.md`): límite de intentos de login, `bitacora_auditoria`, revocación de tokens y cambio de contraseña.
-- `PUT` de accidentes, cartografía validada, pruebas automatizadas de la API y del front (solo `scripts/prueba_api.sh` y `scripts/prueba_riesgo.sh`) ni lint.
+- `PUT` de accidentes, cartografía validada ni lint.
+
+- **SC-010 (2026-11-03, rama `feat/sc-010-cierre`, candidato a v1.0; la etiqueta `v1.0` la crea el usuario cuando confirme todo en verde):** `pytest` de la API en `api/app/tests` (14, base `_test`; `pytest` y `httpx` en `api/requirements.txt`), `scripts/prueba_front.sh` ampliado (55), `scripts/ci.sh` + `.github/workflows/ci.yml`, `docs/Riesgo_Robos_Leon_Diagramas.drawio`, `docs/guia_interpretacion.md`, `docs/reporte_academico.md` y `docs/ReporteEstadoProyecto.md` reescrito. Cifras al 2026-11-03: `pytest` pipeline 337, `prueba_riesgo.sh` 385.
 
 **Documentos de estado (léelos antes de planear trabajo nuevo):** `docs/pendientes.md` (riesgos con pasos para reproducirlos, errores y pendientes), `docs/pruebas.md` (recorrido de 11 pasos con capturas y comparación prototipo vs real) y `docs/ReporteEstadoProyecto.md` (contexto general, anterior a la API y al front actuales).
 
