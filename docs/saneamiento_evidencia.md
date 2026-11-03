@@ -50,3 +50,17 @@ Fecha de inicio: 2026-11-03 · Rama: `feat/sc-007-saneamiento` (desde `feat/sc-0
 - Las bitácora de escrituras (`POST/PATCH/DELETE` de accidentes) no se agregó; ya existe `historial_robo`.
 - **Incidente de la prueba:** corridas intermedias dejaron la contraseña de `analista@ejemplo.mx` cambiada a un valor aleatorio; se restauró con `hash_password('dev-cambiar')` de la propia app y la prueba ahora se recupera sola (contraseña fija de prueba).
 - Los usuarios que ya existían en la base conservan su hash; el seed no los toca. Rotar con `cambiar-password`.
+
+## Capa 3 · Pruebas del pipeline aisladas de la base real (R15)
+
+**Antes (rojo, 2026-11-03):** `docker compose run --rm pipeline python -m pytest -q` → `3 failed, 184 passed in 130.63s`. Las 3 de `tests/test_activar.py` (`assert [34, 35] == []`): las pruebas se conectaban a la base real, donde están activas las versiones 34 y 35. Además `tests/test_aislamiento.py` (nuevo) no podía ni cargarse: `ModuleNotFoundError: No module named 'tests.conftest'`.
+
+**Cambios:**
+- `pipeline/tests/conftest.py`: fixture autouse que reemplaza `config.DATABASE_URL` por `TEST_DATABASE_URL`; `validar_url_de_prueba` lanza `RuntimeError` si la base no termina en `_test`. Así hasta el código que llama a `crear_engine()` va a la base de prueba.
+- `docker-compose.yml`: `TEST_DATABASE_URL` en `pipeline` (rol `pipeline_ml`, base `riesgo_robos_test`).
+- `test_activar.py`: la transacción parte con `UPDATE version_modelo SET es_activa = false` (se deshace al final); no depende de qué haya activo.
+- `test_predecir.py`: el test de punta a punta usaba 30 colonias de la base real; ahora usa las que tenga la base de prueba. Al migrarlo apareció que con menos de 20 colonias `recall_at_k` pasa de 1 y rompe `ck_version_modelo_recall` (K=20 y 50), así que `scripts/datos_prueba_riesgo.sql` suma 40 colonias de relleno con un robo cada una (fecha 2020-01-02, sin predicciones).
+
+**Después (verde):** `pytest -q` → `194 passed` (187 previas + 7 de aislamiento), 0 fallas. `scripts/prueba_riesgo.sh` con el relleno: 173 ok, `TODO OK`. Las versiones 34 y 35 siguen activas en la base real.
+
+**Límites:** hay que correr `scripts/prueba_riesgo.sh` antes de `pytest` (crea y prepara `riesgo_robos_test`); sin esa base los tests con BD fallan con error de conexión. Ese script recrea la base y borra lo que hubiera.

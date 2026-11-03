@@ -11,6 +11,7 @@ from tests.test_predecir import fila_de_version  # noqa: F401  (misma fila de ej
 def conexion():
     with crear_engine().connect() as c:
         transaccion = c.begin()
+        c.execute(text("UPDATE version_modelo SET es_activa = false"))  # partida limpia; el rollback devuelve las activas de la base de prueba
         yield c
         transaccion.rollback()
 

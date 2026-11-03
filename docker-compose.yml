@@ -82,6 +82,7 @@ services:
     profiles: ["batch"]
     environment:
       DATABASE_URL: postgresql+psycopg://pipeline_ml:${PIPELINE_ML_PASSWORD:?define PIPELINE_ML_PASSWORD en .env}@db:5432/${POSTGRES_DB}
+      TEST_DATABASE_URL: postgresql+psycopg://pipeline_ml:${PIPELINE_ML_PASSWORD}@db:5432/riesgo_robos_test  # solo pytest; la crea scripts/prueba_riesgo.sh
     volumes:
       - ./pipeline/pipeline:/app/pipeline
       - ./pipeline/tests:/app/tests

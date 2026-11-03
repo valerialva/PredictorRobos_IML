@@ -55,7 +55,7 @@ El ML vive en `pipeline/` y corre por lotes (servicio `pipeline` bajo el perfil 
 - Lee los registros **solo** de `v_accidentes_activos`; escribe **solo** en `version_modelo` y `prediccion_riesgo` (también lee `version_modelo` para reutilizar versiones y activar). Usa el rol `pipeline_ml` (migración `0004`: `SELECT` en la vista y `SELECT, INSERT, UPDATE` en esas dos tablas), nunca el de la API.
 - Nunca se usan datos posteriores a la fecha que se predice (predecir D con datos hasta D-1; semana W con datos hasta el domingo anterior).
 - Toda corrida fija la semilla y guarda el hash del dataset.
-- Las pruebas del pipeline usan datos sintéticos, no los CSV reales ni la BD real (hoy `test_activar.py` y la parte de base de datos de `test_predecir.py` sí se conectan a la BD del stack, dentro de una transacción que se deshace: ver «Todavía no existe»).
+- Las pruebas del pipeline usan datos sintéticos y **nunca la BD real** (R15): `tests/conftest.py` sustituye `DATABASE_URL` por `TEST_DATABASE_URL` (`riesgo_robos_test`, que crea `scripts/prueba_riesgo.sh`; córrelo antes) y se niega a correr si la base no termina en `_test`. Las que escriben lo hacen en una transacción que se deshace.
 - Todos los módulos reciben `granularidad` (`dia` o `semana` ISO, de lunes a domingo; `config.GRANULARIDADES`), las pruebas se parametrizan con ambas y cada reporte de `docs/ml/` lleva un apartado por granularidad.
 - No agregues dependencias a `pipeline/requirements.txt` sin preguntar. El pipeline no importa nada de `api/`.
 
@@ -73,7 +73,7 @@ docker compose exec db psql -U <usuario> -d <base>                    # consola 
 scripts/prueba_api.sh                                                  # pruebas de la API vía nginx
 scripts/prueba_riesgo.sh                                               # endpoints de riesgo con predicciones sintéticas (base de prueba, perfil test)
 docker compose run --rm pipeline python -m pipeline.<módulo>          # ML por lotes (perfil batch)
-docker compose run --rm pipeline python -m pytest                     # pruebas del pipeline (datos sintéticos; ver «Todavía no existe»)
+docker compose run --rm pipeline python -m pytest                     # pruebas del pipeline (datos sintéticos, base riesgo_robos_test; antes corre scripts/prueba_riesgo.sh)
 ```
 
 Pipeline, en orden (todos con `docker compose run --rm pipeline python -m pipeline.<módulo>`; `panel`, `evaluar` y `predecir` aceptan `--hasta YYYY-MM-DD`; con `--granularidad dia|semana` donde se indica):
@@ -119,7 +119,7 @@ Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo
 
 **Todavía no existe:**
 - **Un modelo mejor que el baseline:** en la base real las versiones 34 (`DIA`) y 35 (`SEMANA`) están **activas** (consultado el 2026-11-02) y son `BASELINE_PROMEDIO` (la media móvil; ningún candidato cumplió D21), con datos hasta 2026-08-31. El riesgo del dashboard sale de ellas, no de datos simulados.
-- **Pruebas que respetan la regla del pipeline:** `python -m pytest` da 184 pasadas y 3 fallas (2026-11-02). Las 3 son de `tests/test_activar.py`: se conectan a la BD real (con rollback) y suponen que no hay versiones activas, y hoy están activas la 34 y la 35. `test_predecir.py` también usa la BD real para la parte de versiones. Falta moverlas a una base de prueba.
+- **Pruebas del pipeline contra una base de prueba (R15, 2026-11-03):** `python -m pytest` da 194 pasadas contra `riesgo_robos_test`; ya no tocan la base real.
 - **Pendientes del pipeline (revisión del 2026-11-02, sin corregir):** el hash que guarda `predecir` incluye la columna `etiqueta` y los demás módulos hashean el panel sin ella; la prueba se mide una vez por versión, no globalmente (`--modelo` y `--parametros` permiten medir otros modelos en 2026); el universo de colonias usa todo el historial, incluida la prueba; la semilla no se imprime en `reporte`, `evaluar` ni `diagnostico`, y `oficial_<g>.json` no guarda el hash.
 - **Endurecimiento de la autenticación** (ver R12–R14 en `docs/pendientes.md`): límite de intentos de login, `bitacora_auditoria`, revocación de tokens y cambio de contraseña.
 - Importación CSV, `PUT` de accidentes, cartografía validada, pruebas automatizadas de la API y del front (solo `scripts/prueba_api.sh` y `scripts/prueba_riesgo.sh`) ni lint.
