@@ -21,10 +21,10 @@ Contenido: [1. Riesgos](#1-riesgos-detectados) · [2. Errores](#2-errores-que-no
 | ID | Riesgo | Severidad | Estado de la evidencia |
 |---|---|---|---|
 | R1 | ~~Sin autenticación ni roles~~ | ~~Alta~~ | **Resuelto el 2026-11-02** |
-| R2 | El ranking simulado no refleja los datos | Alta | Verificado |
+| R2 | ~~El ranking simulado no refleja los datos~~ | ~~Alta~~ | **Resuelto el 2026-11-03** (SC-005) |
 | R3 | No hay pruebas automatizadas | Alta | Verificado |
 | R4 | Documentación del proyecto desactualizada | Media | Verificado; CLAUDE.md ya actualizado |
-| R5 | `v_ranking_activo` no existe en la BD | Media | Verificado |
+| R5 | ~~`v_ranking_activo` no existe en la BD~~ | ~~Media~~ | **Resuelto el 2026-11-03** (migración `0006`) |
 | R6 | Caché del navegador sirve JS viejo | Media | Verificado |
 | R7 | El front depende de CDN externos | Media | Verificado |
 | R8 | Calidad del catálogo de colonias | Media | Verificado |
@@ -56,7 +56,9 @@ curl -s -o /dev/null -w "%{http_code}\n" "localhost:8080/api/v1/accidentes?solo_
 
 Antes, el historial de cualquier registro en `accidentes.html` mostraba todas las acciones como «Usuario #3». Hoy muestra a quien actuó (p. ej. «Usuario #2» para el analista).
 
-### R2. El ranking simulado no refleja los datos (Alta)
+### R2. El ranking simulado no refleja los datos (Alta) — RESUELTO el 2026-11-03
+
+> **Resuelto el 2026-11-03 (SC-005).** `/predicciones` y `/modelo/estado` se eliminaron; el dashboard lee `/riesgo/*` del modelo activo. Lo que sigue es el diagnóstico original.
 
 `/predicciones` devuelve un ranking fijo de 8 colonias (simulado). No se calcula con los 56 mil registros: Centro Histórico es el #1 y no tiene ningún accidente. Además, la «semana actual» siempre muestra «0 reportados» porque los datos de la Fiscalía terminan el 2026-08-31. El banner «Datos de riesgo simulados» lo declara, pero alguien puede leer el orden como real.
 
@@ -82,7 +84,9 @@ No existe ningún `test_*.py`, `tests/` ni `pytest.ini`. Lo único repetible es 
 
 **Cómo se reprodujo:** `grep -n "Aún no existen\|Todavía no hay backend" CLAUDE.md` (hoy sin resultados).
 
-### R5. `v_ranking_activo` no existe en la BD (Media)
+### R5. `v_ranking_activo` no existe en la BD (Media) — RESUELTO el 2026-11-03
+
+> **Resuelto el 2026-11-03.** La migración `0006` crea la vista. Lo que sigue es el diagnóstico original.
 
 CLAUDE.md dice que el dashboard lee `v_ranking_activo`, pero solo existe `v_accidentes_activos`. Hoy no importa porque el riesgo es simulado; sí importará cuando exista el modelo real.
 
@@ -226,8 +230,10 @@ El token vive en `sessionStorage` (se pierde al cerrar la pestaña, pero lo pued
 - [ ] Límite de intentos de login (5 por minuto por IP, 429) y `bitacora_auditoria` para login y escrituras (R12). Límite de escrituras por usuario de A5.
 - [ ] Revocación de tokens, cambio de contraseña y contraseñas de ejemplo por entorno (R13, R14).
 - [ ] Importación CSV (`POST /accidentes/importaciones`) con validación fila por fila y reporte de insertadas y rechazadas. Falta también `PUT /accidentes/{id}` (solo existe `PATCH`).
-- [ ] Endpoints de riesgo real que reemplacen los simulados: `/riesgo/ranking`, `/riesgo/mapa`, `/riesgo/colonias/{id}`, `/incidencia/series`, `/modelos/activo`.
-- [ ] Crear la vista `v_ranking_activo` en una migración Alembic (R5).
+- [x] Endpoints de riesgo real que reemplacen los simulados: `/riesgo/ranking`, `/riesgo/mapa`, `/riesgo/colonias/{id}`, `/incidencia/series`, `/modelos/activo`. **Resuelto el 2026-11-03** (SC-005).
+- [x] Crear la vista `v_ranking_activo` en una migración Alembic (R5). **Resuelto el 2026-11-03** (`0006`).
+- [ ] Activar un modelo en la base real: las versiones 34 (`DIA`) y 35 (`SEMANA`) existen pero están inactivas, y el dashboard muestra «No hay un modelo activo». Hoy se activan con `pipeline.activar`, sin autenticación ni bitácora (SC-004).
+- [ ] Ampliar `version_modelo.version_dataset` a 64 caracteres: hoy guarda los primeros 30 del hash; el completo está en `hiperparametros.hash_dataset`.
 - [ ] Solicitudes de cambio que salen de la comparación con los prototipos ([pruebas.md](pruebas.md)):
   - Macrozonas por colonia.
   - Variación entre periodos y series históricas por colonia.
@@ -238,9 +244,9 @@ El token vive en `sessionStorage` (se pierde al cerrar la pestaña, pero lo pued
 
 ### Proyecto (módulos del plan)
 
-- [ ] ML por lotes (Módulo 3): baseline y candidatos, validación con corte temporal, métricas Recall@K, Precision@K, F1 y PR-AUC, predicciones versionadas en `prediccion_riesgo`. Aún no se decide dónde vive el código del ML en el repo.
-- [ ] Panel colonia-fecha y baseline histórico leyendo `v_accidentes_activos`.
-- [ ] Aviso de «resultados pueden estar desactualizados» cuando cambien los datos sin reentrenar.
+- [x] ML por lotes (Módulo 3, **implementado**; ver `docs/ml/`): baseline y candidatos, validación con corte temporal, métricas Recall@K, Precision@K, F1 y PR-AUC, predicciones versionadas en `prediccion_riesgo`. Aún no se decide dónde vive el código del ML en el repo.
+- [x] Panel colonia-fecha y baseline histórico leyendo `v_accidentes_activos`. **Resuelto** (`pipeline/`).
+- [x] Aviso de «resultados pueden estar desactualizados» cuando cambien los datos sin reentrenar. **Resuelto el 2026-11-03** (`datos_modificados_desde_entrenamiento`).
 - [ ] Reporte académico final: metodología, limitaciones, ética y guía de interpretación.
 
 ### Front

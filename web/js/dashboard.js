@@ -1,21 +1,23 @@
-// Mapa de puntos, ranking y detalle de colonia. Requiere util.js y api.js.
-// Los datos de riesgo (/predicciones, /modelo/estado) son SIMULADOS: todo lo que los muestra lo indica.
+// Mapa de puntos, ranking y detalle de colonia con el riesgo del modelo activo (SC-005). Requiere util.js y api.js.
+// Lo ESTIMADO (índice del modelo) y lo HISTÓRICO (robos reportados) se distinguen: lo estimado lleva borde punteado y la etiqueta «Estimado».
 
-const VENTANA_DIAS = { DIA: 1, SEMANA: 7, MES: 30 };
-const NOMBRE_HORIZONTE = { DIA: "Día", SEMANA: "Semana", MES: "Mes" };
+const NOMBRE_GRANULARIDAD = { dia: "Día", semana: "Semana" };
 const NOMBRE_VARIABLE = {
-  robos_ultimos_30_dias: "Robos en los últimos 30 días",
-  promedio_historico_mes: "Promedio histórico del mes",
-  proporcion_con_violencia: "Proporción de casos con violencia",
+  dia_semana: "Día de la semana", mes: "Mes", dia_mes: "Día del mes", semana_iso: "Semana del año",
+  rezago_1: "Robos del periodo anterior", rezago_7: "Robos 7 días antes", rezago_14: "Robos 14 días antes", rezago_28: "Robos 28 días antes",
+  rezago_2: "Robos 2 periodos antes", rezago_4: "Robos 4 periodos antes", suma_7: "Robos de los últimos 7 días", suma_14: "Robos de los últimos 14 días",
+  suma_2: "Robos de las últimas 2 semanas", suma_4: "Robos de las últimas 4 semanas",
 };
+const SERIE = { dia: { puntos: 30, unidad: "días" }, semana: { puntos: 12, unidad: "semanas" } }; // ventana del histórico en el detalle
 
 const estado = {
   colonias: [],
   tipos: [],
-  pred: null,
-  modelo: null,
-  horizonte: "SEMANA",
-  fecha: hoyISO(),
+  modelos: {}, // granularidad -> modelo activo (de /modelos/activo); vacío si no hay ninguno
+  granularidad: "dia",
+  fecha: null, // el día elegido o, en semana, el lunes elegido
+  pred: null, // ranking de la fecha: { total, colonias, modelo, version, porId }
+  puntos: new Map(), // id_colonia -> punto del mapa con su riesgo
   seleccion: null,
   busqueda: "",
   zoom: 1,
@@ -24,11 +26,20 @@ const estado = {
 
 const $ = (id) => document.getElementById(id);
 const sinAcentos = (t) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-const predDe = (id) => estado.pred?.predicciones.find((p) => p.id_colonia === id);
+const predDe = (id) => estado.pred?.porId.get(id);
+const modeloVista = () => estado.modelos[estado.granularidad] ?? null;
 
+/** Ventana de la fecha elegida: el día, o de lunes a domingo. */
 function ventana() {
-  const hasta = estado.fecha;
-  return { desde: sumarDias(hasta, -(VENTANA_DIAS[estado.horizonte] - 1)), hasta };
+  const desde = estado.fecha;
+  return { desde, hasta: estado.granularidad === "semana" ? sumarDias(desde, 6) : desde };
+}
+
+function textoPeriodo() {
+  if (!estado.fecha) return "Sin predicciones";
+  const { desde, hasta } = ventana();
+  const rango = desde === hasta ? fmtFecha(hasta) : `${fmtFecha(desde)} al ${fmtFecha(hasta)} (lunes a domingo)`;
+  return `${NOMBRE_GRANULARIDAD[estado.granularidad]} · ${rango}`;
 }
 
 /* ---------- Estados (carga, vacío, error) ---------- */
@@ -49,45 +60,156 @@ function estadoMapa(html) {
   el.innerHTML = html ?? "";
 }
 
+/* ---------- Modelos activos, ficha y controles ---------- */
+async function cargarModelos() {
+  try {
+    const r = await Api.modelosActivos();
+    return Object.fromEntries(r.modelos.map((m) => [m.granularidad, m]));
+  } catch (e) {
+    if (e.status === 404) return {}; // no hay ningún modelo activo: se muestra solo el histórico
+    throw e;
+  }
+}
+
+/** Si la granularidad elegida no tiene modelo y la otra sí, se pasa a la otra. La fecha inicial es la más reciente con predicciones. */
+function ajustarGranularidad() {
+  if (!modeloVista()) {
+    const otra = estado.granularidad === "dia" ? "semana" : "dia";
+    if (estado.modelos[otra]) estado.granularidad = otra;
+  }
+  estado.fecha = modeloVista()?.predicciones.hasta ?? null;
+}
+
+/** Lunes de cada semana con predicciones, de la más reciente a la más antigua. */
+function lunesDisponibles(rango) {
+  const lunes = [];
+  for (let f = rango.desde; f <= rango.hasta; f = sumarDias(f, 7)) lunes.push(f);
+  return lunes.reverse();
+}
+
+function actualizarControles() {
+  document.querySelectorAll(".period-btn").forEach((b) => {
+    const g = b.dataset.period;
+    const activo = g === estado.granularidad;
+    const sinModelo = !estado.modelos[g];
+    b.disabled = sinModelo;
+    b.title = sinModelo ? "Sin modelo activo para esta granularidad" : "";
+    b.classList.toggle("bg-white", activo);
+    b.classList.toggle("text-[#1F4B7A]", activo);
+    b.classList.toggle("font-bold", activo);
+    b.classList.toggle("shadow-xs", activo);
+    b.classList.toggle("text-white/80", !activo);
+  });
+  const m = modeloVista();
+  const dia = $("fechaObjetivo");
+  const semana = $("semanaObjetivo");
+  dia.classList.toggle("hidden", estado.granularidad === "semana");
+  semana.classList.toggle("hidden", estado.granularidad !== "semana");
+  dia.disabled = semana.disabled = !m;
+  if (m) {
+    dia.min = m.predicciones.desde; // el selector solo ofrece fechas con predicciones
+    dia.max = m.predicciones.hasta;
+    dia.value = estado.fecha ?? "";
+    semana.innerHTML = lunesDisponibles(m.predicciones).map((l) =>
+      `<option value="${esc(l)}">${esc(fmtFecha(l))} – ${esc(fmtFecha(sumarDias(l, 6)))}</option>`).join("");
+    semana.value = estado.fecha ?? "";
+  } else {
+    dia.value = "";
+    semana.innerHTML = "";
+  }
+  $("modeloInfo").textContent = m ? `Modelo ${m.modelo} · versión ${m.version}` : "Sin modelo activo";
+}
+
+/** Ficha del modelo que se está viendo, con las advertencias y el aviso de modelo posiblemente desactualizado. */
+function renderFicha() {
+  const cont = $("fichaCuerpo");
+  const hayModelos = Object.keys(estado.modelos).length > 0;
+  const m = modeloVista();
+  if (!hayModelos) {
+    cont.innerHTML = fichaAviso("inventory_2", "No hay un modelo activo.", "Se muestra solo el histórico de robos reportados; no hay riesgo estimado. El responsable de datos debe activar una versión del modelo.");
+    return;
+  }
+  if (!m) {
+    cont.innerHTML = fichaAviso("inventory_2", `No hay un modelo activo para la granularidad ${NOMBRE_GRANULARIDAD[estado.granularidad].toLowerCase()}.`, "Se muestra solo el histórico de robos reportados.");
+    return;
+  }
+  const prueba = m.metricas_prueba?.resultados?.[m.metricas_prueba?.modelo]?.resumen;
+  const metrica = prueba?.recall_at_20 != null ? `Recall@20 en la prueba: ${Number(prueba.recall_at_20).toFixed(3)}` : null;
+  const dato = (etiqueta, valor) => `<div class="flex flex-col"><span class="text-[10px] uppercase font-semibold text-subtle">${esc(etiqueta)}</span><span class="font-semibold">${esc(valor)}</span></div>`;
+  const desactualizado = m.datos_modificados_desde_entrenamiento
+    ? `<div class="flex items-start gap-2 mt-1.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900" id="avisoDesactualizado">
+        <span class="material-symbols-outlined text-amber-700 text-base shrink-0">update</span>
+        <p><strong>El modelo puede estar desactualizado:</strong> hubo altas, cambios, eliminaciones, restauraciones o cargas de datos después de entrenarlo (${esc(fmtFecha(m.entrenado_en))}). El reentrenamiento lo decide el responsable de datos.</p>
+      </div>` : "";
+  const otra = estado.granularidad === "dia" ? "semana" : "dia";
+  const faltante = estado.modelos[otra]
+    ? "" : `<p class="mt-1.5 text-[11px] text-amber-900" id="avisoSinOtroModelo"><strong>Solo hay modelo ${estado.granularidad === "dia" ? "diario" : "semanal"}:</strong> no hay un modelo activo para la vista ${esc(NOMBRE_GRANULARIDAD[otra])}, por eso ese botón está desactivado.</p>`;
+  cont.innerHTML = `<div class="flex flex-wrap items-start gap-x-6 gap-y-2">
+      <div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-inst-blue text-base">model_training</span><span class="font-bold">Modelo activo</span>
+        <span class="px-1.5 py-0.5 rounded bg-inst-blue-light text-inst-blue font-bold text-[11px]">Vista: ${esc(NOMBRE_GRANULARIDAD[estado.granularidad])}${estado.granularidad === "semana" ? " (lunes a domingo)" : ""}</span></div>
+      ${dato("Modelo", `${m.modelo} · versión ${m.version}`)}
+      ${dato("Entrenado el", fmtFecha(m.entrenado_en))}
+      ${dato("Datos hasta", fmtFecha(m.fecha_corte_datos))}
+      ${dato("Predicciones", `${fmtFecha(m.predicciones.desde)} al ${fmtFecha(m.predicciones.hasta)}`)}
+      ${metrica ? dato("Desempeño", metrica) : ""}
+    </div>
+    <p class="mt-1.5 text-[11px] text-subtle leading-relaxed">${m.advertencias.map((a) => esc(a)).join(" ")}</p>
+    ${faltante}
+    ${desactualizado}`;
+}
+
+function fichaAviso(icono, titulo, detalle) {
+  return `<div class="flex items-start gap-2"><span class="material-symbols-outlined text-amber-700 text-base shrink-0">${icono}</span>
+    <p><strong>${esc(titulo)}</strong> ${esc(detalle)}</p></div>`;
+}
+
 /* ---------- Carga de datos ---------- */
 async function cargarBase() {
   $("coloniasListContainer").innerHTML = esqueletoLista();
   estadoMapa(bloqueEstado("progress_activity", "Cargando mapa…"));
   try {
-    const [colonias, tipos, modelo] = await Promise.all([Api.colonias(), Api.tiposRobo(), Api.modeloEstado()]);
+    const [colonias, tipos, modelos] = await Promise.all([Api.colonias(), Api.tiposRobo(), cargarModelos()]);
     estado.colonias = colonias;
     estado.tipos = tipos;
-    estado.modelo = modelo;
-    $("modeloInfo").textContent = `Modelo simulado: ${modelo.modelo} (${modelo.version_modelo})`;
+    estado.modelos = modelos;
+    ajustarGranularidad();
+    actualizarControles();
     await cargarPredicciones();
   } catch (e) {
     $("coloniasListContainer").innerHTML = bloqueEstado("error", e.message, true);
     estadoMapa(bloqueEstado("error", e.message, true));
+    $("fichaCuerpo").innerHTML = fichaAviso("error", "No se pudo cargar el modelo activo.", e.message);
   }
 }
 
 async function cargarPredicciones() {
   const token = ++estado.cargaPred;
+  renderFicha();
+  $("periodoTexto").textContent = textoPeriodo();
+  if (!modeloVista() || !estado.fecha) { // sin modelo: solo histórico
+    estado.pred = null;
+    estado.puntos = new Map();
+    renderTodo();
+    return;
+  }
   try {
-    const pred = await Api.predicciones(estado.horizonte, estado.fecha);
+    const [ranking, mapa] = await Promise.all([
+      Api.riesgoRanking(estado.granularidad, estado.fecha, 1000), Api.riesgoMapa(estado.granularidad, estado.fecha)]);
     if (token !== estado.cargaPred) return;
-    estado.pred = pred;
-    $("bannerSimulado").classList.toggle("hidden", pred.simulado === false);
-    if (pred.aviso) $("bannerAviso").textContent = pred.aviso.replace(/^SIMULADO:\s*/, "");
-    $("periodoTexto").textContent = textoPeriodo();
+    estado.pred = { ...ranking, porId: new Map(ranking.colonias.map((c) => [c.id_colonia, c])) };
+    estado.puntos = new Map(mapa.puntos.map((p) => [p.id_colonia, p]));
     renderTodo();
   } catch (e) {
     if (token !== estado.cargaPred) return;
     estado.pred = null;
-    $("coloniasListContainer").innerHTML = bloqueEstado("error", e.message, true);
-    estadoMapa(bloqueEstado("error", e.message, true));
+    estado.puntos = new Map();
+    const reintentable = e.status !== 404; // 404 = no hay predicciones para esa fecha: reintentar daría lo mismo
+    const icono = reintentable ? "error" : "event_busy";
+    $("puntosColonias").innerHTML = ""; // sin puntos ni detalle de la fecha anterior
+    renderDetalle();
+    $("coloniasListContainer").innerHTML = bloqueEstado(icono, e.message, reintentable);
+    estadoMapa(bloqueEstado(icono, e.message, reintentable));
   }
-}
-
-function textoPeriodo() {
-  const { desde, hasta } = ventana();
-  const rango = desde === hasta ? fmtFecha(hasta) : `${fmtFecha(desde)} al ${fmtFecha(hasta)}`;
-  return `${NOMBRE_HORIZONTE[estado.horizonte]} · ${rango}`;
 }
 
 /* ---------- Ranking ---------- */
@@ -126,7 +248,7 @@ function renderLista() {
         <span class="text-[10px] px-2 py-0.5 rounded-full shrink-0 font-bold ${chipNivel}">${esc(nivel.etiqueta)}</span>
       </div>
       <div class="text-[11px] ${sel ? "text-blue-100" : "text-subtle"}">
-        ${p ? `<span class="font-semibold ${sel ? "text-white" : "text-charcoal"}">Índice (simulado): ${Number(p.score_riesgo).toFixed(1)}/100</span>` : "Sin predicción para este periodo"}
+        ${p ? `<span class="font-semibold ${sel ? "text-white" : "text-charcoal"}">Índice estimado: ${Number(p.score_riesgo).toFixed(1)}/100</span>` : (estado.pred ? "Sin predicción para este periodo" : "Sin modelo: solo histórico")}
       </div>
     </button>`;
   }).join("");
@@ -152,21 +274,22 @@ function renderMapa() {
     estadoMapa(bloqueEstado("location_off", "Ninguna colonia tiene coordenadas para mostrar en el mapa."));
     return;
   }
-  estadoMapa(null);
+  estadoMapa(estado.pred ? null : bloqueEstado("inventory_2", "No hay riesgo estimado para esta vista: se muestran las colonias sin nivel.", false));
   const xy = proyectar(conCoord);
-  const capa = (c) => (c.id_colonia === estado.seleccion ? 2 : predDe(c.id_colonia) ? 1 : 0); // los puntos con dato quedan encima
+  const capa = (c) => (c.id_colonia === estado.seleccion ? 2 : estado.puntos.has(c.id_colonia) ? 1 : 0); // los puntos con dato quedan encima
   grupo.innerHTML = [...conCoord].sort((a, b) => capa(a) - capa(b)).map((c) => {
-    const p = predDe(c.id_colonia);
-    const nivel = p ? nivelInfo(p.nivel_prioridad) : NIVEL_SIN_DATO;
+    const punto = estado.puntos.get(c.id_colonia); // el punto con riesgo viene de /riesgo/mapa
+    const nivel = punto ? nivelInfo(punto.nivel_prioridad) : NIVEL_SIN_DATO;
     const sel = c.id_colonia === estado.seleccion;
     const [x, y] = xy(c);
     // con ~1,000 colonias: puntos chicos y nombre solo para la seleccionada o las que tienen predicción
-    const r = sel ? 10 : p ? 7 : 4;
-    const etiqueta = sel || p
+    const r = sel ? 10 : punto ? 7 : 4;
+    const etiqueta = sel
       ? `<text x="${x.toFixed(1)}" y="${(y + r + 13).toFixed(1)}" fill="#172033" font-family="Plus Jakarta Sans" font-size="11" font-weight="600" text-anchor="middle" pointer-events="none">${esc(c.nombre_oficial)}</text>`
       : "";
+    // estimado: borde punteado; sin dato: sin borde punteado
     return `<g>
-      <circle class="punto-colonia" data-id="${Number(c.id_colonia)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${nivel.color}" stroke="${sel ? "#172033" : "#FFFFFF"}" stroke-width="${sel ? 3 : 1.5}"></circle>
+      <circle class="punto-colonia" data-id="${Number(c.id_colonia)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${nivel.color}" stroke="${sel ? "#172033" : punto ? "#172033" : "#FFFFFF"}" stroke-width="${sel ? 3 : punto ? 1 : 1.5}" ${punto && !sel ? 'stroke-dasharray="2 2"' : ""}></circle>
       ${etiqueta}
     </g>`;
   }).join("");
@@ -177,9 +300,9 @@ function mostrarTooltip(id, evento) {
   if (!c) return;
   const p = predDe(id);
   $("tooltipTitle").textContent = c.nombre_oficial;
-  $("tooltipRiskLevel").textContent = p ? nivelInfo(p.nivel_prioridad).etiqueta : "Sin dato";
+  $("tooltipRiskLevel").textContent = p ? `${nivelInfo(p.nivel_prioridad).etiqueta} (estimado)` : "Sin dato";
   $("tooltipIndex").textContent = p ? `${Number(p.score_riesgo).toFixed(1)} / 100` : "—";
-  $("tooltipRank").textContent = p ? `#${p.posicion_ranking} de ${estado.pred.predicciones.length}` : "—";
+  $("tooltipRank").textContent = p ? `#${p.posicion_ranking} de ${estado.pred.total}` : "—";
   const caja = $("heatmapExpandedContent").getBoundingClientRect();
   const tip = $("mapTooltip");
   tip.style.left = `${Math.min(evento.clientX - caja.left + 14, caja.width - 240)}px`;
@@ -192,7 +315,10 @@ function renderLeyenda() {
   $("leyendaNiveles").innerHTML = items.map((n) => `<div class="flex items-center gap-1.5">
     <span class="w-3.5 h-3.5 rounded-full border border-card-border shrink-0" style="background:${n.color}"></span>
     <div class="flex flex-col"><span class="font-semibold text-charcoal text-[11px]">${esc(n.etiqueta)}</span><span class="text-[10px] text-subtle">${esc(n.rango)}</span></div>
-  </div>`).join("");
+  </div>`).join("") + `<div class="flex items-center gap-1.5 col-span-2 sm:col-span-5 text-[10px] text-subtle">
+    <span class="w-3.5 h-3.5 rounded-full border border-dashed border-charcoal shrink-0"></span><span><strong class="text-charcoal">Borde punteado = estimado</strong> por el modelo.</span>
+    <span class="w-3.5 h-2 bg-inst-blue/70 shrink-0 ml-2"></span><span><strong class="text-charcoal">Barra sólida = histórico</strong> de robos reportados.</span>
+  </div>`;
 }
 
 /* ---------- Detalle de colonia ---------- */
@@ -212,58 +338,103 @@ function renderDetalle() {
   const nivel = p ? nivelInfo(p.nivel_prioridad) : NIVEL_SIN_DATO;
   $("detailColoniaTitle").textContent = `Colonia ${c.nombre_oficial}`;
   $("detailPeriodText").textContent = textoPeriodo();
+  badge.classList.remove("hidden");
   badge.className = `px-2 py-0.5 rounded text-[11px] font-bold ${nivel.fondo} ${nivel.texto}`;
-  badge.textContent = nivel.etiqueta;
+  badge.textContent = p ? `${nivel.etiqueta} (estimado)` : nivel.etiqueta;
   $("railIndexPreview").textContent = p ? Math.round(p.score_riesgo) : "—";
-
-  const variables = (p?.variables_influyentes ?? []).map((v) => {
-    const pct = Math.round(Number(v.peso) * 100);
-    return `<div class="flex flex-col gap-1">
-      <div class="flex items-center justify-between text-[11px]">
-        <span class="text-charcoal font-medium flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-inst-blue"></span>${esc(NOMBRE_VARIABLE[v.variable] ?? v.variable)}</span>
-        <span class="font-bold text-inst-blue">${pct}%</span>
-      </div>
-      <div class="w-full bg-[#EEF0F2] h-1.5 rounded-full overflow-hidden"><div class="bg-inst-blue/70 h-full rounded-full" style="width:${Math.min(pct, 100)}%"></div></div>
-    </div>`;
-  }).join("");
+  const sinModelo = !modeloVista();
 
   cuerpo.innerHTML = `
     <div class="grid grid-cols-2 gap-2.5">
-      <div class="bg-[#FAFBFB] p-3 rounded-lg border border-card-border flex flex-col justify-between">
-        <span class="text-[11px] font-semibold text-subtle uppercase">Índice estimado (simulado)</span>
+      <div class="bg-[#FAFBFB] p-3 rounded-lg border border-dashed border-inst-blue/60 flex flex-col justify-between">
+        <span class="text-[11px] font-semibold text-subtle uppercase flex items-center gap-1">Índice estimado <span class="px-1 rounded bg-inst-blue-light text-inst-blue text-[9px] font-bold">Estimado</span></span>
         <div class="flex items-baseline gap-1 mt-1">
           <span class="text-2xl font-bold text-charcoal">${p ? Number(p.score_riesgo).toFixed(1) : "—"}</span>
           <span class="text-xs text-subtle font-medium">/ 100</span>
         </div>
         <div class="w-full bg-[#E4E7EC] h-1.5 rounded-full overflow-hidden mt-2"><div class="h-full rounded-full ${nivel.fondo}" style="width:${p ? Math.min(p.score_riesgo, 100) : 0}%"></div></div>
+        <span class="text-[10px] text-subtle mt-2" id="detailTendencia">${p ? "" : (sinModelo ? "Sin modelo activo" : "Sin predicción para este periodo")}</span>
       </div>
-      <div class="bg-[#FAFBFB] p-3 rounded-lg border border-card-border flex flex-col justify-between">
-        <span class="text-[11px] font-semibold text-subtle uppercase">Posición en ranking</span>
+      <div class="bg-[#FAFBFB] p-3 rounded-lg border border-dashed border-inst-blue/60 flex flex-col justify-between">
+        <span class="text-[11px] font-semibold text-subtle uppercase flex items-center gap-1">Posición en ranking <span class="px-1 rounded bg-inst-blue-light text-inst-blue text-[9px] font-bold">Estimado</span></span>
         <div class="flex items-baseline gap-1 mt-1">
           <span class="text-2xl font-bold text-inst-blue">${p ? `#${Number(p.posicion_ranking)}` : "—"}</span>
-          <span class="text-xs text-subtle font-medium">${p ? `de ${estado.pred.predicciones.length} colonias` : ""}</span>
+          <span class="text-xs text-subtle font-medium">${p ? `de ${estado.pred.total} colonias` : ""}</span>
         </div>
-        <span class="text-[10px] text-subtle mt-2">${p ? (p.en_top_k ? "Dentro del Top-K de revisión" : "Fuera del Top-K") : "Sin predicción para este periodo"}</span>
+        <span class="text-[10px] text-subtle mt-2">${p ? (p.en_top_k ? "Dentro del Top-K de revisión" : "Fuera del Top-K") : "—"}</span>
       </div>
       <div class="bg-[#FAFBFB] p-3 rounded-lg border border-card-border col-span-2" id="detailRobos"></div>
     </div>
     <div class="p-3 bg-amber-50/70 border border-amber-200/80 rounded-lg flex items-start gap-2.5">
       <span class="material-symbols-outlined text-amber-700 text-base shrink-0 mt-0.5">warning</span>
-      <p class="text-xs text-amber-900 leading-relaxed font-medium">Índice simulado: no proviene de un modelo entrenado. Es prioridad relativa basada en robos reportados; no garantiza la ocurrencia de un delito y hay subregistro.</p>
+      <p class="text-xs text-amber-900 leading-relaxed font-medium">El índice es una estimación del modelo: prioridad relativa basada en robos reportados. No garantiza la ocurrencia de un delito y hay subregistro.</p>
     </div>
+    <div class="bg-white p-3.5 rounded-lg border border-card-border" id="detailSerie"></div>
     <div class="bg-white p-3.5 rounded-lg border border-card-border" id="detailTipos"></div>
-    ${p ? `<div class="bg-white p-3.5 rounded-lg border border-card-border">
-      <div class="flex items-center justify-between mb-1">
-        <h4 class="text-xs font-bold text-charcoal">Variables con mayor peso (simuladas)</h4>
-        <span class="text-[10px] text-subtle font-medium">Peso relativo</span>
-      </div>
-      <div class="flex flex-col gap-2.5 mt-2">${variables || '<p class="text-[11px] text-subtle">Sin variables para mostrar.</p>'}</div>
-    </div>` : ""}
+    <div class="bg-white p-3.5 rounded-lg border border-dashed border-inst-blue/60 hidden" id="detailVariables"></div>
     <div class="p-3 bg-[#FAFBFB] rounded-lg border border-card-border text-[11px] text-subtle leading-relaxed flex flex-col gap-1.5">
       <div class="flex items-center gap-1 font-semibold text-charcoal"><span class="material-symbols-outlined text-sm text-inst-blue">menu_book</span>Metodología y advertencia de uso responsable</div>
       <p>Presenta un índice relativo por colonia a partir de robos reportados. No representa ubicaciones exactas ni domicilios, y puede estar afectado por subregistro o información incompleta. Úselo como apoyo a la decisión, con revisión humana.</p>
     </div>`;
   cargarConteos(c.id_colonia);
+  cargarSerie(c.id_colonia);
+  if (p) cargarRiesgoDetallado(c.id_colonia);
+}
+
+/** Tendencia y variables influyentes de la colonia (/riesgo/colonias/{id}): lo estimado que no trae el ranking. */
+async function cargarRiesgoDetallado(idColonia) {
+  try {
+    const r = await Api.riesgoColonia(idColonia, estado.granularidad, estado.fecha);
+    if (estado.seleccion !== idColonia) return;
+    const tendencia = $("detailTendencia");
+    if (tendencia && r.cambio_indice != null) {
+      const icono = { SUBE: "trending_up", BAJA: "trending_down", IGUAL: "trending_flat" }[r.tendencia] ?? "trending_flat";
+      const texto = { SUBE: "sube", BAJA: "baja", IGUAL: "igual" }[r.tendencia] ?? "";
+      const signo = r.cambio_indice > 0 ? "+" : "";
+      tendencia.innerHTML = `<span class="material-symbols-outlined text-sm align-middle">${icono}</span> ${esc(texto)} (${esc(signo + r.cambio_indice)} puntos contra la predicción anterior)`;
+    }
+    const vars = (r.variables_influyentes ?? []).map((v) => {
+      const pct = Math.round(Number(v.peso) * 100);
+      return `<div class="flex flex-col gap-1">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="text-charcoal font-medium flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full bg-inst-blue"></span>${esc(NOMBRE_VARIABLE[v.variable] ?? v.variable)}</span>
+          <span class="font-bold text-inst-blue">${pct}%</span>
+        </div>
+        <div class="w-full bg-[#EEF0F2] h-1.5 rounded-full overflow-hidden"><div class="bg-inst-blue/70 h-full rounded-full" style="width:${Math.min(pct, 100)}%"></div></div>
+      </div>`;
+    }).join("");
+    const cont = $("detailVariables");
+    if (cont && vars) {
+      cont.classList.remove("hidden");
+      cont.innerHTML = `<div class="flex items-center justify-between mb-1"><h4 class="text-xs font-bold text-charcoal">Variables con mayor peso <span class="px-1 rounded bg-inst-blue-light text-inst-blue text-[9px] font-bold">Estimado</span></h4><span class="text-[10px] text-subtle font-medium">Peso relativo</span></div>
+        <div class="flex flex-col gap-2.5 mt-2">${vars}</div>`;
+    }
+  } catch { /* sin detalle extra: el ranking ya mostró el índice y la posición */ }
+}
+
+/** Histórico real: robos reportados por periodo en la ventana que termina en la fecha elegida (o en el corte de los datos). */
+async function cargarSerie(idColonia) {
+  const cont = $("detailSerie");
+  const { puntos, unidad } = SERIE[estado.granularidad];
+  const corte = modeloVista()?.fecha_corte_datos;
+  const hasta = estado.fecha && corte && estado.fecha > corte ? corte : (estado.fecha ?? hoyISO());
+  const desde = sumarDias(hasta, -(puntos * (estado.granularidad === "semana" ? 7 : 1) - 1));
+  cont.innerHTML = '<div class="h-16 rounded bg-[#EEF0F2] animate-pulse"></div>';
+  try {
+    const r = await Api.incidenciaSeries({ id_colonia: idColonia, granularidad: estado.granularidad, desde, hasta });
+    if (estado.seleccion !== idColonia) return;
+    const max = Math.max(...r.serie.map((x) => x.conteo), 1);
+    const barras = r.serie.map((x) => `<div class="flex-1 flex flex-col justify-end h-full" title="${esc(x.periodo)}: ${Number(x.conteo)}">
+      <div class="bg-inst-blue/80 rounded-t-sm min-h-[2px]" style="height:${(x.conteo / max) * 100}%"></div></div>`).join("");
+    const total = r.serie.reduce((a, x) => a + x.conteo, 0);
+    cont.innerHTML = `<div class="flex items-center justify-between mb-2"><h4 class="text-xs font-bold text-charcoal">Histórico de robos reportados <span class="px-1 rounded bg-[#EEF0F2] text-charcoal text-[9px] font-bold">Histórico</span></h4>
+        <span class="text-[10px] text-subtle font-medium">${total} en ${puntos} ${unidad}</span></div>
+      <div class="flex items-end gap-0.5 h-16">${barras}</div>
+      <div class="flex justify-between text-[10px] text-subtle mt-1"><span>${esc(fmtFecha(r.desde))}</span><span>${esc(fmtFecha(r.hasta))}</span></div>`;
+  } catch (e) {
+    if (estado.seleccion !== idColonia) return;
+    cont.innerHTML = `<p class="text-[11px] text-red-700">No se pudo cargar el histórico: ${esc(e.message)}</p>`;
+  }
 }
 
 /** Robos reportados vigentes en la ventana del periodo, por tipo (un conteo por tipo; total = suma). */
@@ -274,13 +445,18 @@ async function cargarConteos(idColonia) {
   const cargando = '<div class="h-10 rounded bg-[#EEF0F2] animate-pulse"></div>';
   robos.innerHTML = cargando;
   tipos.innerHTML = cargando;
+  if (!estado.fecha) {
+    robos.innerHTML = '<p class="text-[11px] text-subtle">No hay un periodo elegido.</p>';
+    tipos.innerHTML = "";
+    return;
+  }
   try {
     const totales = await Promise.all(estado.tipos.map((t) =>
       Api.accidentes({ id_colonia: idColonia, id_tipo_robo: t.id_tipo_robo, desde, hasta, page: 1, page_size: 1 }).then((r) => r.total)));
     if (estado.seleccion !== idColonia) return; // el usuario ya eligió otra colonia
     const suma = totales.reduce((a, b) => a + b, 0);
     const rango = desde === hasta ? fmtFecha(hasta) : `${fmtFecha(desde)} al ${fmtFecha(hasta)}`;
-    robos.innerHTML = `<span class="text-[11px] font-semibold text-subtle uppercase">Robos reportados en el periodo</span>
+    robos.innerHTML = `<span class="text-[11px] font-semibold text-subtle uppercase">Robos reportados en el periodo <span class="px-1 rounded bg-[#EEF0F2] text-charcoal text-[9px] font-bold normal-case">Histórico</span></span>
       <div class="mt-1"><span class="text-xl font-bold text-charcoal">${suma}</span> <span class="text-xs text-subtle">reportados · ${esc(rango)}</span></div>`;
     const max = Math.max(...totales, 1);
     tipos.innerHTML = suma === 0
@@ -440,25 +616,21 @@ function aplicarZoom(z) {
 function iniciar() {
   renderLeyenda();
   renderDetalle();
-  $("fechaObjetivo").value = estado.fecha;
 
   document.querySelectorAll(".period-btn").forEach((b) => b.addEventListener("click", () => {
-    estado.horizonte = b.dataset.period;
-    document.querySelectorAll(".period-btn").forEach((o) => {
-      const activo = o === b;
-      o.classList.toggle("bg-white", activo);
-      o.classList.toggle("text-[#1F4B7A]", activo);
-      o.classList.toggle("font-bold", activo);
-      o.classList.toggle("shadow-xs", activo);
-      o.classList.toggle("text-white/80", !activo);
-    });
+    if (b.disabled || b.dataset.period === estado.granularidad) return;
+    estado.granularidad = b.dataset.period;
+    estado.fecha = modeloVista()?.predicciones.hasta ?? null; // al cambiar de granularidad se vuelve a la fecha más reciente
+    actualizarControles();
     cargarPredicciones();
   }));
-  $("fechaObjetivo").addEventListener("change", (e) => {
+  const elegirFecha = (e) => {
     if (!e.target.value) return;
     estado.fecha = e.target.value;
     cargarPredicciones();
-  });
+  };
+  $("fechaObjetivo").addEventListener("change", elegirFecha);
+  $("semanaObjetivo").addEventListener("change", elegirFecha);
   $("coloniaSearch").addEventListener("input", (e) => {
     estado.busqueda = e.target.value;
     renderLista();
