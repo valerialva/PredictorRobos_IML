@@ -3,13 +3,15 @@
 Recibe `granularidad` (dia | semana ISO; config.GRANULARIDADES).
 Uso: docker compose run --rm pipeline python -m pipeline.reporte
 """
+import json
+
 import pandas as pd
 
 from . import config
 from .baseline import agregar_baselines
 from .db import crear_engine
 from .etiqueta import etiquetar
-from .evaluar import candidatos_baseline, evaluar
+from .evaluar import candidatos_baseline, evaluar, recall_por_mes
 from .panel import construir_panel, hash_panel, leer_vista
 from .variables import construir_variables, descartar_sin_historia
 
@@ -58,6 +60,14 @@ def documento(secciones: dict[str, str]) -> str:
             "Generado con `python -m pipeline.reporte`; un apartado por granularidad.\n\n" + "\n".join(secciones[g] for g in config.GRANULARIDADES))
 
 
+def variables_de(registros: pd.DataFrame, granularidad: str) -> tuple[pd.DataFrame, dict, pd.DataFrame]:
+    """Variables con los baselines y sin las filas sin historia, el reporte del panel y el panel."""
+    panel, reporte = construir_panel(registros, granularidad)
+    etiquetado = etiquetar(panel, granularidad)
+    variables, _ = descartar_sin_historia(agregar_baselines(construir_variables(etiquetado, granularidad), etiquetado, granularidad), granularidad)
+    return variables, reporte, panel
+
+
 def main() -> None:
     registros = leer_vista(crear_engine())
     secciones = {}
@@ -74,3 +84,108 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+# ---------- reporte de modelos ----------
+def seccion_modelos(granularidad: str, resultados: dict[str, dict], reglas: dict[str, dict], importancia: pd.DataFrame,
+                    mejor: str, busqueda: dict[str, pd.DataFrame], meta: dict | None = None) -> str:
+    """Baselines y candidatos lado a lado (por K y por mes), regla D21, importancia de variables y búsqueda de hiperparámetros."""
+    from .modelos import elegir_modelo  # modelos usa evaluar, no este módulo: se importa aquí para evitar un ciclo al correr main
+    g = config.validar_granularidad(granularidad)
+    meta = meta or {}
+    por_k = "\n".join(
+        f"| {nombre} | " + " | ".join(f"{r['resumen'][m]:.3f}" for m in METRICAS)
+        + f" | {r['f1']:.3f} | {r['pr_auc']:.3f} | " + (f"{r['tiempo_entrenamiento_s']:.1f}" if "tiempo_entrenamiento_s" in r else "—") + " |"
+        for nombre, r in resultados.items())
+    mensual = pd.DataFrame({nombre: recall_por_mes(r) for nombre, r in resultados.items()})
+    por_mes = "\n".join(f"| {mes} | " + " | ".join(f"{fila[n]:.3f}" for n in mensual.columns) + " |" for mes, fila in mensual.iterrows())
+    regla = "\n".join(
+        f"- **{n}:** {'Cumple' if r['cumple'] else 'No cumple'} la regla: promedio de Recall@K {r['promedio_candidato']:.3f} contra "
+        f"{r['promedio_baseline']:.3f} del mejor baseline ({r['mejor_baseline']}), y gana en {r['meses_ganados']} de {r['meses']} meses."
+        for n, r in reglas.items())
+    elegido = elegir_modelo(reglas)
+    veredicto = (f"**Avanza `{elegido}`.**" if elegido else "**Ningún candidato cumple: el baseline sigue como modelo oficial.**")
+    tabla_importancia = "\n".join(f"| {f.variable} | {f.caida_media:.4f} | {f.caida_desv:.4f} |" for f in importancia.itertuples())
+    tablas_busqueda = []
+    for nombre, b in busqueda.items():
+        filas = "\n".join(f"| {json.dumps(f.parametros)} | {f.promedio_recall:.4f} | {f.tiempo_entrenamiento_s:.1f} |" for f in b.itertuples())
+        tablas_busqueda.append(f"**{nombre}** ({len(b)} combinaciones, la mejor primero)\n\n| Parámetros | Promedio de Recall@K | Entrenamiento (s) |\n|---|---|---|\n{filas}\n")
+    return "\n".join([
+        f"## {TITULOS[g]}\n",
+        f"Validación 2025; entrenamiento 2020 a 2024 sin las filas sin historia; la prueba de 2026 no se toca. Semilla {config.SEMILLA}."
+        + (f" Corte de datos {meta['corte']}; hash del dataset `{meta['hash_dataset'][:12]}`." if meta else "") + "\n",
+        "### Comparación por K\n",
+        f"| Modelo | {ENCABEZADO_METRICAS} | F1 | PR-AUC | Entrenamiento (s) |\n|" + "---|" * (len(METRICAS) + 4) + f"\n{por_k}\n",
+        "### Comparación por mes\n",
+        "Promedio de Recall@10, @20 y @50 de cada mes (la medida de D21).\n",
+        f"| Mes | " + " | ".join(mensual.columns) + " |\n|" + "---|" * (len(mensual.columns) + 1) + f"\n{por_mes}\n",
+        "### Regla de selección (D21)\n", regla + "\n", veredicto + "\n",
+        "### Importancia de variables (permutación en validación)\n",
+        f"Para `{mejor}`, el candidato de mayor promedio: caída del promedio de Recall@K al barajar cada variable (5 repeticiones).\n",
+        f"| Variable | Caída media | Desviación |\n|---|---|---|\n{tabla_importancia}\n",
+        "### Búsqueda de hiperparámetros\n", "\n".join(tablas_busqueda)])
+
+
+def documento_modelos(secciones: dict[str, str]) -> str:
+    return ("# Reporte de modelos\n\nBaselines y candidatos (`POISSON`, `HGB` y `LOGISTICA`) en validación, con el protocolo de "
+            "`protocolo_validacion.md`, la rejilla y las opciones de `plan_modelos.md` y la regla D21 de `decisiones.md`. "
+            "Generado con `python -m pipeline.modelos`; un apartado por granularidad.\n\n" + "\n".join(secciones[g] for g in config.GRANULARIDADES))
+
+
+# ---------- reporte final ----------
+def _promedio(fila: dict) -> float:
+    return sum(fila[f"recall_at_{k}"] for k in config.KS) / len(config.KS)
+
+
+def seccion_final(granularidad: str, version: dict, excluidos_sin_colonia: int, registros_leidos: int) -> str:
+    """Resultados de una versión en la prueba (2026) contra el baseline y el azar, y las limitaciones. Sale de las métricas guardadas."""
+    g = config.validar_granularidad(granularidad)
+    prueba, validacion = version["metricas_prueba"], version["metricas_validacion"]
+    nombres = list(prueba["resultados"])
+    hash_dataset = version["hiperparametros"]["hash_dataset"]
+    por_k = "\n".join(
+        f"| {n} | " + " | ".join(f"{r['resumen'][m]:.3f}" for m in METRICAS) + f" | {r['f1']:.3f} | {r['umbral']:.4f} | {r['pr_auc']:.3f} |"
+        for n, r in prueba["resultados"].items())
+    comparacion = "\n".join(
+        f"| {n} | {_promedio(validacion['resultados'][n]['resumen']):.3f} | {_promedio(r['resumen']):.3f} |" for n, r in prueba["resultados"].items())
+
+    def por_periodo(clave: str, primera: str) -> str:
+        etiquetas = list(next(iter(prueba["resultados"].values()))[clave])
+        filas = "\n".join(f"| {e} | " + " | ".join(f"{_promedio(prueba['resultados'][n][clave][e]):.3f}" for n in nombres) + " |" for e in etiquetas)
+        return f"| {primera} | " + " | ".join(nombres) + f" |\n|" + "---|" * (len(nombres) + 1) + f"\n{filas}\n"
+
+    regla = prueba.get("regla")
+    veredicto = ("El modelo oficial es el baseline: ningún candidato cumplió la regla D21 en validación." if regla is None else
+                 f"Regla D21 en validación: {'cumple' if regla['cumple'] else 'no cumple'} ({regla['meses_ganados']} de {regla['meses']} meses ganados; "
+                 f"promedio de Recall@K {regla['promedio_candidato']:.3f} contra {regla['promedio_baseline']:.3f} del mejor baseline).")
+    limitaciones = [
+        f"- **Subregistro:** los datos son denuncias a la Fiscalía; los robos que no se denuncian no aparecen, y la tasa de denuncia cambia entre colonias y con el tiempo. El índice es una prioridad relativa, no una probabilidad ni una medida del delito real.",
+        f"- **Sin hora:** `fecha_hecho` solo trae el día. No se puede predecir por turno ni por hora, y el día es la unidad más fina.",
+        f"- **Sin cartografía validada:** no hay polígonos validados de colonias; el mapa es de puntos y las colonias se normalizaron por nombre. {excluidos_sin_colonia:,} de {registros_leidos:,} registros "
+        f"({excluidos_sin_colonia / registros_leidos * 100:.1f} %) no tienen colonia (`SIN_COLONIA`) y quedan fuera del modelo.",
+        f"- **Etiqueta:** " + ("en `dia`, «la colonia tuvo al menos 1 robo» (D17): el 20 % superior no distingue colonias con tan pocos robos por día."
+                             if g == "dia" else "en `semana`, el 20 % superior entre las colonias con al menos 1 robo (D16, D17)."),
+        "- **Umbral de F1:** se eligió en validación con el modelo entrenado con 2020 a 2024 y se aplicó sin cambios al reentrenado con 2020 a 2025.",
+        f"- **Datos hasta {version['fecha_corte_datos']}:** la Fiscalía cargó hasta esa fecha; hay 2 registros de encuesta de prueba posteriores que no se usan (D13).",
+        "- **La prueba se midió una sola vez** (2026-01-01 a 2026-08-31); con ella no se eligió ni se ajustó nada.",
+    ]
+    if g == "semana":
+        limitaciones.append("- **Semanas de frontera (D20):** la semana del 2025-12-29 es de validación e incluye 4 días de enero de 2026; la del 2024-12-30, 5 días de enero de 2025.")
+    return "\n".join([
+        f"## {TITULOS[g]}\n",
+        f"Versión `{version['version']}` (id {version['id_version_modelo']}, `{version['nombre_algoritmo']}`), `es_activa` = {str(version['es_activa']).lower()}. "
+        f"Entrenada con 2020 a 2025; evaluada una vez en enero a agosto de 2026. Corte de datos {version['fecha_corte_datos']}; hash del dataset `{hash_dataset[:12]}` "
+        f"(completo en `hiperparametros`). Parámetros: `{json.dumps(version['hiperparametros'].get('parametros', {}))}`.\n",
+        veredicto + "\n",
+        "### Resultados en la prueba (2026)\n",
+        f"| Modelo | {ENCABEZADO_METRICAS} | F1 | Umbral | PR-AUC |\n|" + "---|" * (len(METRICAS) + 4) + f"\n{por_k}\n",
+        "Promedio de Recall@K, validación (2025) contra prueba (2026):\n",
+        f"| Modelo | Validación | Prueba |\n|---|---|---|\n{comparacion}\n",
+        "### Comparación por mes\n", "Promedio de Recall@10, @20 y @50.\n", por_periodo("por_mes", "Mes"),
+        "### Comparación por trimestre\n", por_periodo("por_trimestre", "Trimestre"),
+        "### Limitaciones\n", "\n".join(limitaciones) + "\n"])
+
+
+def documento_final(secciones: dict[str, str]) -> str:
+    return ("# Reporte final\n\nResultado en la prueba (2026) del modelo oficial contra el baseline y el azar, tras reentrenarlo con 2020 a 2025. "
+            "Generado con `python -m pipeline.predecir`; un apartado por granularidad.\n\n" + "\n".join(secciones[g] for g in config.GRANULARIDADES if g in secciones))

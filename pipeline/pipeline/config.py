@@ -18,6 +18,8 @@ KS = (10, 20, 50)  # colonias del ranking que se evalúan (D19)
 ENTRENAMIENTO = ("2020-01-01", "2024-12-31")  # protocolo de validación (D19)
 VALIDACION = ("2025-01-01", "2025-12-31")
 PRUEBA = ("2026-01-01", "2026-08-31")  # no se toca hasta la medición final
+MESES_A_GANAR = 8  # de los 12 meses de validación, para que un candidato avance (D21)
+K_TOP = 20  # colonias que se marcan `en_top_k` en cada predicción (D11)
 
 
 def validar_granularidad(valor: str) -> Granularidad:

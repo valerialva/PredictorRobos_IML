@@ -62,3 +62,25 @@ def test_la_seccion_de_modelos_compara_por_k_por_mes_con_regla_importancia_y_bus
     assert all(nombre in texto for nombre in ("MEDIA_MOVIL_4", "POISSON", "HGB", "suma_14"))
     assert "No cumple" in texto and "5 de 12" in texto
     assert texto.count("| 2025-03 |") == 1  # una fila por mes con una columna por modelo
+
+
+# ---------- reporte final ----------
+def metricas_de_prueba() -> dict:
+    por_k = {f"{m}_at_{k}": 0.1 for k in config.KS for m in ("recall", "precision")}
+    resultado = {"resumen": {**por_k, "periodos_evaluados": 243, "periodos_excluidos_sin_positivos": 0}, "f1": 0.12, "umbral": 0.14, "pr_auc": 0.05,
+                 "por_mes": {f"2026-{m:02d}": {**por_k, "periodos_evaluados": 30} for m in range(1, 9)},
+                 "por_trimestre": {f"2026-T{t}": {**por_k, "periodos_evaluados": 80} for t in (1, 2, 3)}}
+    return {"modelo": "HGB", "mejor_baseline": "MEDIA_MOVIL", "regla": {"cumple": True, "meses_ganados": 9, "meses": 12, "promedio_candidato": 0.2, "promedio_baseline": 0.15},
+            "resultados": {"HGB": resultado, "MEDIA_MOVIL": resultado, "ALEATORIO": resultado}}
+
+
+def test_la_seccion_final_trae_resultados_de_prueba_limitaciones_y_el_dato_de_la_version() -> None:
+    version = {"id_version_modelo": 3, "nombre_algoritmo": "HIST_GRADIENT_BOOSTING", "version": "dia-abc123def456", "granularidad": "DIA",
+               "fecha_corte_datos": pd.Timestamp("2026-08-31").date(), "metricas_prueba": metricas_de_prueba(), "metricas_validacion": metricas_de_prueba(),
+               "hiperparametros": {"hash_dataset": "f" * 64, "parametros": {"max_iter": 100}}, "es_activa": False}
+    texto = rp.seccion_final("dia", version, excluidos_sin_colonia=16747, registros_leidos=56623)
+    for titulo in ("## Día", "### Resultados en la prueba (2026)", "### Comparación por mes", "### Comparación por trimestre", "### Limitaciones"):
+        assert titulo in texto
+    for palabra in ("subregistro", "sin hora", "cartografía", "29.6 %", "dia-abc123def456", "ffffffffffff"):
+        assert palabra in texto.lower()
+    assert all(nombre in texto for nombre in ("HGB", "MEDIA_MOVIL", "ALEATORIO")) and texto.count("| 2026-03 |") == 1

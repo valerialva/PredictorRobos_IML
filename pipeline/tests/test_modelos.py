@@ -10,8 +10,9 @@ from pipeline import modelos
 from pipeline.etiqueta import etiquetar
 from pipeline.variables import columnas_variables, construir_variables, descartar_sin_historia
 
-PARAMETROS = {"POISSON": {"alpha": 0.01}, "HGB": {"max_iter": 10, "learning_rate": 0.2, "max_leaf_nodes": 7, "class_weight": None}}
-CANDIDATOS = ("POISSON", "HGB")
+PARAMETROS = {"POISSON": {"alpha": 0.01}, "HGB": {"max_iter": 10, "learning_rate": 0.2, "max_leaf_nodes": 7, "class_weight": None},
+              "LOGISTICA": {"C": 1.0}}
+CANDIDATOS = ("POISSON", "HGB", "LOGISTICA")
 
 
 def periodos(granularidad: str) -> pd.Series:
@@ -85,7 +86,7 @@ def test_los_estimadores_usan_la_semilla_y_no_paran_antes_de_tiempo() -> None:
 
 # ---------- rejilla pequeña ----------
 def test_la_rejilla_es_pequena_y_cada_combinacion_crea_un_estimador() -> None:
-    assert {n: len(r) for n, r in modelos.REJILLAS.items()} == {"POISSON": 5, "HGB": 16}
+    assert {n: len(r) for n, r in modelos.REJILLAS.items()} == {"POISSON": 5, "HGB": 16, "LOGISTICA": 4}
     for nombre, rejilla in modelos.REJILLAS.items():
         for combinacion in rejilla:
             for g in config.GRANULARIDADES:
@@ -110,3 +111,22 @@ def test_la_importancia_por_permutacion_detecta_la_variable_que_usa_el_modelo() 
     assert imp.index[0] == "suma_14" and set(imp.index) == set(columnas_variables("dia"))
     otra = modelos.importancia_permutacion(usa_suma_14, evaluado, "dia", repeticiones=3).set_index("variable")
     pd.testing.assert_frame_equal(imp, otra)  # misma semilla, mismo resultado
+
+
+# ---------- quién avanza (D21) ----------
+def test_avanza_el_que_cumple_con_mayor_promedio_y_si_ninguno_cumple_se_queda_el_baseline() -> None:
+    reglas = {"A": {"cumple": True, "promedio_candidato": 0.13}, "B": {"cumple": True, "promedio_candidato": 0.15},
+              "C": {"cumple": False, "promedio_candidato": 0.20}}  # C tiene el mayor promedio pero no cumple
+    assert modelos.elegir_modelo(reglas) == "B"
+    assert modelos.elegir_modelo({"C": reglas["C"]}) is None  # None: el baseline sigue como modelo oficial
+
+
+# ---------- modelo oficial ----------
+def test_el_modelo_oficial_es_el_que_cumple_o_el_mejor_baseline(tmp_path) -> None:
+    parametros = {"HGB": {"max_iter": 100}, "POISSON": {"alpha": 0.1}}
+    cumple = {"HGB": {"cumple": True, "promedio_candidato": 0.2}, "POISSON": {"cumple": False, "promedio_candidato": 0.3}}
+    assert modelos.decidir_oficial(cumple, parametros, "MEDIA_MOVIL") == {"modelo": "HGB", "parametros": {"max_iter": 100}, "mejor_baseline": "MEDIA_MOVIL"}
+    ninguno = {"HGB": {"cumple": False, "promedio_candidato": 0.2}}
+    assert modelos.decidir_oficial(ninguno, parametros, "MEDIA_MOVIL") == {"modelo": "MEDIA_MOVIL", "parametros": {}, "mejor_baseline": "MEDIA_MOVIL"}
+    modelos.guardar_oficial("dia", {"modelo": "HGB", "parametros": {"max_iter": 100}, "mejor_baseline": "MEDIA_MOVIL"}, tmp_path)
+    assert modelos.leer_oficial("dia", tmp_path) == {"modelo": "HGB", "parametros": {"max_iter": 100}, "mejor_baseline": "MEDIA_MOVIL"}

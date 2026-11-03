@@ -1,6 +1,6 @@
-# Reporte de modelos
+# Plan de modelos
 
-Estado: **plan con pruebas escritas (fallan hasta implementar `modelos.py`); todavía no se entrenó nada.** Los resultados (secciones 9 y 10) se llenan cuando se apruebe la rejilla y se corra. La regla de selección es la D21 de `decisiones.md` y no se modifica.
+Estado: **implementado y corrido** con la rejilla, `class_weight` como parámetro y la regresión logística aprobados. Los resultados están en `reporte_modelos.md`, generado con `python -m pipeline.modelos`. La regla de selección es la D21 de `decisiones.md` y no se modificó.
 
 ## 1. Qué se compara
 
@@ -21,7 +21,7 @@ Se entrenan y evalúan por separado para `dia` y `semana`, con el mismo código.
 - **Semilla fija** (`config.SEMILLA`) en todos los estimadores, y **sin parada temprana** en `HGB`: la que trae por defecto separa un 10 % de filas al azar, mezclaría fechas y haría que `max_iter` no cuente.
 - **Se guardan** los parámetros, la semilla, las columnas, el periodo de entrenamiento y el tiempo de entrenamiento de cada ajuste. Un ajuste de `HGB` con 100 iteraciones tarda unos 13 a 20 s en el entrenamiento diario.
 
-## 3. Desbalance de clases en `HGB` (decisión pendiente)
+## 3. Desbalance de clases en `HGB` (decisión: A y B)
 
 Solo ~1.6 % de las filas diarias y ~7 % de las semanales son positivas. Lo que se evalúa es el orden de las colonias (Recall@K), no la probabilidad en sí, así que la calibración no importa. Opciones:
 
@@ -35,13 +35,13 @@ Solo ~1.6 % de las filas diarias y ~7 % de las semanales son positivas. Lo que s
 
 **Recomendación: A y B, y que `class_weight` sea un parámetro de la rejilla** (`None` o `"balanced"`). Se elige por Recall@K en validación y no se submuestrea nada. `POISSON` no tiene este problema: trata los ceros (98.4 % de las filas diarias) de forma natural con su propia pérdida.
 
-## 4. ¿Una regresión logística como tercer candidato? Sí, pero no es indispensable
+## 4. Regresión logística como tercer candidato (aprobada)
 
 - **A favor:** entrena en segundos, con solo 7 a 9 variables es interpretable (cada coeficiente dice cuánto pesa una variable), y es una referencia lineal para la misma etiqueta que `HGB`. Si `HGB` no la supera, la no linealidad no aporta.
 - **En contra:** necesita el mismo one-hot y escalado, y suma un candidato más a la regla D21. Con más candidatos aumenta la probabilidad de que alguno la pase por casualidad; el requisito de ganar 8 de 12 meses lo frena en parte pero no del todo.
 - **Mi recomendación:** agregarla con una rejilla de 4 valores (`C` de 0.01 a 10). Si no la quieres, no hay que escribir nada más. La tabla `version_modelo` ya admite `REGRESION_LOGISTICA` y `POISSON_GLM`, pero **no `HGB`**: antes de guardar predicciones hará falta una migración de Alembic que amplíe esa restricción.
 
-## 5. Rejilla propuesta (a aprobar antes de correr)
+## 5. Rejilla (aprobada antes de correr)
 
 | Candidato | Parámetro | Valores | Combinaciones |
 |---|---|---|---|
@@ -67,16 +67,8 @@ Un detalle que D21 no dice: si más de un candidato la cumple, avanza el de mayo
 
 Por permutación en validación, para el candidato con mayor promedio de Recall@K (cumpla o no la regla): se baraja una variable a la vez entre todas las filas de validación (5 repeticiones, semilla fija) y se mide cuánto cae el promedio de Recall@K. Una variable que el modelo ignora cae exactamente 0. Si dos variables están muy relacionadas (`suma_7` y `suma_14`), se reparten la importancia.
 
-## 8. Pruebas escritas (fallan hoy)
+## 8. Pruebas (`tests/test_modelos.py`, `test_evaluar.py` y `test_reporte.py`; escritas primero)
 
 - `tests/test_modelos.py`: cada candidato supera al aleatorio con datos sintéticos (día y semana); la misma semilla da el mismo resultado; ningún modelo recibe columnas de D o posteriores (y el puntaje no cambia si se altera `robos` y `etiqueta` de D); entrena sin las filas sin historia y guarda tiempo, parámetros y semilla; los estimadores llevan la semilla y sin parada temprana; la rejilla tiene 5 y 16 combinaciones y cada una crea un estimador; la búsqueda solo usa validación; la importancia por permutación detecta la variable que usa el modelo y es reproducible.
 - `tests/test_evaluar.py`: la regla D21 con los casos de arriba.
 - `tests/test_reporte.py`: la sección de modelos trae la comparación por K y por mes, la regla, la importancia y la búsqueda.
-
-## 9. Comparación de baseline y candidatos (pendiente)
-
-Se llena al correr. Tabla por K (Recall y Precision a K = 10, 20 y 50, F1, PR-AUC, tiempo de entrenamiento) y tabla por mes (promedio de Recall@K, una columna por modelo), para `dia` y `semana`.
-
-## 10. Veredicto y importancia (pendiente)
-
-Qué candidato cumple D21, cuántos meses gana y la importancia por permutación del mejor.
