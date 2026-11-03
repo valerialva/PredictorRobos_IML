@@ -19,8 +19,9 @@ const estado = {
   pred: null, // ranking de la fecha: { total, colonias, modelo, version, porId }
   puntos: new Map(), // id_colonia -> punto del mapa con su riesgo
   seleccion: null,
+  vista: "general", // "general" (resumen, mapa y ranking) o "colonia" (detalle de la colonia elegida)
+  resumen: null, // /riesgo/resumen del periodo
   busqueda: "",
-  zoom: 1,
   cargaPred: 0, // descarta respuestas viejas al cambiar de periodo rápido
 };
 
@@ -102,21 +103,18 @@ function actualizarControles() {
   });
   const m = modeloVista();
   const dia = $("fechaObjetivo");
-  const semana = $("semanaObjetivo");
-  dia.classList.toggle("hidden", estado.granularidad === "semana");
-  semana.classList.toggle("hidden", estado.granularidad !== "semana");
-  dia.disabled = semana.disabled = !m;
+  const enSemana = estado.granularidad === "semana";
+  $("etiquetaFecha").classList.toggle("hidden", enSemana);
+  $("calendarioSemana").classList.toggle("hidden", !enSemana);
+  dia.disabled = !m;
   if (m) {
     dia.min = m.predicciones.desde; // el selector solo ofrece fechas con predicciones
     dia.max = m.predicciones.hasta;
     dia.value = estado.fecha ?? "";
-    semana.innerHTML = lunesDisponibles(m.predicciones).map((l) =>
-      `<option value="${esc(l)}">${esc(fmtFecha(l))} – ${esc(fmtFecha(sumarDias(l, 6)))}</option>`).join("");
-    semana.value = estado.fecha ?? "";
   } else {
     dia.value = "";
-    semana.innerHTML = "";
   }
+  Calendario.actualizar(enSemana ? estado.fecha : null, m && enSemana ? lunesDisponibles(m.predicciones) : [], Boolean(m)); // calendario que marca lunes a domingo
   $("modeloInfo").textContent = m ? `Modelo ${m.modelo} · versión ${m.version}` : "Sin modelo activo";
 }
 
@@ -137,16 +135,14 @@ function renderFicha() {
   const metrica = prueba?.recall_at_20 != null ? `Recall@20 en la prueba: ${Number(prueba.recall_at_20).toFixed(3)}` : null;
   const dato = (etiqueta, valor) => `<div class="flex flex-col"><span class="text-[10px] uppercase font-semibold text-subtle">${esc(etiqueta)}</span><span class="font-semibold">${esc(valor)}</span></div>`;
   const desactualizado = m.datos_modificados_desde_entrenamiento
-    ? `<div class="flex items-start gap-2 mt-1.5 p-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900" id="avisoDesactualizado">
-        <span class="material-symbols-outlined text-amber-700 text-base shrink-0">update</span>
-        <p><strong>El modelo puede estar desactualizado:</strong> hubo altas, cambios, eliminaciones, restauraciones o cargas de datos después de entrenarlo (${esc(fmtFecha(m.entrenado_en))}). El reentrenamiento lo decide el responsable de datos.</p>
-      </div>` : "";
+    ? `<p class="mt-1.5 text-[11px] text-amber-900"><strong>El modelo puede estar desactualizado:</strong> hubo altas, cambios, eliminaciones, restauraciones o cargas de datos después de entrenarlo. El reentrenamiento lo decide el responsable de datos.</p>` : "";
   const otra = estado.granularidad === "dia" ? "semana" : "dia";
   const faltante = estado.modelos[otra]
     ? "" : `<p class="mt-1.5 text-[11px] text-amber-900" id="avisoSinOtroModelo"><strong>Solo hay modelo ${estado.granularidad === "dia" ? "diario" : "semanal"}:</strong> no hay un modelo activo para la vista ${esc(NOMBRE_GRANULARIDAD[otra])}, por eso ese botón está desactivado.</p>`;
   cont.innerHTML = `<div class="flex flex-wrap items-start gap-x-6 gap-y-2">
       <div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-inst-blue text-base">model_training</span><span class="font-bold">Modelo activo</span>
-        <span class="px-1.5 py-0.5 rounded bg-inst-blue-light text-inst-blue font-bold text-[11px]">Vista: ${esc(NOMBRE_GRANULARIDAD[estado.granularidad])}${estado.granularidad === "semana" ? " (lunes a domingo)" : ""}</span></div>
+        <span class="px-1.5 py-0.5 rounded bg-inst-blue-light text-inst-blue font-bold text-[11px]">Vista: ${esc(NOMBRE_GRANULARIDAD[estado.granularidad])}${estado.granularidad === "semana" ? " (lunes a domingo)" : ""}</span>
+        ${insigniaModelo(m)}</div>
       ${dato("Modelo", `${m.modelo} · versión ${m.version}`)}
       ${dato("Entrenado el", fmtFecha(m.entrenado_en))}
       ${dato("Datos hasta", fmtFecha(m.fecha_corte_datos))}
@@ -189,23 +185,27 @@ async function cargarPredicciones() {
   if (!modeloVista() || !estado.fecha) { // sin modelo: solo histórico
     estado.pred = null;
     estado.puntos = new Map();
+    estado.resumen = null;
     renderTodo();
     return;
   }
   try {
-    const [ranking, mapa] = await Promise.all([
-      Api.riesgoRanking(estado.granularidad, estado.fecha, 1000), Api.riesgoMapa(estado.granularidad, estado.fecha)]);
+    const [ranking, mapa, resumen] = await Promise.all([
+      Api.riesgoRanking(estado.granularidad, estado.fecha, 1000), Api.riesgoMapa(estado.granularidad, estado.fecha), Api.riesgoResumen(estado.granularidad, estado.fecha)]);
     if (token !== estado.cargaPred) return;
     estado.pred = { ...ranking, porId: new Map(ranking.colonias.map((c) => [c.id_colonia, c])) };
     estado.puntos = new Map(mapa.puntos.map((p) => [p.id_colonia, p]));
+    estado.resumen = resumen;
     renderTodo();
   } catch (e) {
     if (token !== estado.cargaPred) return;
     estado.pred = null;
     estado.puntos = new Map();
+    estado.resumen = null;
+    renderResumen();
     const reintentable = e.status !== 404; // 404 = no hay predicciones para esa fecha: reintentar daría lo mismo
     const icono = reintentable ? "error" : "event_busy";
-    $("puntosColonias").innerHTML = ""; // sin puntos ni detalle de la fecha anterior
+    capaCirculos.clearLayers(); // sin puntos ni detalle de la fecha anterior
     renderDetalle();
     $("coloniasListContainer").innerHTML = bloqueEstado(icono, e.message, reintentable);
     estadoMapa(bloqueEstado(icono, e.message, reintentable));
@@ -254,45 +254,58 @@ function renderLista() {
   }).join("");
 }
 
-/* ---------- Mapa de puntos (latitud/longitud de la colonia, sin cartografía) ---------- */
-function proyectar(colonias) {
-  const k = Math.cos((21.12 * Math.PI) / 180); // la longitud mide menos que la latitud a esta latitud
-  const lats = colonias.map((c) => c.latitud);
-  const lons = colonias.map((c) => c.longitud * k);
-  const [minLat, maxLat, minLon, maxLon] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)];
-  const escala = Math.min(760 / ((maxLon - minLon) || 1), 640 / ((maxLat - minLat) || 1));
-  const x0 = 500 - ((maxLon - minLon) * escala) / 2;
-  const y0 = 450 + ((maxLat - minLat) * escala) / 2;
-  return (c) => [x0 + (c.longitud * k - minLon) * escala, y0 - (c.latitud - minLat) * escala];
+/* ---------- Mapa Leaflet: un círculo por colonia en su centroide (latitud/longitud, sin cartografía validada) ---------- */
+// Teselas de OpenStreetMap (decisión del cliente, SC-009): es la única petición externa. Vacío = fondo liso, sin red externa.
+const TESELAS_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const TESELAS_ATRIBUCION = '© <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap</a>';
+const CENTRO_LEON = [21.1236, -101.6860];
+
+let mapa = null;
+let capaCirculos = null;
+let limitesMapa = null;
+
+function iniciarMapa() {
+  mapa = L.map("mapaLeaflet", { zoomControl: false, preferCanvas: true, minZoom: 8, maxZoom: 15, center: CENTRO_LEON, zoom: 11 });
+  mapa.attributionControl.setPrefix(false);
+  if (TESELAS_URL) L.tileLayer(TESELAS_URL, { maxNativeZoom: 15, maxZoom: 15, attribution: TESELAS_ATRIBUCION }).addTo(mapa);
+  capaCirculos = L.layerGroup().addTo(mapa);
+  new ResizeObserver(() => mapa.invalidateSize()).observe($("mapaLeaflet")); // al arrastrar el separador, minimizar o cambiar la ventana
+}
+
+function verTodoLeon() {
+  if (limitesMapa) mapa.fitBounds(limitesMapa, { padding: [30, 30] });
+  else mapa.setView(CENTRO_LEON, 11);
 }
 
 function renderMapa() {
-  const grupo = $("puntosColonias");
+  capaCirculos.clearLayers();
   const conCoord = estado.colonias.filter((c) => c.latitud != null && c.longitud != null);
   if (conCoord.length === 0) {
-    grupo.innerHTML = "";
     estadoMapa(bloqueEstado("location_off", "Ninguna colonia tiene coordenadas para mostrar en el mapa."));
     return;
   }
   estadoMapa(estado.pred ? null : bloqueEstado("inventory_2", "No hay riesgo estimado para esta vista: se muestran las colonias sin nivel.", false));
-  const xy = proyectar(conCoord);
-  const capa = (c) => (c.id_colonia === estado.seleccion ? 2 : estado.puntos.has(c.id_colonia) ? 1 : 0); // los puntos con dato quedan encima
-  grupo.innerHTML = [...conCoord].sort((a, b) => capa(a) - capa(b)).map((c) => {
+  if (!limitesMapa) { // la primera vez, encuadra todas las colonias
+    limitesMapa = L.latLngBounds(conCoord.map((c) => [c.latitud, c.longitud]));
+    verTodoLeon();
+  }
+  const capa = (c) => (c.id_colonia === estado.seleccion ? 2 : estado.puntos.has(c.id_colonia) ? 1 : 0); // los círculos con dato quedan encima
+  for (const c of [...conCoord].sort((a, b) => capa(a) - capa(b))) {
     const punto = estado.puntos.get(c.id_colonia); // el punto con riesgo viene de /riesgo/mapa
     const nivel = punto ? nivelInfo(punto.nivel_prioridad) : NIVEL_SIN_DATO;
     const sel = c.id_colonia === estado.seleccion;
-    const [x, y] = xy(c);
-    // con ~1,000 colonias: puntos chicos y nombre solo para la seleccionada o las que tienen predicción
-    const r = sel ? 10 : punto ? 7 : 4;
-    const etiqueta = sel
-      ? `<text x="${x.toFixed(1)}" y="${(y + r + 13).toFixed(1)}" fill="#172033" font-family="Plus Jakarta Sans" font-size="11" font-weight="600" text-anchor="middle" pointer-events="none">${esc(c.nombre_oficial)}</text>`
-      : "";
-    // estimado: borde punteado; sin dato: sin borde punteado
-    return `<g>
-      <circle class="punto-colonia" data-id="${Number(c.id_colonia)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${nivel.color}" stroke="${sel ? "#172033" : punto ? "#172033" : "#FFFFFF"}" stroke-width="${sel ? 3 : punto ? 1 : 1.5}" ${punto && !sel ? 'stroke-dasharray="2 2"' : ""}></circle>
-      ${etiqueta}
-    </g>`;
-  }).join("");
+    // el radio crece con el índice (6 a 14 px); sin dato, un círculo chico. Estimado: borde punteado.
+    const radio = (punto ? 6 + (Number(punto.score_riesgo) / 100) * 8 : 3.5) + (sel ? 3 : 0);
+    const circulo = L.circleMarker([c.latitud, c.longitud], {
+      radius: radio, fillColor: nivel.color, fillOpacity: punto ? 0.8 : 0.6,
+      color: sel || punto ? "#172033" : "#FFFFFF", weight: sel ? 3 : punto ? 1 : 1.5, dashArray: punto && !sel ? "2 2" : null,
+    });
+    circulo.on("click", () => seleccionar(c.id_colonia));
+    circulo.on("mouseover mousemove", (e) => mostrarTooltip(c.id_colonia, e.originalEvent));
+    circulo.on("mouseout", () => $("mapTooltip").classList.add("hidden"));
+    if (sel) circulo.bindTooltip(esc(c.nombre_oficial), { permanent: true, direction: "bottom", offset: [0, radio], className: "etiqueta-colonia" });
+    circulo.addTo(capaCirculos);
+  }
 }
 
 function mostrarTooltip(id, evento) {
@@ -480,11 +493,56 @@ function renderTodo() {
   renderLista();
   renderMapa();
   renderDetalle();
+  renderResumen();
+}
+
+/** Franja del dashboard general: colonias evaluadas, índice promedio (y su cambio), conteo por nivel y las 5 de mayor riesgo. */
+function renderResumen() {
+  const cont = $("resumenGeneral");
+  const r = estado.resumen;
+  cont.classList.toggle("hidden", !r || estado.vista !== "general");
+  if (!r) return;
+  const tarjeta = (titulo, valor, extra = "") => `<div class="bg-white border border-dashed border-card-border rounded-lg px-3 py-2 flex flex-col gap-0.5">
+      <span class="text-[10px] uppercase font-semibold text-subtle">${esc(titulo)}</span><span class="text-lg font-bold text-charcoal leading-tight">${valor}</span>${extra}</div>`;
+  const c = r.cambio_promedio;
+  const cambio = c == null
+    ? '<span class="text-[11px] text-subtle">Sin periodo anterior</span>'
+    : `<span class="text-[11px] text-subtle flex items-center gap-0.5"><span class="material-symbols-outlined" style="font-size:14px">${c > 0 ? "arrow_upward" : c < 0 ? "arrow_downward" : "trending_flat"}</span>${c > 0 ? "+" : ""}${Number(c).toFixed(1)} contra el periodo anterior</span>`;
+  const niveles = ["MUY_ALTO", "ALTO", "MODERADO", "BAJO"].map((k) => {
+    const n = nivelInfo(k);
+    return tarjeta(n.etiqueta, `<span class="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style="background:${n.color}"></span>${Number(r.por_nivel[k] ?? 0)}`, `<span class="text-[11px] text-subtle">${esc(n.rango)}</span>`);
+  }).join("");
+  const top = r.top.map((t) => `<button class="fila-top inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-dashed border-card-border bg-white text-xs hover:border-inst-blue transition-colors" data-id="${Number(t.id_colonia)}" type="button">
+      <span class="font-bold text-subtle">#${Number(t.posicion_ranking)}</span><span class="font-semibold text-charcoal">${esc(t.colonia)}</span>
+      <span class="px-1.5 rounded-full text-[10px] font-bold ${nivelInfo(t.nivel_prioridad).fondo} ${nivelInfo(t.nivel_prioridad).texto}">${Number(t.score_riesgo).toFixed(1)}</span></button>`).join("");
+  cont.innerHTML = `<div class="max-w-[1920px] mx-auto flex flex-col gap-2.5">
+    <div class="flex flex-wrap items-center gap-2 text-[11px] text-subtle"><strong class="text-charcoal text-xs">Resumen del periodo</strong><span>${esc(textoPeriodo())}</span><span class="px-1.5 py-0.5 rounded border border-dashed border-charcoal text-charcoal font-semibold">Estimado · ${esc(r.modelo)} ${esc(r.version)}</span></div>
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">${tarjeta("Colonias evaluadas", Number(r.total))}${tarjeta("Índice promedio", Number(r.promedio).toFixed(1), cambio)}${niveles}</div>
+    <div class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-semibold text-subtle uppercase">Mayor riesgo estimado</span>${top}</div></div>`;
+}
+
+/** Cambia entre el dashboard general y el de una colonia; `id` es la colonia elegida. El hash `#colonia=ID` permite volver con el botón Atrás. */
+function aplicarVista(vista, id = null, historial = true) {
+  estado.vista = vista;
+  estado.seleccion = vista === "colonia" ? id : null;
+  if (historial) history.pushState(null, "", vista === "colonia" ? `#colonia=${Number(id)}` : location.pathname + location.search);
+  $("layoutPrincipal").dataset.vista = vista;
+  $("btnVolverGeneral").classList.toggle("hidden", vista !== "colonia");
+  renderTodo();
+  mapa.invalidateSize();
+  const c = estado.colonias.find((x) => x.id_colonia === id);
+  if (vista === "colonia" && c?.latitud != null) mapa.setView([c.latitud, c.longitud], 14);
+  else verTodoLeon();
 }
 
 function seleccionar(id) {
-  estado.seleccion = id;
-  renderTodo();
+  aplicarVista("colonia", id);
+}
+
+function leerHash() {
+  const id = Number(/^#colonia=(\d+)$/.exec(location.hash)?.[1]);
+  if (id && estado.colonias.some((c) => c.id_colonia === id)) aplicarVista("colonia", id, false);
+  else if (estado.vista !== "general") aplicarVista("general", null, false);
 }
 
 /** Minimiza un panel a un riel vertical (o lo despliega). El mapa es flexible; el detalle tiene ancho fijo. */
@@ -608,12 +666,8 @@ function iniciarRedimension() {
   window.addEventListener("resize", reajustarAnchosSinAnimar);
 }
 
-function aplicarZoom(z) {
-  estado.zoom = Math.min(3, Math.max(0.75, z));
-  $("leonMapSvg").style.transform = `scale(${estado.zoom})`;
-}
-
 function iniciar() {
+  iniciarMapa();
   renderLeyenda();
   renderDetalle();
 
@@ -630,7 +684,11 @@ function iniciar() {
     cargarPredicciones();
   };
   $("fechaObjetivo").addEventListener("change", elegirFecha);
-  $("semanaObjetivo").addEventListener("change", elegirFecha);
+  Calendario.iniciar({ boton: $("btnCalendarioSemana"), popover: $("popoverSemana"), texto: $("textoSemana"), alElegir: (lunes) => {
+    estado.fecha = lunes;
+    actualizarControles(); // el texto del botón sigue a la semana elegida
+    cargarPredicciones();
+  } });
   $("coloniaSearch").addEventListener("input", (e) => {
     estado.busqueda = e.target.value;
     renderLista();
@@ -647,21 +705,15 @@ function iniciar() {
   $("detailCuerpo").addEventListener("click", (e) => {
     if (e.target.closest(".btn-reintentar-conteo")) cargarConteos(estado.seleccion);
   });
-  const puntos = $("puntosColonias");
-  puntos.addEventListener("click", (e) => {
-    const punto = e.target.closest("[data-id]");
-    if (punto) seleccionar(Number(punto.dataset.id));
+  $("btnVolverGeneral").addEventListener("click", () => aplicarVista("general"));
+  $("resumenGeneral").addEventListener("click", (e) => {
+    const fila = e.target.closest(".fila-top");
+    if (fila) seleccionar(Number(fila.dataset.id));
   });
-  puntos.addEventListener("mousemove", (e) => {
-    const punto = e.target.closest("[data-id]");
-    if (punto) mostrarTooltip(Number(punto.dataset.id), e);
-    else $("mapTooltip").classList.add("hidden");
-  });
-  puntos.addEventListener("mouseleave", () => $("mapTooltip").classList.add("hidden"));
-
-  $("btnZoomIn").addEventListener("click", () => aplicarZoom(estado.zoom + 0.25));
-  $("btnZoomOut").addEventListener("click", () => aplicarZoom(estado.zoom - 0.25));
-  $("btnResetCompass").addEventListener("click", () => aplicarZoom(1));
+  window.addEventListener("popstate", leerHash);
+  $("btnZoomIn").addEventListener("click", () => mapa.zoomIn());
+  $("btnZoomOut").addEventListener("click", () => mapa.zoomOut());
+  $("btnResetCompass").addEventListener("click", verTodoLeon);
 
   $("btnCollapseMap").addEventListener("click", () => colapsar("heatmapExpandedContent", "heatmapCollapsedRail", "heatmapPanel", true));
   $("heatmapCollapsedRail").addEventListener("click", () => colapsar("heatmapExpandedContent", "heatmapCollapsedRail", "heatmapPanel", false));
@@ -676,8 +728,9 @@ function iniciar() {
   modal.addEventListener("click", (e) => { if (e.target === modal) abrir(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrir(false); });
 
+  PanelModelos.iniciar();
   iniciarRedimension();
-  cargarBase();
+  cargarBase().then(leerHash);
 }
 
 iniciar();

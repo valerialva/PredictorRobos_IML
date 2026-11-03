@@ -17,12 +17,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```
 api/         # FastAPI: app/ (routers, models, schemas, seed, etl/), alembic/, Dockerfile
-web/         # front estático: login.html, index.html, accidentes.html, js/ + nginx.conf + Dockerfile
+web/         # front estático: login.html, index.html, accidentes.html, js/, css/compartido.css, vendor/ (Tailwind, fuentes y Leaflet locales) + nginx.conf + Dockerfile
 pipeline/    # ML por lotes (perfil batch): pipeline/ (paquete), tests/, artefactos/ (en .gitignore), Dockerfile
 docs/        # plan, diagramas, ReporteEstadoProyecto, pruebas.md (+ pruebas/), pruebasPredictivo.md (+ pruebas/predictivo/), pendientes.md,
              # reglas_negocio.md y solicitudes_cambio.md; docs/ml/ decisiones y reportes del modelo (se escriben desde el contenedor)
 prototipo/   # maquetas HTML de referencia visual; no se despliegan
-scripts/     # prueba_api.sh, prueba_riesgo.sh y datos_prueba_riesgo.sql (predicciones sintéticas para la base de prueba)
+scripts/     # prueba_api.sh, prueba_riesgo.sh, prueba_front.sh (smoke del front), regenerar_iconos.sh y datos_prueba_riesgo.sql (predicciones sintéticas para la base de prueba)
 datos/       # colonias.csv, alias.csv (opcional) y 20XX.csv de la Fiscalía para el ETL; en .gitignore, no viajan en git
 .env.example # variables de .env (no se sube .env); docker-compose.yml, .mcp.json
 ```
@@ -119,6 +119,8 @@ Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo
 
 - **SC-008 (2026-11-03/04, rama `feat/sc-008-multihorizonte`; evidencia en `docs/sc008_evidencia.md`, decisiones D23–D29):** corte dinámico de la prueba y universo de colonias por entrenamiento (R18); modelos directos por grupo de horizonte (día `1, 2-7, 8-14, 15-28, 29-70`; semana `1, 2-3, 4-6, 7-10`, `config.GRUPOS_HORIZONTE`) con 2 pasos de muestra y rejilla corta de HGB en los grupos de varios pasos, D21 intacta; variables de calendario y vecindad (`ampliadas=True`, solo en pruebas hasta que D21 las respalde); `corrida_pipeline` (0008) con una fila por corrida; gobierno de activar (0009: `activacion_modelo`, `GET /v1/modelos`, `POST /v1/modelos/activar`, `GET /v1/modelos/activaciones`; `pipeline.activar` ya no existe); `prediccion_riesgo.pasos` (0010) y `pasos` (1 por defecto) en `/riesgo/*`; `POST /v1/accidentes/importar-csv` (`text/csv`, hasta 1 MB, hash único por archivo) y `GET /v1/lotes`. **Sin pantalla en el front** para nada de esto (selector de horizonte, activar, importar). Verificado con la base de prueba (`scripts/prueba_riesgo.sh`, 348 comprobaciones; `pytest` 337); en la base real están aplicadas `0008`–`0010` y siguen activas las versiones 34 y 35. **No se corrió `modelos` en los grupos de día ni `predecir` por grupo contra la base real, ni hay datos de septiembre cargados.**
 
+- **SC-009 (2026-11-03, rama `feat/sc-009-front`; evidencia y capturas en `docs/sc009_evidencia.md`):** el front sirve Tailwind, fuentes y Leaflet desde `web/vendor/`; el mapa es Leaflet con un círculo por colonia (tamaño y color por índice, borde punteado = estimado) sobre teselas de OpenStreetMap (`TESELAS_URL` en `dashboard.js`; vacío = fondo liso; zoom máximo 15). `index.html` tiene dashboard general (`GET /v1/riesgo/resumen`) y dashboard de colonia con «Volver al dashboard general» (`#colonia=ID`), calendario que marca la semana lunes–domingo (`js/calendario.js`), panel «Comparar modelos» (`js/modelos.js`, `GET /v1/modelos`, solo ANALISTA y ADMIN_DATOS, solo lectura), insignia de entrenamiento (`insigniaModelo` en `util.js`) y `.btn-encabezado` compartido (`css/compartido.css`). Pruebas: `scripts/prueba_front.sh` (48) y `scripts/prueba_riesgo.sh` (385). Sin pantalla de activar modelo ni selector de pasos.
+
 **Todavía no existe:**
 - **Un modelo mejor que el baseline:** en la base real las versiones 34 (`DIA`) y 35 (`SEMANA`) están **activas** (consultado el 2026-11-02) y son `BASELINE_PROMEDIO` (la media móvil; ningún candidato cumplió D21), con datos hasta 2026-08-31. El riesgo del dashboard sale de ellas, no de datos simulados.
 - **Pruebas del pipeline contra una base de prueba (R15, 2026-11-03):** `python -m pytest` da 194 pasadas contra `riesgo_robos_test`; ya no tocan la base real.
@@ -132,7 +134,7 @@ Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo
 - `Riesgo_Robos_Leon_Documentacion_A3_A4_A5.md`: diccionario de datos, objetos de BD y diseño de la API REST (FastAPI, prefijo `/api/v1`, JWT).
 - `schema_riesgo_robos.sql`: esquema PostgreSQL 16 ejecutable (tablas, CHECKs, 2 índices, 2 vistas). Referencia del modelo de datos; se prueba dentro del contenedor `db`, no con un `psql` del host.
 - `prototipo/`: `mapaPrincipal.html` (mapa/ranking/detalle de colonia) y `registrosRobos.html` (Consultar/Crear/Editar/Eliminar). HTML autocontenido con Tailwind por CDN y Google Fonts; se abre directo en el navegador. Los datos son estáticos de ejemplo, sin llamadas a API. Son referencia visual: las pantallas reales ya existen en `web/` y difieren a propósito (ver «Discrepancias conocidas»).
-- `web/`: front real. Usa también Tailwind por CDN y Google Fonts (pendiente servirlos localmente). `js/api.js` (cliente: token Bearer, timeout de 15 s, errores en español, 401 → login), `js/auth.js` (sesión en `sessionStorage` y permisos por rol), `js/util.js`, `js/login.js`, `js/dashboard.js` y `js/accidentes.js`.
+- `web/`: front real. Sirve Tailwind (3.4.17, runtime del Play CDN), Plus Jakarta Sans, un subconjunto de Material Symbols y Leaflet 1.9.4 desde `web/vendor/` (SC-009); solo las teselas de OpenStreetMap se piden fuera. Un ícono nuevo exige añadirlo a `scripts/regenerar_iconos.sh` y correrlo. `js/api.js` (cliente: token Bearer, timeout de 15 s, errores en español, 401 → login), `js/auth.js` (sesión en `sessionStorage` y permisos por rol), `js/util.js`, `js/login.js`, `js/dashboard.js` y `js/accidentes.js`.
 
 ## Arquitectura (objetivo, definida en los docs; lo no implementado se indica en «Estado del repo»)
 

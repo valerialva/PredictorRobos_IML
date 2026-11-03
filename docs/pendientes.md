@@ -347,6 +347,14 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 - [ ] Detalle de un registro por URL (hoy solo existe como modal, por eso el 404 del paso 9 se probó desde la consola).
 - [ ] Depurar el catálogo de colonias (R8).
 
+### Front (SC-009)
+
+- [ ] **Teselas de OpenStreetMap:** única petición externa del front; revela la zona consultada y el mapa base muestra nombres de calles (zoom limitado a 15). Para quitarlas, `TESELAS_URL = ""` en `web/js/dashboard.js`. Falta cartografía validada de colonias (coroplético).
+- [ ] **Tailwind** se sirve como el runtime del Play CDN copiado (419 KB, avisa en consola que no es para producción). Alternativa: CLI standalone en una etapa de Docker.
+- [ ] **Íconos:** el subconjunto de Material Symbols es fijo; todo ícono nuevo se añade a `scripts/regenerar_iconos.sh` y se vuelve a generar (sin eso sale como texto).
+- [ ] Pantallas que siguen sin existir: activar un modelo, selector de horizonte (pasos > 1), importar CSV y ver lotes (el panel de comparación es solo lectura).
+- [ ] `scripts/prueba_api.sh` no se corrió en el SC-009 (necesita la contraseña de la base real).
+
 ### Calidad y documentación
 
 - [x] Pruebas automatizadas del pipeline (`pytest`, 212 pruebas, contra una base de prueba; R15 resuelto).

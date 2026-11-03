@@ -63,13 +63,14 @@ TOKEN=$(token_de analista@ejemplo.mx)
 
 echo "== Sin sesión: 401 en los endpoints nuevos"
 TOKEN_ANALISTA=$TOKEN; TOKEN=""
-for ruta in /modelos/activo /riesgo/ranking /riesgo/mapa "/riesgo/colonias/$A" /incidencia/series; do llamar 401 "GET $ruta sin token" GET "$ruta"; done
+for ruta in /modelos/activo /riesgo/ranking /riesgo/resumen /riesgo/mapa "/riesgo/colonias/$A" /incidencia/series; do llamar 401 "GET $ruta sin token" GET "$ruta"; done
 TOKEN=$TOKEN_ANALISTA
 
 echo "== Sin modelo activo"
 llamar 404 "GET /modelos/activo" GET /modelos/activo; contiene "No hay un modelo activo"
 llamar 404 "GET /riesgo/ranking" GET "/riesgo/ranking?granularidad=dia"; contiene "No hay un modelo activo"
 llamar 404 "GET /riesgo/mapa" GET "/riesgo/mapa?granularidad=dia"
+llamar 404 "GET /riesgo/resumen" GET "/riesgo/resumen?granularidad=dia"; contiene "No hay un modelo activo"
 llamar 404 "GET /riesgo/colonias/{id}" GET "/riesgo/colonias/$A?granularidad=dia"
 llamar 200 "GET /incidencia/series sigue respondiendo" GET "/incidencia/series?id_colonia=$A&granularidad=mes&desde=2026-01-01&hasta=2026-02-28"; contiene '"periodo":"2026-01"'
 
@@ -91,6 +92,20 @@ llamar 200 "GET /riesgo/colonias/{A} sin granularidad usa dia" GET "/riesgo/colo
 llamar 200 "GET /riesgo/ranking (fecha por defecto: la más reciente)" GET "/riesgo/ranking?granularidad=dia"
 contiene '"fecha_objetivo":"2026-02-05"'; contiene '"colonia":"Colonia Prueba A"'; contiene '"posicion_ranking":1'; contiene '"nivel_prioridad":"MUY_ALTO"'; contiene '"total":6'; veces '"id_colonia"' 6
 llamar 200 "GET /riesgo/ranking?top_k=2" GET "/riesgo/ranking?granularidad=dia&top_k=2"; veces '"id_colonia"' 2; contiene '"total":6'
+echo "-- /riesgo/resumen (SC-009 L2): conteo por nivel, promedio, top 5 y cambio contra el periodo anterior"
+llamar 200 "GET /riesgo/resumen" GET "/riesgo/resumen?granularidad=dia"
+contiene '"granularidad":"dia"'; contiene '"fecha_objetivo":"2026-02-05"'; contiene '"modelo":"BASELINE_PROMEDIO"'; contiene '"version":"dia-prueba"'
+contiene '"total":6'; contiene '"promedio":47.0'; contiene '"cambio_promedio":1.7'
+contiene '"MUY_ALTO":2'; contiene '"ALTO":1'; contiene '"MODERADO":1'; contiene '"BAJO":2'
+veces '"id_colonia"' 5; contiene '"colonia":"Colonia Prueba A"'; no_contiene "Colonia Prueba F"; contiene '"posicion_ranking":1'
+for prohibido in calle id_robo id_lote fila_origen eliminado domicilio hiperparametros; do no_contiene "$prohibido"; done
+llamar 200 "resumen de una fecha" GET "/riesgo/resumen?granularidad=dia&fecha_objetivo=2026-02-03"; contiene '"fecha_objetivo":"2026-02-03"'; contiene '"promedio":45.3'
+llamar 200 "resumen de la primera fecha: sin periodo anterior" GET "/riesgo/resumen?granularidad=dia&fecha_objetivo=2026-02-01"; contiene '"cambio_promedio":null'
+llamar 404 "resumen sin predicciones ese día" GET "/riesgo/resumen?granularidad=dia&fecha_objetivo=2026-03-01"; contiene "2026-03-01"
+llamar 404 "resumen de la granularidad sin modelo" GET "/riesgo/resumen?granularidad=semana"
+llamar 422 "resumen: granularidad inválida" GET "/riesgo/resumen?granularidad=mes"
+llamar 422 "resumen: pasos fuera de rango" GET "/riesgo/resumen?granularidad=dia&pasos=71"
+llamar 404 "resumen: sin predicciones a 2 pasos" GET "/riesgo/resumen?granularidad=dia&pasos=2"
 llamar 200 "GET /riesgo/ranking de una fecha" GET "/riesgo/ranking?granularidad=dia&fecha_objetivo=2026-02-03"; contiene '"score_riesgo":90'
 llamar 404 "GET /riesgo/ranking sin predicciones ese día" GET "/riesgo/ranking?granularidad=dia&fecha_objetivo=2026-03-01"; contiene "2026-03-01"; contiene "2026-02-01"; contiene "2026-02-05"
 llamar 404 "GET /riesgo/ranking de la granularidad sin modelo" GET "/riesgo/ranking?granularidad=semana"; contiene "semana"

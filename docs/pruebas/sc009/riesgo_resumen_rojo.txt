@@ -1,0 +1,31 @@
+FALLA GET /riesgo/resumen sin token: esperado 401, obtenido 404
+ok    GET /riesgo/resumen (404)
+FALLA   falta No hay un modelo activo en:
+-- /riesgo/resumen (SC-009 L2): conteo por nivel, promedio, top 5 y cambio contra el periodo anterior
+FALLA GET /riesgo/resumen: esperado 200, obtenido 404
+FALLA   falta "granularidad":"dia" en:
+FALLA   falta "fecha_objetivo":"2026-02-05" en:
+FALLA   falta "modelo":"BASELINE_PROMEDIO" en:
+FALLA   falta "version":"dia-prueba" en:
+FALLA   falta "total":6 en:
+FALLA   falta "promedio":47.0 en:
+FALLA   falta "cambio_promedio":1.7 en:
+FALLA   falta "MUY_ALTO":2 en:
+FALLA   falta "ALTO":1 en:
+FALLA   falta "MODERADO":1 en:
+FALLA   falta "BAJO":2 en:
+FALLA   "id_colonia" aparece 0 veces, esperado 5
+FALLA   falta "colonia":"Colonia Prueba A" en:
+FALLA   falta "posicion_ranking":1 en:
+FALLA resumen de una fecha: esperado 200, obtenido 404
+FALLA   falta "fecha_objetivo":"2026-02-03" en:
+FALLA   falta "promedio":45.3 en:
+FALLA resumen de la primera fecha: sin periodo anterior: esperado 200, obtenido 404
+FALLA   falta "cambio_promedio":null en:
+ok    resumen sin predicciones ese día (404)
+FALLA   falta 2026-03-01 en:
+ok    resumen de la granularidad sin modelo (404)
+FALLA resumen: granularidad inválida: esperado 422, obtenido 404
+FALLA resumen: pasos fuera de rango: esperado 422, obtenido 404
+ok    resumen: sin predicciones a 2 pasos (404)
+25 FALLAS

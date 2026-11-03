@@ -212,6 +212,20 @@ class MapaSalida(BaseModel):
     puntos: list[PuntoMapa]
 
 
+class ResumenSalida(BaseModel):
+    """Resumen del ranking de un periodo (SC-009): agregados por colonia, nunca por evento."""
+    granularidad: GranularidadRiesgo
+    pasos: int = 1
+    fecha_objetivo: date
+    modelo: str
+    version: str
+    total: int  # colonias con predicción ese periodo
+    promedio: float  # índice medio (0-100)
+    cambio_promedio: float | None  # contra el periodo anterior con predicciones; None si no hay
+    por_nivel: dict[NivelPrioridad, int]
+    top: list[ColoniaRiesgo]  # las 5 de mayor riesgo
+
+
 class ColoniaRiesgoDetalle(ColoniaRiesgo):
     granularidad: GranularidadRiesgo
     pasos: int = 1

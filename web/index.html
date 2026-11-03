@@ -2,8 +2,6 @@
 <meta charset="utf-8">
 <meta content="width=device-width, initial-scale=1.0" name="viewport">
 <title>Mapa de riesgo estimado de robos reportados — León, Guanajuato</title>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
 <style>
 @layer base {
   html, body { margin: 0; padding: 0; }
@@ -19,10 +17,25 @@
 .separador:hover > span, .separador:focus-visible > span, .arrastrando .separador > span { background: #1F4B7A; }
 .separador:focus-visible { outline: none; }
 .vertical-text { writing-mode: vertical-rl; transform: rotate(180deg); }
-.punto-colonia { transition: r 0.15s ease, stroke-width 0.15s ease; cursor: pointer; }
-.punto-colonia:hover { stroke: #172033 !important; stroke-width: 3px !important; }
+[data-vista="general"] #explainabilityPanel, [data-vista="general"] #separadorDetalle { display: none !important; }
+[data-vista="colonia"] #coloniasRankingPanel, [data-vista="colonia"] #separadorRanking { display: none !important; }
+.sem-encabezado { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 10px; font-weight: 700; color: #5B6472; margin-bottom: 2px; }
+.sem-fila { display: grid; grid-template-columns: repeat(7, 1fr); border-radius: 8px; border: 1px solid transparent; }
+.sem-fila:not(.sem-no):hover, .sem-fila:not(.sem-no):focus-within { background: #E9F1F8; border-color: #1F4B7A; }
+.sem-fila.sel, .sem-fila.sel:hover, .sem-fila.sel:focus-within { background: #1F4B7A; border-color: #1F4B7A; }
+.sem-fila.sel .sem-dia { color: #fff; }
+.sem-fila.sem-no { opacity: 0.35; }
+.sem-dia { height: 28px; font-size: 12px; font-weight: 600; background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
+.sem-dia:disabled { cursor: not-allowed; }
+.sem-dia.fuera { opacity: 0.5; font-weight: 400; }
+.sem-dia:focus-visible { outline: 2px solid #172033; outline-offset: -2px; }
+.sem-nav { display: inline-flex; padding: 2px; border-radius: 6px; border: 0; background: transparent; cursor: pointer; }
+.sem-nav:hover { background: #F3F4F6; }
+.etiqueta-colonia { font: 600 11px "Plus Jakarta Sans", sans-serif; color: #172033; padding: 2px 6px; }
 </style>
-<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="vendor/leaflet/leaflet.css" rel="stylesheet">
+<link href="css/compartido.css" rel="stylesheet">
+<script src="vendor/tailwind.js"></script>
 <script id="tailwind-config">
 tailwind.config = {
   darkMode: "class",
@@ -75,6 +88,7 @@ tailwind.config = {
 </div>
 <!-- Controles de periodo, fecha y metodología -->
 <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+<button class="btn-encabezado hidden" id="btnVolverGeneral" type="button"><span class="material-symbols-outlined">arrow_back</span><span>Volver al dashboard general</span></button>
 <div aria-label="Granularidad del riesgo" class="inline-flex p-0.5 bg-black/20 rounded-lg border border-white/15 text-xs font-semibold" id="periodSelectorGroup" role="group">
 <button class="period-btn px-2.5 py-1 rounded-md bg-white text-[#1F4B7A] shadow-xs transition-colors font-bold disabled:opacity-40 disabled:cursor-not-allowed" data-period="dia" type="button">Día</button>
 <button class="period-btn px-2.5 py-1 rounded-md text-white/80 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed" data-period="semana" type="button">Semana</button>
@@ -82,14 +96,24 @@ tailwind.config = {
 <label class="flex items-center gap-1.5 bg-white/10 border border-white/20 px-3 py-1 rounded-lg text-xs font-medium text-white shadow-xs hover:bg-white/15 transition-colors" for="fechaObjetivo" id="etiquetaFecha">
 <span class="material-symbols-outlined text-white/90 text-base">calendar_month</span>
 <input class="bg-transparent border-none p-0 text-xs text-white focus:ring-0 [color-scheme:dark]" id="fechaObjetivo" type="date">
-<select class="hidden bg-transparent border-none p-0 pr-5 text-xs text-white focus:ring-0 [color-scheme:dark] max-w-[17rem]" id="semanaObjetivo" aria-label="Semana (de lunes a domingo)"></select>
 </label>
-<button class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/25 bg-white/15 text-white hover:bg-white/20 transition-colors text-xs font-semibold shadow-xs" id="btnOpenMethodology" type="button">
-<span class="material-symbols-outlined text-base text-white/90">info</span>
+<!-- Semana: calendario que marca de lunes a domingo (js/calendario.js) -->
+<div class="relative hidden" id="calendarioSemana">
+<button aria-expanded="false" aria-haspopup="dialog" class="flex items-center gap-1.5 bg-white/10 border border-white/20 px-3 py-1 rounded-lg text-xs font-medium text-white shadow-xs hover:bg-white/15 transition-colors disabled:opacity-40" id="btnCalendarioSemana" type="button">
+<span class="material-symbols-outlined text-white/90 text-base">calendar_month</span><span id="textoSemana">Sin predicciones</span>
+</button>
+<div aria-label="Elegir semana (lunes a domingo)" class="hidden absolute right-0 top-full mt-2 z-50 w-72 bg-white text-charcoal rounded-xl border border-card-border shadow-lg p-3" id="popoverSemana" role="dialog"></div>
+</div>
+<button class="btn-encabezado" id="btnOpenMethodology" type="button">
+<span class="material-symbols-outlined">info</span>
 <span>Cómo interpretar el mapa</span>
 </button>
-<a class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/25 bg-white/15 text-white hover:bg-white/20 transition-colors text-xs font-semibold shadow-xs" href="accidentes.html">
-<span class="material-symbols-outlined text-base text-white/90">receipt_long</span>
+<button class="btn-encabezado hidden" id="btnCompararModelos" type="button">
+<span class="material-symbols-outlined">compare_arrows</span>
+<span>Comparar modelos</span>
+</button>
+<a class="btn-encabezado" href="accidentes.html">
+<span class="material-symbols-outlined">receipt_long</span>
 <span>Listado de accidentes</span>
 </a>
 <div class="flex items-center gap-2" id="sesionUsuario"></div>
@@ -102,8 +126,11 @@ tailwind.config = {
 <div class="max-w-[1920px] mx-auto text-xs text-charcoal" id="fichaCuerpo">Cargando el modelo activo…</div>
 </div>
 
+<!-- DASHBOARD GENERAL: resumen del ranking del periodo (GET /riesgo/resumen); solo en la vista general -->
+<section aria-label="Resumen del riesgo estimado" class="hidden w-full bg-[#FAFBFB] border-b border-card-border px-4 lg:px-6 py-3" id="resumenGeneral"></section>
+
 <!-- CONTENEDOR PRINCIPAL DE 3 PANELES -->
-<main class="w-full flex-1 max-w-[1920px] mx-auto p-3.5 sm:p-5 flex flex-col lg:flex-row gap-4 items-stretch" id="layoutPrincipal" style="--w-ranking:350px;--w-detalle:440px">
+<main class="w-full flex-1 max-w-[1920px] mx-auto p-3.5 sm:p-5 flex flex-col lg:flex-row gap-4 items-stretch" data-vista="general" id="layoutPrincipal" style="--w-ranking:350px;--w-detalle:440px">
 <!-- PANEL IZQUIERDO: ranking -->
 <section class="bg-card-bg rounded-xl border border-card-border shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col h-[840px] max-h-[840px] w-full lg:w-[var(--w-ranking)] shrink-0 overflow-hidden" id="coloniasRankingPanel">
 <div class="p-3.5 border-b border-card-border bg-[#FAFBFB]">
@@ -139,7 +166,7 @@ Colonias con mayor riesgo estimado
 <div class="flex flex-col h-full w-full relative" id="heatmapExpandedContent">
 <div class="absolute top-3.5 left-3.5 right-3.5 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
 <div class="pointer-events-auto bg-white/95 backdrop-blur-md px-3 py-1.5 rounded-xl shadow-xs border border-card-border text-xs font-semibold text-inst-blue">
-Riesgo estimado por el modelo · un punto por colonia
+Riesgo estimado por el modelo · un círculo por colonia
 </div>
 <div class="pointer-events-auto flex items-center gap-1.5">
 <button class="bg-white/95 backdrop-blur-md px-2.5 py-1.5 rounded-lg shadow-xs border border-card-border flex items-center gap-1 text-xs font-semibold text-charcoal hover:text-inst-blue hover:bg-white transition-colors" id="btnResetCompass" title="Ver todas las colonias" type="button">
@@ -168,20 +195,7 @@ Riesgo estimado por el modelo · un punto por colonia
 </div>
 <!-- Lienzo del mapa -->
 <div class="relative w-full h-full bg-[#FAF8F5] overflow-hidden select-none flex items-center justify-center" id="mapCanvasWrapper">
-<svg class="w-full h-full transition-transform duration-200 ease-out" id="leonMapSvg" preserveAspectRatio="xMidYMid meet" style="transform: scale(1);" viewBox="0 0 1000 900">
-<g opacity="0.4" stroke="#E2DDD5" stroke-width="0.7">
-<line stroke-dasharray="3 3" x1="100" x2="100" y1="0" y2="900"></line>
-<line stroke-dasharray="3 3" x1="300" x2="300" y1="0" y2="900"></line>
-<line stroke-dasharray="3 3" x1="500" x2="500" y1="0" y2="900"></line>
-<line stroke-dasharray="3 3" x1="700" x2="700" y1="0" y2="900"></line>
-<line stroke-dasharray="3 3" x1="900" x2="900" y1="0" y2="900"></line>
-<line stroke-dasharray="3 3" x1="0" x2="1000" y1="150" y2="150"></line>
-<line stroke-dasharray="3 3" x1="0" x2="1000" y1="350" y2="350"></line>
-<line stroke-dasharray="3 3" x1="0" x2="1000" y1="550" y2="550"></line>
-<line stroke-dasharray="3 3" x1="0" x2="1000" y1="750" y2="750"></line>
-</g>
-<g id="puntosColonias"></g>
-</svg>
+<div class="absolute inset-0 z-0" id="mapaLeaflet" role="application" aria-label="Mapa de colonias de León"></div>
 <!-- Estados de carga, vacío y error del mapa -->
 <div class="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-subtle hidden" id="mapEstado"></div>
 </div>
@@ -189,7 +203,7 @@ Riesgo estimado por el modelo · un punto por colonia
 <div class="absolute bottom-3.5 left-3.5 right-3.5 z-20 bg-white/95 backdrop-blur-md p-3 rounded-xl border border-card-border shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
 <div class="flex items-center gap-2">
 <span class="text-xs font-bold text-charcoal uppercase tracking-wider">Leyenda de riesgo:</span>
-<span class="text-[11px] text-subtle hidden lg:inline">Puntos por colonia, no hay cartografía validada</span>
+<span class="text-[11px] text-subtle hidden lg:inline">Círculos por colonia (tamaño = índice), no hay cartografía validada</span>
 </div>
 <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 w-full md:w-auto text-xs" id="leyendaNiveles"></div>
 </div>
@@ -246,6 +260,20 @@ Detalle de la colonia
 </section>
 </main>
 
+<!-- PANEL: comparación de modelos (GET /modelos; solo ANALISTA y ADMIN_DATOS) -->
+<div aria-labelledby="tituloPanelModelos" aria-modal="true" class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 hidden" id="panelModelos" role="dialog">
+<div class="bg-white rounded-xl max-w-4xl w-full border border-card-border shadow-xl overflow-hidden">
+<div class="p-4 border-b border-card-border flex items-center justify-between bg-[#FAFBFB]">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-inst-blue text-xl">compare_arrows</span>
+<h3 class="font-bold text-charcoal text-sm" id="tituloPanelModelos">Comparación de modelos</h3>
+</div>
+<button aria-label="Cerrar" class="text-subtle hover:text-charcoal p-1 rounded-md hover:bg-gray-100 transition-colors" id="btnCerrarModelos" type="button"><span class="material-symbols-outlined text-lg">close</span></button>
+</div>
+<div class="p-5 text-xs text-subtle flex flex-col gap-4 leading-relaxed max-h-[75vh] overflow-y-auto" id="cuerpoModelos"></div>
+</div>
+</div>
+
 <!-- MODAL: cómo interpretar el mapa -->
 <div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 hidden" id="methodologyModal">
 <div class="bg-white rounded-xl max-w-lg w-full border border-card-border shadow-xl overflow-hidden">
@@ -286,8 +314,11 @@ Detalle de la colonia
 </div>
 </div>
 
+<script src="vendor/leaflet/leaflet.js"></script>
 <script src="js/util.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/api.js"></script>
+<script src="js/calendario.js"></script>
+<script src="js/modelos.js"></script>
 <script src="js/dashboard.js"></script>
 </body></html>

@@ -1,0 +1,55 @@
+== Preparación: web_test y modelo de día activo
+== Páginas
+ok    GET /login.html (200)
+ok    GET /index.html (200)
+ok    GET /accidentes.html (200)
+== Assets locales: ninguna página pide recursos a un CDN
+ok    login.html sin CDN
+ok    index.html sin CDN
+ok    accidentes.html sin CDN
+ok    GET /vendor/tailwind.js (200)
+ok    GET /vendor/leaflet/leaflet.js (200)
+ok    GET /vendor/leaflet/leaflet.css (200)
+ok    GET /css/compartido.css (200)
+ok    vendor/tailwind.js sirve como javascript
+ok    vendor/leaflet/leaflet.css sirve como text/css
+ok    css/compartido.css sirve como text/css
+ok    GET /vendor/fonts/PlusJakartaSans.woff2 (200)
+ok    GET /vendor/fonts/MaterialSymbolsOutlined.woff2 (200)
+ok    vendor/fonts/MaterialSymbolsOutlined.woff2 se revalida siempre (sin caché vieja tras un despliegue)
+ok    css/compartido.css se revalida siempre (sin caché vieja tras un despliegue)
+ok    js/dashboard.js se revalida siempre (sin caché vieja tras un despliegue)
+ok    GET /Dockerfile no se sirve (404)
+ok    GET /nginx.conf no se sirve (404)
+ok    GET /nginx.test.conf no se sirve (404)
+== Marcadores del HTML (botón compartido, calendario, comparación, regreso, mapa)
+ok    botón compartido en index y accidentes
+ok    accidentes.html: Volver al modelo predictivo
+ok    index.html: calendarioSemana
+ok    index.html: panelModelos
+ok    index.html: btnVolverGeneral
+ok    index.html: resumenGeneral
+ok    index.html: mapaLeaflet
+ok    sin <select> de semana
+ok    párrafo ámbar reemplazado por la insignia
+ok    util.js: insigniaModelo
+== API que usa el front
+ok    resumen sin token (401)
+ok    MANDO: GET /riesgo/resumen (200)
+ok      contiene "modelo"
+ok      contiene "version"
+ok      contiene "fecha_objetivo"
+ok      contiene "total"
+ok      contiene "promedio"
+ok      contiene "por_nivel"
+ok      contiene "MUY_ALTO"
+ok      contiene "top"
+ok      contiene "cambio_promedio"
+ok    resumen de una fecha sin predicciones (404)
+ok    resumen de la granularidad sin modelo (404)
+ok    resumen con granularidad inválida (422)
+ok    MANDO no ve la comparación de modelos (403)
+ok    ANALISTA: GET /modelos (200)
+ok      contiene "juegos"
+
+TODO OK
