@@ -1,6 +1,6 @@
 # Protocolo de validación
 
-Cómo se separan los datos y cómo se mide un baseline o un modelo. Estado: **plan con pruebas escritas (fallan hasta implementar `baseline.py` y `evaluar.py`)**. Sustituye las 3 ventanas al final de la serie de D12 (ver D19 en `decisiones.md`). Falta decidir cómo desempatar (sección 4).
+Cómo se separan los datos y cómo se mide un baseline o un modelo. Estado: **implementado** en `pipeline/pipeline/baseline.py` y `evaluar.py` (D19 en `decisiones.md`, que sustituye las 3 ventanas al final de la serie de D12). Los baselines ya se corrieron en validación (sección 7); la prueba sigue sin tocarse.
 
 ## 1. Periodos
 
@@ -55,7 +55,7 @@ Con la etiqueta vigente (D17) todos los días de entrenamiento y validación tie
 
 **PR-AUC global.** Área bajo la curva precisión-recall con todas las filas del conjunto juntas (precisión media). Los puntajes iguales los trata como un solo escalón, así que no depende del desempate.
 
-## 4. Desempatar puntajes iguales (decisión pendiente)
+## 4. Desempatar puntajes iguales
 
 Con la media móvil, los puntajes se repiten mucho: la mayoría de las colonias tiene 0 o pocos robos en 28 días. Con el baseline `media_movil` en validación, **el empate cruza el corte de K en casi todos los periodos**:
 
@@ -75,15 +75,40 @@ Cómo se desempata cambia Recall@K y Precision@K de forma visible. Opciones:
 | D. Entran todos los empatados | Si el empate cruza el corte, se incluyen todos y el K efectivo crece. | Sin arbitrariedad. | K deja de ser fijo: el recall se infla y la precisión se diluye, y los métodos no se comparan con el mismo K. |
 | E. Valor esperado del azar | Se calculan las métricas promediando todos los desempates posibles: con un grupo de m colonias, p positivas y s lugares libres, aciertos esperados = s·p/m. | Exacto, sin semilla ni ruido, y equivale a la media de infinitos desempates al azar. | No produce una lista concreta de colonias, solo las métricas; para mostrar un ranking hay que usar A. |
 
-Mi recomendación: **E para medir** (métricas exactas y comparables) y **A para mostrar** un ranking (con la semilla fija). Hasta que elijas, las pruebas de métricas usan puntajes sin empates.
+**Decisión: E para medir y A para mostrar.** `metricas_por_periodo` calcula los aciertos esperados (s·p/m) y no depende del orden de las filas ni de la semilla; `ranking` produce la lista que se muestra, con desempate al azar y semilla fija (`baseline.aleatorio`). Una prueba comprueba que el valor esperado coincide con el promedio de 4,000 desempates al azar.
 
-## 5. Pruebas escritas (fallan hoy)
+## 5. Pruebas (`tests/test_evaluar.py` y `tests/test_baseline.py`; escritas primero)
 
-- `tests/test_evaluar.py`: periodos por conjunto y sin traslape (día y semana, con las 2 semanas descartadas); un día con 3 positivos y K = 2 (recall 2/3, precision 1); varios K; promedio por día con exclusión de los días sin positivos; resumen por mes; umbral que maximiza el F1 (caso con resultado conocido, F1 = 6/7) y su aplicación a otros datos; PR-AUC con valor conocido; ninguna fila de 2026 llega a un candidato; `evaluar` se niega a usar la prueba.
-- `tests/test_baseline.py`: media móvil, promedio del mismo día de la semana calculado a mano, aleatorio reproducible y sin empates dentro de un periodo, cambia con la semilla; ninguno de los baselines usa datos de D ni posteriores (se cambia o borra D y lo posterior).
+- Evaluación: periodos por conjunto y sin traslape (día y semana, con las 2 semanas descartadas); un día con 3 positivos y K = 2 (recall 2/3, precision 1); varios K; promedio por día con exclusión de los días sin positivos; resumen por mes; umbral que maximiza el F1 (caso con resultado conocido, F1 = 6/7) y su aplicación a otros datos; PR-AUC con valor conocido; ninguna fila de 2026 llega a un candidato; `evaluar` se niega a usar la prueba.
+- Baselines: media móvil, promedio del mismo día de la semana calculado a mano, aleatorio reproducible y sin empates dentro de un periodo, cambia con la semilla; ninguno de los baselines usa datos de D ni posteriores (se cambia o borra D y lo posterior).
+
+- Empates: el valor esperado reparte los lugares del corte (K = 2, 5, 6 y 7 con aciertos conocidos), no depende del orden ni de la semilla, y coincide con la simulación; el ranking para mostrar es reproducible y cambia con la semilla.
 
 ## 6. Pendientes
 
-- Elegir el desempate (sección 4) y el baseline semanal equivalente al del mismo día de la semana.
-- Implementar `baseline.py` y `evaluar.py`; correr el protocolo en validación para los tres baselines.
+- El baseline semanal equivalente al del mismo día de la semana (propuesta: promedio de las 8 semanas anteriores).
+- Modelos candidatos (`modelos.py`) evaluados con este mismo protocolo.
 - La prueba (2026) se mide una sola vez, al final, con el modelo y el umbral ya elegidos en validación.
+
+## 7. Resultados de los baselines en validación (2025)
+
+Panel con corte 2026-08-31; entrenamiento 2020 a 2024; etiqueta D17. Los 365 días y las 51 semanas tienen positivos: no se excluye ninguno. K se mide con el valor esperado del desempate. El umbral de F1 se eligió en validación.
+
+**Día (365 días)**
+
+| Baseline | Recall@10 | Precision@10 | Recall@20 | Precision@20 | Recall@50 | Precision@50 | F1 | Umbral | PR-AUC |
+|---|---|---|---|---|---|---|---|---|---|
+| `media_movil` (28 días) | 0.083 | 0.125 | 0.139 | 0.106 | 0.254 | 0.078 | 0.120 | 0.143 | 0.051 |
+| `mismo_dia_semana` (8 semanas) | 0.059 | 0.090 | 0.098 | 0.076 | 0.184 | 0.057 | 0.088 | 0.250 | 0.031 |
+| `aleatorio` | 0.011 | 0.017 | 0.021 | 0.016 | 0.053 | 0.017 | 0.034 | 0.005 | 0.017 |
+
+**Semana (51 semanas)**
+
+| Baseline | Recall@10 | Precision@10 | Recall@20 | Precision@20 | Recall@50 | Precision@50 | F1 | Umbral | PR-AUC |
+|---|---|---|---|---|---|---|---|---|---|
+| `media_movil` (4 semanas) | 0.090 | 0.474 | 0.150 | 0.419 | 0.274 | 0.328 | 0.296 | 0.500 | 0.202 |
+| `aleatorio` | 0.008 | 0.069 | 0.017 | 0.079 | 0.042 | 0.083 | 0.157 | 0.007 | 0.085 |
+
+- **El aleatorio cuadra con lo esperado:** su recall@K es casi K entre las 973 colonias (0.021 para K = 20) y su precisión es la tasa de positivos del periodo (1.7 % por día), lo que valida el cálculo del valor esperado.
+- **La media móvil supera con claridad al aleatorio** y al promedio del mismo día de la semana. Es la referencia que los modelos tendrán que superar.
+- **Por mes (día, `media_movil`, Recall@20):** va de 0.073 en abril de 2025 a 0.249 en febrero; el desempeño del baseline cambia mucho de un mes a otro (la tabla completa por mes sale con `python -m pipeline.evaluar --granularidad dia`).

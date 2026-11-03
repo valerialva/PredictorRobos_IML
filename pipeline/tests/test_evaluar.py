@@ -145,3 +145,54 @@ def test_evaluar_reporta_resumen_por_mes_umbral_f1_y_pr_auc_por_candidato(granul
     assert {"recall_at_10", "recall_at_20", "recall_at_50", "precision_at_10", "precision_at_20", "precision_at_50"} <= set(r["resumen"])
     assert r["por_mes"].index.tolist()[0] == "2025-01" and len(r["por_mes"]) == 12
     assert 0 <= r["f1"] <= 1 and 0 <= r["pr_auc"] <= 1 and r["umbral"] is not None
+
+
+# ---------- empates: E para medir (valor esperado), A para mostrar (azar con semilla) ----------
+PUNTAJES_EMPATADOS = [3, 3, 3, 3, 2, 2, 1, 1, 1, 1]  # tres grupos de empate de 4, 2 y 4 colonias
+
+
+def con_empates(positivos: list[int], fecha: str = "2026-01-05") -> pd.DataFrame:
+    return pd.DataFrame({"periodo": pd.Timestamp(fecha), "id_colonia": range(10), "puntaje": [float(p) for p in PUNTAJES_EMPATADOS],
+                         "etiqueta": [int(c in positivos) for c in range(10)]})
+
+
+@pytest.mark.parametrize("k,aciertos", [(2, 0.5), (5, 1.0), (6, 1.0), (7, 1.25)])
+def test_el_valor_esperado_reparte_los_lugares_del_corte_entre_los_empatados(k: int, aciertos: float) -> None:
+    # Positivos: la colonia 0 (grupo de puntaje 3, de 4) y la colonia 6 (grupo de puntaje 1, de 4).
+    # K=2: 2 lugares en un grupo de 4 con 1 positivo -> 2*1/4 = 0.5 aciertos esperados.
+    # K=5: el grupo de 4 entra completo (1 acierto) y queda 1 lugar en el grupo de 2 sin positivos -> 1.0.
+    # K=7: grupo de 4 (1) + grupo de 2 (0) + 1 lugar en el último grupo de 4 con 1 positivo -> 1 + 1/4.
+    m = ev.metricas_por_periodo(con_empates([0, 6]), ks=(k,)).iloc[0]
+    assert m[f"precision_at_{k}"] == pytest.approx(aciertos / k)
+    assert m[f"recall_at_{k}"] == pytest.approx(aciertos / 2)
+
+
+def test_las_metricas_no_dependen_del_orden_de_las_filas_ni_de_la_semilla(monkeypatch: pytest.MonkeyPatch) -> None:
+    datos = con_empates([0, 6])
+    base = ev.metricas_por_periodo(datos, ks=(2, 7))
+    barajado = datos.sample(frac=1, random_state=3)
+    monkeypatch.setattr(config, "SEMILLA", config.SEMILLA + 5)
+    pd.testing.assert_frame_equal(base, ev.metricas_por_periodo(barajado, ks=(2, 7)))
+
+
+def test_el_valor_esperado_coincide_con_el_promedio_de_muchos_desempates_al_azar() -> None:
+    datos = con_empates([0, 6])
+    rng = np.random.default_rng(1)
+    simulados = []
+    for _ in range(4000):
+        orden = np.lexsort((rng.random(10), -datos["puntaje"].to_numpy()))  # puntaje descendente, empates al azar
+        simulados.append(datos["etiqueta"].to_numpy()[orden][:7].sum())
+    esperado = ev.metricas_por_periodo(datos, ks=(7,)).iloc[0]["precision_at_7"] * 7
+    assert np.mean(simulados) == pytest.approx(esperado, abs=0.05)
+
+
+def test_ranking_para_mostrar_desempata_al_azar_con_semilla_fija(monkeypatch: pytest.MonkeyPatch) -> None:
+    datos = pd.concat([con_empates([0, 6], "2026-01-05"), con_empates([0, 6], "2026-01-06")])
+    r = ev.ranking(datos, "dia")
+    for _, g in r.groupby("periodo"):
+        assert g["puntaje"].is_monotonic_decreasing and g["posicion"].tolist() == list(range(1, 11))
+    pd.testing.assert_frame_equal(r, ev.ranking(datos.sample(frac=1, random_state=7), "dia"))  # no depende del orden de entrada
+    primeros = {tuple(g["id_colonia"].iloc[:4]) for _, g in r.groupby("periodo")}
+    assert all(set(p) == {0, 1, 2, 3} for p in primeros)  # los 4 del puntaje 3 van primero, en algún orden
+    monkeypatch.setattr(config, "SEMILLA", config.SEMILLA + 1)
+    assert not r["id_colonia"].equals(ev.ranking(datos, "dia")["id_colonia"])
