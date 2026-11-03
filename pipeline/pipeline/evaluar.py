@@ -21,20 +21,33 @@ from .variables import columnas_variables, construir_variables, descartar_sin_hi
 
 # Un candidato recibe (entrenamiento, evaluado) y devuelve el puntaje de cada fila evaluada (más alto = más riesgo).
 Candidato = Callable[[pd.DataFrame, pd.DataFrame], pd.Series]
-CONJUNTOS = {"entrenamiento": config.ENTRENAMIENTO, "validacion": config.VALIDACION, "prueba": config.PRUEBA}
 
 
-def particion(periodos: pd.Series, granularidad: str) -> pd.Series:
+def particion(periodos: pd.Series, granularidad: str, corte: str | None = None) -> pd.Series:
     """Conjunto de cada periodo según su fecha: el día, o el lunes de la semana (una semana pertenece al periodo en que cae su lunes).
 
     Cada periodo cae en un solo conjunto, así que no se traslapan. Una semana que cruza el límite entre dos
-    conjuntos cuenta completa en el de su lunes, aunque sus últimos días sean ya del siguiente.
+    conjuntos cuenta completa en el de su lunes, aunque sus últimos días sean ya del siguiente. La prueba llega hasta `corte` (D23) o, sin él, hasta el último periodo.
     """
     config.validar_granularidad(granularidad)
     etiquetas = pd.Series("descartado", index=periodos.index)  # solo lo anterior a 2020
-    for nombre, (inicio, fin) in CONJUNTOS.items():
+    fin_prueba = str(corte) if corte else periodos.max()
+    conjuntos = {"entrenamiento": config.ENTRENAMIENTO, "validacion": config.VALIDACION, "prueba": (config.PRUEBA_INICIO, fin_prueba)}
+    for nombre, (inicio, fin) in conjuntos.items():
         etiquetas[(periodos >= pd.Timestamp(inicio)) & (periodos <= pd.Timestamp(fin))] = nombre
     return etiquetas
+
+
+def colonias_conocidas(datos: pd.DataFrame, hasta: str) -> set[int]:
+    """R18 (D24): las colonias con al menos un robo hasta `hasta` (con `semana`, hasta el lunes de la semana). El universo de cada
+    medición es el que se conocía al terminar su entrenamiento: una colonia que aparece después no entra a la malla ni al ranking."""
+    visto = datos[(datos["periodo"] <= pd.Timestamp(hasta)) & (datos["robos"] > 0)]
+    return set(visto["id_colonia"])
+
+
+def en_universo(datos: pd.DataFrame, historia: pd.DataFrame, hasta: str) -> pd.DataFrame:
+    """Las filas de `datos` cuya colonia ya tenía robos en `historia` hasta `hasta`."""
+    return datos[datos["id_colonia"].isin(colonias_conocidas(historia, hasta))]
 
 
 def metricas_por_periodo(datos: pd.DataFrame, ks: tuple[int, ...] = config.KS) -> pd.DataFrame:
@@ -137,8 +150,9 @@ def evaluar(variables: pd.DataFrame, granularidad: str, candidatos: dict[str, Ca
     if conjunto != "validacion":
         raise ValueError(f"conjunto desconocido: {conjunto!r}; solo se evalúa en validación")
     etiquetas = particion(variables["periodo"], granularidad)
-    entrenamiento = variables[etiquetas == "entrenamiento"].dropna(subset=columnas_variables(granularidad))
-    evaluado = variables[etiquetas == "validacion"]  # ninguna fila de la prueba llega a un candidato
+    conocidas = colonias_conocidas(variables, config.ENTRENAMIENTO[1])  # R18: solo las colonias conocidas al terminar el entrenamiento
+    entrenamiento = variables[(etiquetas == "entrenamiento") & variables["id_colonia"].isin(conocidas)].dropna(subset=columnas_variables(granularidad))
+    evaluado = variables[(etiquetas == "validacion") & variables["id_colonia"].isin(conocidas)]  # ninguna fila de la prueba llega a un candidato
     resultados = {}
     for nombre, candidato in candidatos.items():
         datos = evaluado[["periodo", "id_colonia", "etiqueta"]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
@@ -153,8 +167,9 @@ def evaluar_prueba(variables: pd.DataFrame, granularidad: str, candidatos: dict[
     if not confirmado:
         raise ValueError("la prueba se mide una sola vez: pasa confirmado=True cuando el modelo y el umbral ya estén elegidos")
     etiquetas = particion(variables["periodo"], granularidad)
-    entrenamiento = variables[etiquetas.isin(["entrenamiento", "validacion"])].dropna(subset=columnas_variables(granularidad))
-    evaluado = variables[etiquetas == "prueba"]
+    conocidas = colonias_conocidas(variables, config.VALIDACION[1])  # R18: las conocidas al terminar el entrenamiento final
+    entrenamiento = variables[etiquetas.isin(["entrenamiento", "validacion"]) & variables["id_colonia"].isin(conocidas)].dropna(subset=columnas_variables(granularidad))
+    evaluado = variables[(etiquetas == "prueba") & variables["id_colonia"].isin(conocidas)]
     resultados = {}
     for nombre, candidato in candidatos.items():
         datos = evaluado[["periodo", "id_colonia", "etiqueta"]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())

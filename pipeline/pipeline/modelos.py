@@ -163,7 +163,7 @@ def correr(variables: pd.DataFrame, granularidad: str, hash_dataset: str) -> dic
     mejor = max(NOMBRES, key=lambda n: ev.promedio_recall(resultados[n]))
     registro = busqueda[mejor].iloc[0]["registro"]
     etiquetas = ev.particion(variables["periodo"], granularidad)
-    importancia = importancia_permutacion(registro["predecir"], variables[etiquetas == "validacion"], granularidad)
+    importancia = importancia_permutacion(registro["predecir"], ev.en_universo(variables[etiquetas == "validacion"], variables, config.ENTRENAMIENTO[1]), granularidad)
     config.ARTEFACTOS.mkdir(parents=True, exist_ok=True)
     joblib.dump(registro["estimador"], ruta_artefacto(config.ARTEFACTOS, granularidad, mejor, hash_dataset, busqueda[mejor].iloc[0]["parametros"]))
     return {"resultados": resultados, "reglas": reglas, "importancia": importancia, "mejor": mejor, "oficial": oficial,

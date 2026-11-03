@@ -179,6 +179,7 @@ def ejecutar(conexion: Connection, panel: pd.DataFrame, granularidad: str, ofici
     variables = descartar_sin_historia(bl.agregar_baselines(construir_variables(panel, g), panel, g), g)[0]
     futuro = bl.agregar_baselines(construir_variables(ampliado, g), ampliado, g)
     futuro = futuro[futuro["periodo"].isin(periodos_a_predecir(ampliado, g))]
+    futuro = ev.en_universo(futuro, variables, config.VALIDACION[1])  # R18 (D24): el universo del entrenamiento final; las colonias nuevas no entran
     existente = leer_version(conexion, algoritmo, version)
     if existente is None:  # R16: versiones registradas con el hash anterior (panel etiquetado, sin nombres de columna), p. ej. la 34 y la 35
         anterior = identificador(hash_panel_v1(panel), nombre, parametros, g)
@@ -201,7 +202,7 @@ def ejecutar(conexion: Connection, panel: pd.DataFrame, granularidad: str, ofici
                 "hiperparametros": {"parametros": parametros, "semilla": config.SEMILLA, "hash_dataset": hash_dataset, "hash_algoritmo": HASH_ALGORITMO,
                                     "periodo_entrenamiento": list(final.get("periodo_entrenamiento", [])),
                                     "tiempo_entrenamiento_s": final.get("tiempo_entrenamiento_s")},
-                "periodo_eval_inicio": config.PRUEBA[0], "periodo_eval_fin": config.PRUEBA[1], "k_evaluacion": k,
+                "periodo_eval_inicio": config.PRUEBA_INICIO, "periodo_eval_fin": str(corte), "k_evaluacion": k,
                 "recall_at_k": float(prueba[nombre]["resumen"][f"recall_at_{k}"]), "precision_at_k": float(prueba[nombre]["resumen"][f"precision_at_{k}"]),
                 "f1_score": float(prueba[nombre]["f1"]), "pr_auc": float(prueba[nombre]["pr_auc"]),
                 "supera_baseline": regla["cumple"] if regla else None, "fecha_corte_datos": str(corte),
@@ -213,7 +214,7 @@ def ejecutar(conexion: Connection, panel: pd.DataFrame, granularidad: str, ofici
     else:  # ya existe y ya se midió: se reutiliza; el modelo se vuelve a entrenar solo para puntuar el periodo siguiente
         id_version, creada = existente["id_version_modelo"], False
         etiquetas = ev.particion(variables["periodo"], g)
-        entrenamiento = variables[etiquetas.isin(["entrenamiento", "validacion"])].dropna(subset=modelos.columnas_modelo(g))
+        entrenamiento = ev.en_universo(variables[etiquetas.isin(["entrenamiento", "validacion"])], variables, config.VALIDACION[1]).dropna(subset=modelos.columnas_modelo(g))
         puntaje = _candidato(nombre, g, parametros, final)(entrenamiento, futuro)
         puntaje = pd.Series(np.asarray(puntaje), index=futuro.index)
 

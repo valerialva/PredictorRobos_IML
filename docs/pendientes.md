@@ -37,7 +37,7 @@ Contenido: [1. Riesgos](#1-riesgos-detectados) · [2. Errores](#2-errores-que-no
 | R15 | ~~Pruebas del pipeline contra la BD real: 3 fallan~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
 | R16 | ~~El hash del dataset no coincide entre módulos~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
 | R17 | ~~La prueba (2026) se mide una vez por versión, no globalmente~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
-| R18 | El universo de colonias usa todo el historial, incluida la prueba | Baja | Razonado; documentado en D8, se corrige en el SC-008 |
+| R18 | El universo de colonias usa todo el historial, incluida la prueba | Baja | Corregido en el SC-008 (L2, D24); falta la verificación contra el stack real con datos de septiembre |
 | R19 | ~~Semilla y hash no quedan en todos los resultados del pipeline~~ | ~~Baja~~ | **Resuelto el 2026-11-03** (SC-007) |
 | R20 | Menores del pipeline (SQL con f-string y permisos resueltos el 2026-11-03; quedan el texto fijo del reporte, el F1 optimista, el frame de `evaluar` y la validación de `config`) | Baja | Parcial |
 
