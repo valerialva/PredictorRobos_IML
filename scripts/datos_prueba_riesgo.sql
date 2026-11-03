@@ -48,3 +48,12 @@ FROM (VALUES ('Colonia Prueba A', '2026-01-10', 'CASA_HABITACION', false), ('Col
              ('Colonia Prueba B', '2026-02-04', 'NEGOCIO', false)) AS r(colonia, fecha, tipo, eliminado)
 JOIN colonia c ON c.nombre_oficial = r.colonia
 JOIN tipo_robo t ON t.clave = r.tipo;
+
+-- Relleno para pytest del pipeline (R15): 40 colonias con un robo vigente cada una, para que v_accidentes_activos traiga más colonias que K (20 o 50).
+-- Van sin predicciones y fuera de todo rango que consulte este script (2020-01-02), así que no cambian los resultados de las pruebas de riesgo.
+INSERT INTO colonia (nombre_oficial, nombre_normalizado, latitud, longitud)
+SELECT format('Colonia Relleno %s', lpad(n::text, 2, '0')), format('colonia relleno %s', lpad(n::text, 2, '0')), 21.20 + n * 0.001, -101.70 - n * 0.001
+FROM generate_series(1, 40) AS n;
+INSERT INTO robo_reportado (id_tipo_robo, id_colonia, fecha_hecho, forma_accion, estado_colonia, origen)
+SELECT (SELECT id_tipo_robo FROM tipo_robo ORDER BY id_tipo_robo LIMIT 1), c.id_colonia, '2020-01-02', 'SIN_VIOLENCIA', 'VALIDADA', 'ENCUESTA'
+FROM colonia c WHERE c.nombre_oficial LIKE 'Colonia Relleno %';

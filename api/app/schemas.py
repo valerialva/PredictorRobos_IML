@@ -1,5 +1,5 @@
 """Esquemas Pydantic: entrada (extra="forbid", RN3) y salida separadas. Nombres como en la BD."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from typing import Annotated, Any, ClassVar, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -87,14 +87,28 @@ class TipoRoboSalida(Salida):
 
 
 # ---------- Accidentes (robo_reportado) ----------
-def _fecha_valida(valor: date | None) -> date | None:
+# León está en hora central de México, UTC-6 todo el año: el país abolió el horario de verano en 2022.
+# Fijo con timedelta (sin tzdata ni zoneinfo, que no vienen en la imagen); si volviera el horario de verano, cambiar a zoneinfo.
+ZONA_MX = timezone(timedelta(hours=-6))
+
+
+def hoy_mx(ahora: datetime | None = None) -> date:
+    """Fecha de hoy en México; `ahora` (con zona) permite fijar el reloj en las pruebas."""
+    return (ahora or datetime.now(timezone.utc)).astimezone(ZONA_MX).date()
+
+
+def fecha_valida_en(valor: date | None, ahora: datetime | None = None) -> date | None:
     if valor is None:
         return valor
-    if valor > date.today():
+    if valor > hoy_mx(ahora):  # R10: con date.today() (UTC) entre las 18:00 y las 24:00 locales ya era «mañana»
         raise ValueError("no puede ser una fecha futura.")
     if valor < date(2020, 1, 1):
         raise ValueError("no puede ser anterior a 2020-01-01.")
     return valor
+
+
+def _fecha_valida(valor: date | None) -> date | None:  # pydantic trata un 2.º parámetro como `info`: se envuelve sin él
+    return fecha_valida_en(valor)
 
 
 class AccidenteCrear(Entrada):
@@ -241,6 +255,11 @@ class ModelosActivosSalida(BaseModel):
 class LoginEntrada(Entrada):
     correo: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)
+
+
+class CambiarPasswordEntrada(Entrada):
+    password_actual: str = Field(min_length=1, max_length=128)
+    password_nueva: str = Field(min_length=8, max_length=128)
 
 
 class UsuarioSalida(Salida):

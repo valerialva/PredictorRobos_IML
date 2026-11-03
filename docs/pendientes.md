@@ -1,6 +1,6 @@
 # Pendientes, riesgos y errores
 
-Estado al 2 de noviembre de 2026, sobre la rama `feat/sc-005-riesgo-real` (`e8531a5`) con el stack local levantado (`docker compose up`: `web`, `api`, `db`). Los comandos usan `http://localhost:8080` (nginx) y `curl`. Actualizado tras la revisión del pipeline (R15–R20) y la verificación contra el stack real.
+Estado al 3 de noviembre de 2026, sobre la rama `feat/sc-007-saneamiento` (desde `feat/sc-005-riesgo-real`; SC-007 resuelve R9, R10, R12–R17, R19 y la parte de seguridad de R20; evidencia en [saneamiento_evidencia.md](saneamiento_evidencia.md)) con el stack local levantado (`docker compose up`: `web`, `api`, `db`). Los comandos usan `http://localhost:8080` (nginx) y `curl`. Actualizado tras la revisión del pipeline (R15–R20) y la verificación contra el stack real.
 
 **Autenticación en los comandos (desde el 2026-11-02):** todas las rutas, salvo `/auth/login` y `/health`, exigen token. Los comandos que llevan `-H "$AUTH"` suponen esto, con la contraseña con que se cargó el seed (`SEED_PASSWORD`; si no se definió, el valor por defecto de `api/app/seed.py`):
 
@@ -28,18 +28,18 @@ Contenido: [1. Riesgos](#1-riesgos-detectados) · [2. Errores](#2-errores-que-no
 | R6 | ~~Caché del navegador sirve JS viejo~~ | ~~Media~~ | **Resuelto el 2026-11-02** (`Cache-Control: no-cache`) |
 | R7 | El front depende de CDN externos | Media | Verificado |
 | R8 | Calidad del catálogo de colonias | Media | Verificado |
-| R9 | Recrear `web` deja la API caída unos segundos | Media | Verificado (causa sin confirmar) |
-| R10 | Validación de «fecha futura» con zona horaria distinta | Baja | Razonado |
+| R9 | ~~Recrear `web` deja la API caída unos segundos~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
+| R10 | ~~Validación de «fecha futura» con zona horaria distinta~~ | ~~Baja~~ | **Resuelto el 2026-11-03** (SC-007) |
 | R11 | Timeout de 15 s del front | Baja | Medido |
-| R12 | Sin límite de intentos de inicio de sesión | Media | Verificado (nuevo, 2026-11-02) |
-| R13 | Los usuarios del seed usan una contraseña por defecto | Media | Verificado (nuevo, 2026-11-02) |
-| R14 | Token en `sessionStorage` y sin revocación al cerrar sesión | Baja | Razonado (nuevo, 2026-11-02) |
-| R15 | Pruebas del pipeline contra la BD real: 3 fallan | Media | Verificado (nuevo, 2026-11-02) |
-| R16 | El hash del dataset no coincide entre módulos | Media | Razonado (nuevo, 2026-11-02) |
-| R17 | La prueba (2026) se mide una vez por versión, no globalmente | Media | Razonado (nuevo, 2026-11-02) |
-| R18 | El universo de colonias usa todo el historial, incluida la prueba | Baja | Razonado (nuevo, 2026-11-02) |
-| R19 | Semilla y hash no quedan en todos los resultados del pipeline | Baja | Razonado (nuevo, 2026-11-02) |
-| R20 | Menores del pipeline (SQL con f-string, texto fijo en el reporte, permisos) | Baja | Razonado (nuevo, 2026-11-02) |
+| R12 | ~~Sin límite de intentos de inicio de sesión~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
+| R13 | ~~Los usuarios del seed usan una contraseña por defecto~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007); rotar las contraseñas de bases ya sembradas |
+| R14 | Token en `sessionStorage` (la revocación al cerrar sesión se resolvió el 2026-11-03) | Baja | Parcial: queda el token en `sessionStorage`; la cookie `HttpOnly` con CSRF es un límite documentado |
+| R15 | ~~Pruebas del pipeline contra la BD real: 3 fallan~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
+| R16 | ~~El hash del dataset no coincide entre módulos~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
+| R17 | ~~La prueba (2026) se mide una vez por versión, no globalmente~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
+| R18 | El universo de colonias usa todo el historial, incluida la prueba | Baja | Razonado; documentado en D8, se corrige en el SC-008 |
+| R19 | ~~Semilla y hash no quedan en todos los resultados del pipeline~~ | ~~Baja~~ | **Resuelto el 2026-11-03** (SC-007) |
+| R20 | Menores del pipeline (SQL con f-string y permisos resueltos el 2026-11-03; quedan el texto fijo del reporte, el F1 optimista, el frame de `evaluar` y la validación de `config`) | Baja | Parcial |
 
 ### R1. Sin autenticación ni roles (Alta) — RESUELTO el 2026-11-02
 
@@ -152,6 +152,8 @@ curl -s -H "$AUTH" "localhost:8080/api/v1/colonias?activa=true&page_size=1" | py
 
 ### R9. Recrear `web` deja la API caída unos segundos (Media)
 
+> **Resuelto el 2026-11-03 (SC-007). Causa confirmada: `up -d --build web` también reconstruye `api` y Compose 5 la recrea aunque nada cambie. Se usa `up -d --build --no-deps web`; `api` tiene `healthcheck` y `web` espera a que esté sana. Prueba: `scripts/prueba_arranque.sh`.**
+
 Al ejecutar `docker compose up -d --build web`, `compose` mostró también `api` recién iniciada («Up 9 seconds»). Durante el arranque (aplica `alembic upgrade head` antes de servir) la primera carga da error. No se confirmó la causa exacta en `docker-compose.yml`.
 
 **Cómo reproducirlo**
@@ -162,6 +164,8 @@ docker compose up -d --build web && curl -s -o /dev/null -w "%{http_code}\n" loc
 ```
 
 ### R10. Validación de «fecha futura» con zona horaria distinta (Baja)
+
+> **Resuelto el 2026-11-03 (SC-007). «Fecha futura» se compara con la fecha de México (UTC-6 fijo, sin horario de verano desde 2022). Prueba con reloj fijo a las 20:00 locales: `docker compose exec api python -m unittest app.tests.test_fecha`.**
 
 El front limita la fecha a «hoy» según la hora del navegador. La API usa `date.today()` ([schemas.py:93](../api/app/schemas.py)) y el contenedor corre en UTC (verificado: `date` dentro de `api` da UTC). En México (UTC-6), entre las 18:00 y las 23:59 el día UTC ya es el siguiente, así que la API aceptaría directamente una fecha que para el usuario es «mañana». La UI no deja crearla, pero un cliente directo sí.
 
@@ -181,6 +185,8 @@ curl -s -X POST localhost:8080/api/v1/accidentes -H "$AUTH" -H 'content-type: ap
 
 ### R12. Sin límite de intentos de inicio de sesión (Media) — nuevo, 2026-11-02
 
+> **Resuelto el 2026-11-03 (SC-007). 5 fallos por minuto por IP o por usuario dan 429 (`Demasiados intentos…`); cada intento queda en `bitacora_auditoria`. Límite: la IP viene de `X-Real-IP` y `:8000` está publicado. Prueba: sección «R12» de `scripts/prueba_api.sh`.**
+
 A5 pide 5 intentos por minuto por IP en `/auth/login` (429). No está implementado: se pueden probar contraseñas sin freno.
 
 **Cómo reproducirlo**
@@ -194,6 +200,8 @@ for i in $(seq 1 12); do curl -s -o /dev/null -w "%{http_code} " -X POST localho
 
 ### R13. Los usuarios del seed usan una contraseña por defecto (Media) — nuevo, 2026-11-02
 
+> **Resuelto el 2026-11-03 (SC-007). El seed ya no corre sin `SEED_PASSWORD` (mínimo 8 caracteres, distinta de «dev-cambiar») y existe `POST /auth/cambiar-password`. Las bases ya sembradas conservan su hash: rotar con ese endpoint.**
+
 `python -m app.seed` crea `mando@`, `analista@` y `admin@ejemplo.mx` con la contraseña `SEED_PASSWORD`, que si no se define vale un valor por defecto escrito en [seed.py](../api/app/seed.py). Con autenticación real, quien conozca ese valor entra como administrador de datos.
 
 **Cómo reproducirlo:** iniciar sesión con `admin@ejemplo.mx` y el valor por defecto de `SEED_PASSWORD` (línea 18 de `api/app/seed.py`); `scripts/prueba_api.sh` lo hace en su primer bloque.
@@ -202,6 +210,8 @@ for i in $(seq 1 12); do curl -s -o /dev/null -w "%{http_code} " -X POST localho
 
 ### R14. Token en `sessionStorage` y sin revocación (Baja) — nuevo, 2026-11-02
 
+> **Parcial, 2026-11-03 (SC-007). `POST /auth/logout` y el cambio de contraseña revocan los tokens emitidos antes (sin tabla nueva: se apoya en `bitacora_auditoria`) y `auth.js` lo llama al cerrar sesión. Sigue abierto: el token vive en `sessionStorage`; la cookie `HttpOnly` con CSRF queda fuera y es un límite documentado.**
+
 El token vive en `sessionStorage` (se pierde al cerrar la pestaña, pero lo puede leer cualquier script de la página) y «Cerrar sesión» solo lo borra del navegador: el token sigue siendo válido hasta cumplir los 30 minutos. El front escapa todo texto de la API, lo que reduce el riesgo de XSS, y la API revisa en cada petición que el usuario siga activo y con su rol vigente.
 
 **Razonado, no reproducido como ataque.** Para ver la parte de revocación: iniciar sesión, copiar `Authorization` de una petición, cerrar sesión y repetir la petición con `curl`; sigue respondiendo 200 hasta que vence.
@@ -209,6 +219,8 @@ El token vive en `sessionStorage` (se pierde al cerrar la pestaña, pero lo pued
 **Mitigación pendiente:** lista de tokens revocados o cookie `HttpOnly` con CSRF si se quiere cerrar este hueco.
 
 ### R15. Pruebas del pipeline contra la BD real: 3 fallan (Media) — nuevo, 2026-11-02
+
+> **Resuelto el 2026-11-03 (SC-007). `pytest` corre contra `riesgo_robos_test` (`TEST_DATABASE_URL`, con guarda `_test`); 212 pasadas, 0 fallas.**
 
 La regla del pipeline dice que sus pruebas usan datos sintéticos y no la BD real. `tests/test_activar.py` y la parte de versiones de `tests/test_predecir.py` se conectan con `crear_engine()` a la base del stack (dentro de una transacción que se deshace). Las de `test_activar.py` suponen que no hay versiones activas, y desde que se activaron la 34 y la 35 fallan.
 
@@ -227,11 +239,15 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 
 ### R16. El hash del dataset no coincide entre módulos (Media) — nuevo, 2026-11-02
 
+> **Resuelto el 2026-11-03 (SC-007). `hash_panel` ignora `etiqueta` e incluye nombres de columna; `hash_algoritmo` 2 en `hiperparametros`; el hash anterior se reconoce (verificado con las versiones 34 y 35).**
+
 `pipeline.predecir` recibe el panel ya etiquetado (`etiquetar(panel, g)` en `main`) y calcula `hash_panel` sobre él, así que su hash incluye la columna `etiqueta`. `panel`, `modelos`, `reporte`, `diagnostico` y `evaluar` hashean el panel sin etiqueta. El hash guardado en `version_modelo` no coincide con el de `reporte_modelos.md` para los mismos datos y una versión no se puede rastrear hasta su reporte. Además `hash_pandas_object` no incluye los nombres de columna.
 
 **Razonado** (leyendo `predecir.py`, `panel.py`, `modelos.py`); no se comparó con datos reales. **Mitigación pendiente:** hashear siempre el panel sin etiqueta e incluir los nombres de columna.
 
 ### R17. La prueba (2026) se mide una vez por versión, no globalmente (Media) — nuevo, 2026-11-02
+
+> **Resuelto el 2026-11-03 (SC-007). La prueba solo se mide para el modelo y los parámetros de `oficial_<g>.json`; la llave de reuso es la versión.**
 
 `necesita_evaluar_prueba` mira solo (dataset, modelo, parámetros). `pipeline.predecir --modelo` y `--parametros` permiten medir cualquier otro modelo contra 2026 sin límite, y cada uno crea una versión nueva. Nada impide elegir el modelo con la prueba, que es lo que el protocolo prohíbe.
 
@@ -239,11 +255,15 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 
 ### R18. El universo de colonias usa todo el historial, incluida la prueba (Baja) — nuevo, 2026-11-02
 
+> **Sin cambios en el SC-007: se documentó en D8 (`docs/ml/decisiones.md`) y la corrección queda para el SC-008.**
+
 `construir_panel` toma como universo las colonias con al menos un registro en todo el periodo (D8). Una colonia cuyo primer robo ocurre en 2026 entra en la malla desde 2020 con ceros: aparece en el ranking de 2025 y mueve el índice percentil de las demás. Es una fuga leve y común a todos los modelos.
 
 **Razonado.** **Mitigación pendiente:** fijar el universo con datos hasta el fin del entrenamiento, o documentar el efecto en D8.
 
 ### R19. Semilla y hash no quedan en todos los resultados del pipeline (Baja) — nuevo, 2026-11-02
+
+> **Resuelto el 2026-11-03 (SC-007). Semilla en `reporte`, `evaluar` y `diagnostico`; `oficial_<g>.json` guarda hash y semilla y `predecir` se niega a usarlo con otros datos; los artefactos se nombran con hash y parámetros.**
 
 - `reporte_baseline.md`, `pipeline.evaluar` y `pipeline.diagnostico` imprimen el hash pero no la semilla (el baseline `ALEATORIO` la usa).
 - `artefactos/oficial_<g>.json` (lo que escribe `pipeline.modelos`) no guarda el hash del dataset donde se eligió: `predecir` puede usar una decisión tomada con otros datos sin avisar.
@@ -252,6 +272,8 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 **Razonado.** **Mitigación pendiente:** imprimir la semilla en todos los reportes y guardar hash y semilla junto a cada artefacto.
 
 ### R20. Menores del pipeline (Baja) — nuevo, 2026-11-02
+
+> **Parcial, 2026-11-03 (SC-007): `registrar_version` valida las llaves contra una lista fija y la migración `0007` limita a `pipeline_ml` a `UPDATE (es_activa)` en `version_modelo`. Siguen abiertos los puntos que no son de seguridad.**
 
 - `registrar_version` arma el `INSERT` con f-string a partir de las llaves del dict `fila` (hoy literales de `ejecutar`; los valores van parametrizados). Conviene validar las llaves contra una lista fija.
 - `reporte.seccion_final` escribe como constantes «2 registros de encuesta de prueba posteriores» y los días de las semanas de frontera: si los datos cambian, el reporte seguirá afirmando lo mismo.
@@ -291,8 +313,8 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 ### API y modelo de datos
 
 - [x] Autenticación `/auth/login` y `/auth/me` con JWT, roles y permisos; cerrar los `TODO(JWT)` (R1). **Resuelto el 2026-11-02**, ver R1.
-- [ ] Límite de intentos de login (5 por minuto por IP, 429) y `bitacora_auditoria` para login y escrituras (R12). Límite de escrituras por usuario de A5.
-- [ ] Revocación de tokens, cambio de contraseña y contraseñas de ejemplo por entorno (R13, R14).
+- [x] Límite de intentos de login (5 por minuto, 429) y `bitacora_auditoria` para login (R12). **Resuelto el 2026-11-03.** Siguen pendientes la bitácora de escrituras y el límite de escrituras por usuario de A5.
+- [x] Revocación de tokens, cambio de contraseña y contraseñas de ejemplo por entorno (R13, R14). **Resuelto el 2026-11-03**; queda la cookie `HttpOnly` (límite documentado).
 - [ ] Importación CSV (`POST /accidentes/importaciones`) con validación fila por fila y reporte de insertadas y rechazadas. Falta también `PUT /accidentes/{id}` (solo existe `PATCH`).
 - [x] Endpoints de riesgo real que reemplacen los simulados: `/riesgo/ranking`, `/riesgo/mapa`, `/riesgo/colonias/{id}`, `/incidencia/series`, `/modelos/activo`. **Resuelto el 2026-11-03** (SC-005).
 - [x] Crear la vista `v_ranking_activo` en una migración Alembic (R5). **Resuelto el 2026-11-03** (`0006`).
@@ -311,7 +333,7 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 ### Proyecto (módulos del plan)
 
 - [x] ML por lotes (Módulo 3, **implementado**; ver `docs/ml/`): baseline y candidatos, validación con corte temporal, métricas Recall@K, Precision@K, F1 y PR-AUC, predicciones versionadas en `prediccion_riesgo`. El código vive en `pipeline/` (servicio `pipeline`, perfil `batch`).
-- [ ] Corregir los hallazgos del pipeline R15–R20: pruebas que usan la BD real, hash unificado, prueba medida una sola vez por granularidad, universo de colonias, semilla y hash en todos los reportes, y los menores.
+- [ ] Hallazgos del pipeline: R15, R16, R17, R19 y la seguridad de R20 resueltos el 2026-11-03; falta R18 (SC-008) y los menores de R20.
 - [x] Panel colonia-fecha y baseline histórico leyendo `v_accidentes_activos`. **Resuelto** (`pipeline/`).
 - [x] Aviso de «resultados pueden estar desactualizados» cuando cambien los datos sin reentrenar. **Resuelto el 2026-11-03** (`datos_modificados_desde_entrenamiento`).
 - [ ] Reporte académico final: metodología, limitaciones, ética y guía de interpretación.
@@ -326,12 +348,12 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 
 ### Calidad y documentación
 
-- [x] Pruebas automatizadas del pipeline (`pytest`, 187 pruebas; 3 fallan, R15).
+- [x] Pruebas automatizadas del pipeline (`pytest`, 212 pruebas, contra una base de prueba; R15 resuelto).
 - [ ] Pruebas automatizadas mínimas de la API (reglas de fecha, borrado lógico, historial) y un humo del front (R3).
 - [x] Actualizar CLAUDE.md: estado del repo y «comandos frecuentes» (R4); crear README.md. **Resuelto el 2026-11-02.**
 - [ ] Actualizar `docs/ReporteEstadoProyecto.md` (dice que el ETL no se ha cargado y que el front es el prototipo).
 - [ ] Restituir o eliminar la referencia al `.drawio` ausente.
-- [ ] Revisar R10 (zona horaria) y decidir si la API valida contra `America/Mexico_City`.
+- [x] R10 (zona horaria): la API valida contra la fecha de México con UTC-6 fijo. **Resuelto el 2026-11-03.**
 
 ---
 

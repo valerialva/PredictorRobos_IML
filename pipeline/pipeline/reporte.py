@@ -36,7 +36,7 @@ def seccion(granularidad: str, resultados: dict[str, dict], corte: str, hash_dat
         for nombre, r in resultados.items())
     partes = [
         f"## {TITULOS[g]}\n",
-        f"Validación 2025 (entrenamiento 2020 a 2024; la prueba de 2026 no se toca). Corte de datos {corte}; hash del dataset `{hash_dataset[:12]}`. "
+        f"Validación 2025 (entrenamiento 2020 a 2024; la prueba de 2026 no se toca). Corte de datos {corte}; hash del dataset `{hash_dataset[:12]}`. Semilla {config.SEMILLA}. "
         f"Cada {unidad} se promedia con el mismo peso; los empates de puntaje se miden con el valor esperado del desempate al azar (D19)."
         + (" Una semana pertenece al periodo en que cae su lunes (D20)." if g == "semana" else "") + "\n",
         "### Resumen\n",

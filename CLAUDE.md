@@ -52,10 +52,10 @@ datos/       # colonias.csv, alias.csv (opcional) y 20XX.csv de la Fiscalía par
 
 El ML vive en `pipeline/` y corre por lotes (servicio `pipeline` bajo el perfil `batch`: no arranca con `docker compose up`; es la única excepción a «todo corre con `docker compose up`»). Decisiones y motivos en `docs/ml/decisiones.md`.
 
-- Lee los registros **solo** de `v_accidentes_activos`; escribe **solo** en `version_modelo` y `prediccion_riesgo` (también lee `version_modelo` para reutilizar versiones y activar). Usa el rol `pipeline_ml` (migración `0004`: `SELECT` en la vista y `SELECT, INSERT, UPDATE` en esas dos tablas), nunca el de la API.
+- Lee los registros **solo** de `v_accidentes_activos`; escribe **solo** en `version_modelo` y `prediccion_riesgo` (también lee `version_modelo` para reutilizar versiones y activar). Usa el rol `pipeline_ml` (migración `0004`: `SELECT` en la vista y `SELECT, INSERT, UPDATE` en esas dos tablas; desde la `0007`, en `version_modelo` solo `UPDATE (es_activa)`), nunca el de la API.
 - Nunca se usan datos posteriores a la fecha que se predice (predecir D con datos hasta D-1; semana W con datos hasta el domingo anterior).
 - Toda corrida fija la semilla y guarda el hash del dataset.
-- Las pruebas del pipeline usan datos sintéticos, no los CSV reales ni la BD real (hoy `test_activar.py` y la parte de base de datos de `test_predecir.py` sí se conectan a la BD del stack, dentro de una transacción que se deshace: ver «Todavía no existe»).
+- Las pruebas del pipeline usan datos sintéticos y **nunca la BD real** (R15): `tests/conftest.py` sustituye `DATABASE_URL` por `TEST_DATABASE_URL` (`riesgo_robos_test`, que crea `scripts/prueba_riesgo.sh`; córrelo antes) y se niega a correr si la base no termina en `_test`. Las que escriben lo hacen en una transacción que se deshace.
 - Todos los módulos reciben `granularidad` (`dia` o `semana` ISO, de lunes a domingo; `config.GRANULARIDADES`), las pruebas se parametrizan con ambas y cada reporte de `docs/ml/` lleva un apartado por granularidad.
 - No agregues dependencias a `pipeline/requirements.txt` sin preguntar. El pipeline no importa nada de `api/`.
 
@@ -73,7 +73,7 @@ docker compose exec db psql -U <usuario> -d <base>                    # consola 
 scripts/prueba_api.sh                                                  # pruebas de la API vía nginx
 scripts/prueba_riesgo.sh                                               # endpoints de riesgo con predicciones sintéticas (base de prueba, perfil test)
 docker compose run --rm pipeline python -m pipeline.<módulo>          # ML por lotes (perfil batch)
-docker compose run --rm pipeline python -m pytest                     # pruebas del pipeline (datos sintéticos; ver «Todavía no existe»)
+docker compose run --rm pipeline python -m pytest                     # pruebas del pipeline (datos sintéticos, base riesgo_robos_test; antes corre scripts/prueba_riesgo.sh)
 ```
 
 Pipeline, en orden (todos con `docker compose run --rm pipeline python -m pipeline.<módulo>`; `panel`, `evaluar` y `predecir` aceptan `--hasta YYYY-MM-DD`; con `--granularidad dia|semana` donde se indica):
@@ -89,10 +89,10 @@ docker compose run --rm pipeline python -m pipeline.activar --version <id>     #
 
 `predecir` sin `--modelo` lee `artefactos/oficial_<granularidad>.json`, que escribe `pipeline.modelos`: corre el paso 3 antes. `evaluar --granularidad` imprime las métricas de baselines en validación sin escribir nada.
 
-- La `api` monta `api/app` y recarga sola con cada cambio de código. El front **no** se monta: tras editar `web/`, corre `docker compose up -d --build web` y recarga la página (el navegador puede conservar el JS anterior).
-- Recrear `web` puede reiniciar `api`; durante unos segundos todo responde 502/504 hasta que `api` esté lista (`/api/health`).
+- La `api` monta `api/app` y recarga sola con cada cambio de código. El front **no** se monta: tras editar `web/`, corre `docker compose up -d --build --no-deps web` y recarga la página (el navegador puede conservar el JS anterior).
+- Recrear `web` sin `--no-deps` reconstruye y recrea también `api` (R9): usa siempre `--no-deps`. `api` tiene `healthcheck` y `web` espera a que esté sana.
 - Variables de `.env` (no se sube a git): `POSTGRES_PASSWORD` y **`JWT_SECRET`** (mínimo 32 caracteres; p. ej. `openssl rand -hex 32`) son obligatorias; sin `JWT_SECRET` compose falla y la API no arranca. **`PIPELINE_ML_PASSWORD`** (8-64 caracteres; p. ej. `openssl rand -hex 16`) también es obligatoria: la migración `0004` crea con ella el rol `pipeline_ml`. Con una clave nueva se invalidan las sesiones abiertas.
-- Usuarios de ejemplo (`python -m app.seed`): `mando@ejemplo.mx`, `analista@ejemplo.mx` y `admin@ejemplo.mx`, todos con la contraseña `SEED_PASSWORD` (si no se define, el valor por defecto de `api/app/seed.py`; solo para desarrollo, ver R13).
+- Usuarios de ejemplo (`python -m app.seed`): `mando@ejemplo.mx`, `analista@ejemplo.mx` y `admin@ejemplo.mx`, todos con la contraseña `SEED_PASSWORD`, **obligatoria** (R13): el seed no corre sin ella, con menos de 8 caracteres ni con «dev-cambiar». Ponla en `.env` y exporta la misma en la shell para `scripts/prueba_api.sh`. Cada usuario puede cambiarla con `POST /v1/auth/cambiar-password`.
 - `scripts/prueba_api.sh` inicia sesión con esos tres usuarios y comprueba 401/403/200 por rol además del CRUD. Es la prueba de regresión de la autenticación; córrela tras cualquier cambio de la API.
 
 ## MCP de base de datos
@@ -108,7 +108,7 @@ docker compose run --rm pipeline python -m pipeline.activar --version <id>     #
 Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo a la decisión que estima un índice de riesgo de robos reportados por colonia y periodo, más un módulo CRUD de «accidentes» (robos reportados).
 
 **Ya implementado y verificado contra el stack real:**
-- Stack con Docker Compose (`web`, `api`, `db`), modelo de datos, migraciones `0001` (esquema), `0002` (rol lector), `0003` (SC-001, `requiere_verificacion`), `0004` (rol `pipeline_ml`), `0005` (versiones de modelo y predicciones) y `0006` (vista `v_ranking_activo` y una versión activa por horizonte) y seed.
+- Stack con Docker Compose (`web`, `api`, `db`), modelo de datos, migraciones `0001` (esquema), `0002` (rol lector), `0003` (SC-001, `requiere_verificacion`), `0004` (rol `pipeline_ml`), `0005` (versiones de modelo y predicciones) `0006` (vista `v_ranking_activo` y una versión activa por horizonte), `0007` (R20: `pipeline_ml` solo actualiza `version_modelo.es_activa`) y seed.
 - API `/api/v1`: colonias, tipos de robo, accidentes (listar con filtros y paginación, detalle, crear por encuesta, `PATCH`, borrado lógico con motivo, restaurar, historial) y riesgo. El listado acepta `incluir_eliminados` y `solo_eliminados`.
 - **Autenticación y roles (desde 2026-11-02):** `POST /v1/auth/login` y `GET /v1/auth/me`; JWT HS256 de 30 min (PyJWT; contraseñas con scrypt). Todas las rutas exigen `Authorization: Bearer <token>` salvo `/auth/login` y `/health`; 401 sin sesión, 403 sin permiso. El rol se lee de la BD en cada petición. Permisos como en la matriz de A5: `MANDO` consulta; `ANALISTA` además crea, modifica y ve historial; `ADMIN_DATOS` además elimina, restaura y ve eliminados (`incluir_eliminados`/`solo_eliminados`) y escribe en colonias. El historial guarda al usuario que actuó. Código en `api/app/seguridad.py`, `deps.py` (`usuario_actual`, `requerir`, `exigir_rol`) y `routers/auth.py`.
 - **SC-001 (marca «requiere verificación», 2026-11-02):** `robo_reportado.requiere_verificacion` (informativa, no afecta riesgo ni modelo). Se pone al crear o modificar, se filtra en `GET /accidentes?requiere_verificacion=` y se ve en `accidentes.html`. Las solicitudes de cambio viven en `docs/solicitudes_cambio.md`.
@@ -119,8 +119,8 @@ Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo
 
 **Todavía no existe:**
 - **Un modelo mejor que el baseline:** en la base real las versiones 34 (`DIA`) y 35 (`SEMANA`) están **activas** (consultado el 2026-11-02) y son `BASELINE_PROMEDIO` (la media móvil; ningún candidato cumplió D21), con datos hasta 2026-08-31. El riesgo del dashboard sale de ellas, no de datos simulados.
-- **Pruebas que respetan la regla del pipeline:** `python -m pytest` da 184 pasadas y 3 fallas (2026-11-02). Las 3 son de `tests/test_activar.py`: se conectan a la BD real (con rollback) y suponen que no hay versiones activas, y hoy están activas la 34 y la 35. `test_predecir.py` también usa la BD real para la parte de versiones. Falta moverlas a una base de prueba.
-- **Pendientes del pipeline (revisión del 2026-11-02, sin corregir):** el hash que guarda `predecir` incluye la columna `etiqueta` y los demás módulos hashean el panel sin ella; la prueba se mide una vez por versión, no globalmente (`--modelo` y `--parametros` permiten medir otros modelos en 2026); el universo de colonias usa todo el historial, incluida la prueba; la semilla no se imprime en `reporte`, `evaluar` ni `diagnostico`, y `oficial_<g>.json` no guarda el hash.
+- **Pruebas del pipeline contra una base de prueba (R15, 2026-11-03):** `python -m pytest` da 194 pasadas contra `riesgo_robos_test`; ya no tocan la base real.
+- **Pendientes del pipeline:** R16, R17 y R19 se corrigieron en el SC-007 (hash sin `etiqueta` y con nombres de columna, `hash_algoritmo` 2 en `hiperparametros` y reconocimiento del hash anterior; la prueba solo se mide para el modelo de `oficial_<g>.json`; semilla en todos los reportes y hash y semilla en `oficial_<g>.json`, y `predecir` se niega a usar una decisión tomada con otros datos). Siguen abiertos el universo de colonias con todo el historial, incluida la prueba (R18, SC-008) y los menores de R20 que no son de seguridad.
 - **Endurecimiento de la autenticación** (ver R12–R14 en `docs/pendientes.md`): límite de intentos de login, `bitacora_auditoria`, revocación de tokens y cambio de contraseña.
 - Importación CSV, `PUT` de accidentes, cartografía validada, pruebas automatizadas de la API y del front (solo `scripts/prueba_api.sh` y `scripts/prueba_riesgo.sh`) ni lint.
 

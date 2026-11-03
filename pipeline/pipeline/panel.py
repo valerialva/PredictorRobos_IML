@@ -137,8 +137,20 @@ def _a_semanas(diario: pd.DataFrame, reporte: dict) -> tuple[pd.DataFrame, dict]
     return panel, reporte
 
 
+HASH_ALGORITMO = 2  # se guarda en version_modelo.hiperparametros: 1 = hash_panel_v1 (con etiqueta, sin nombres de columna)
+
+
 def hash_panel(panel: pd.DataFrame) -> str:
-    """SHA-256 del contenido del panel: identifica el dataset de una corrida."""
+    """SHA-256 del contenido del panel sin la columna `etiqueta` (se deriva de `robos`) y con los nombres de columna:
+    el mismo dataset da el mismo hash en todos los módulos, etiquetado o no (R16)."""
+    datos = panel.drop(columns="etiqueta", errors="ignore")
+    resumen = hashlib.sha256(",".join(map(str, datos.columns)).encode())
+    resumen.update(pd.util.hash_pandas_object(datos, index=False).to_numpy().tobytes())
+    return resumen.hexdigest()
+
+
+def hash_panel_v1(panel: pd.DataFrame) -> str:
+    """Hash anterior (algoritmo 1): solo para reconocer las versiones registradas antes de R16, que `predecir` calculó sobre el panel etiquetado."""
     return hashlib.sha256(pd.util.hash_pandas_object(panel, index=False).to_numpy().tobytes()).hexdigest()
 
 

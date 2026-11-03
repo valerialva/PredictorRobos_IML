@@ -9,6 +9,7 @@ from sqlalchemy import text
 from pipeline import baseline as bl
 from pipeline import config
 from pipeline import evaluar as ev
+from pipeline import modelos
 from pipeline import predecir as pr
 from pipeline.db import crear_engine
 from pipeline.etiqueta import etiquetar
@@ -178,14 +179,16 @@ def test_ejecutar_registra_la_version_escribe_predicciones_y_repetir_no_duplica(
     if granularidad == "semana" and nombre == "MEDIA_MOVIL":
         nombre = "MEDIA_MOVIL_4"
     ids = [r[0] for r in conexion.execute(text("SELECT DISTINCT id_colonia FROM v_accidentes_activos WHERE id_colonia IS NOT NULL ORDER BY 1 LIMIT 30"))]
-    panel = panel_sintetico(granularidad, ids)
+    n = len(ids)  # las que tenga la base de prueba (R15): el test no supone cuántas colonias reales hay
+    assert n >= 2
+    panel = panel_sintetico(granularidad, ids, n)
     llamadas = []
     original = ev.evaluar_prueba
     monkeypatch.setattr(ev, "evaluar_prueba", lambda *a, **k: (llamadas.append(1), original(*a, **k))[1])
     oficial = {"modelo": nombre, "parametros": parametros}
 
     r1 = pr.ejecutar(conexion, panel, granularidad, oficial, "2026-08-31", tmp_path)
-    assert r1["creada"] and r1["filas"] == periodos_esperados * 30 and len(llamadas) == 1
+    assert r1["creada"] and r1["filas"] == periodos_esperados * n and len(llamadas) == 1
     version = pr.leer_version(conexion, r1["nombre_algoritmo"], r1["version"])
     assert version["es_activa"] is False and version["granularidad"] == pr.HORIZONTE[granularidad] and str(version["fecha_corte_datos"]) == "2026-08-31"
     assert version["metricas_prueba"] is not None and version["metricas_validacion"] is not None
@@ -193,9 +196,9 @@ def test_ejecutar_registra_la_version_escribe_predicciones_y_repetir_no_duplica(
     cuenta, desde, hasta, niveles = conexion.execute(text(
         "SELECT count(*), min(fecha_objetivo)::text, max(fecha_objetivo)::text, count(DISTINCT nivel_prioridad) FROM prediccion_riesgo "
         "WHERE id_version_modelo = :i"), {"i": r1["id_version_modelo"]}).one()
-    assert (cuenta, desde, hasta) == (periodos_esperados * 30, primero, ultimo) and niveles >= 2
+    assert (cuenta, desde, hasta) == (periodos_esperados * n, primero, ultimo) and niveles >= 2
     archivos = sorted(p.name for p in tmp_path.iterdir() if p.suffix == ".joblib")
-    assert archivos == ([] if nombre.startswith("MEDIA_MOVIL") else [f"{granularidad}_{nombre}_{version['hiperparametros']['hash_dataset'][:12]}.joblib"])
+    assert archivos == ([] if nombre.startswith("MEDIA_MOVIL") else [modelos.ruta_artefacto(tmp_path, granularidad, nombre, version["hiperparametros"]["hash_dataset"], parametros).name])
 
     r2 = pr.ejecutar(conexion, panel, granularidad, oficial, "2026-08-31", tmp_path)  # repetir la corrida
     assert not r2["creada"] and r2["id_version_modelo"] == r1["id_version_modelo"] and len(llamadas) == 1  # no se vuelve a medir la prueba

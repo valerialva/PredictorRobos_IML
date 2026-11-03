@@ -3,12 +3,12 @@
 # (`docker compose exec api python -m app.seed`). Uso: scripts/prueba_api.sh [BASE_URL]
 # Por defecto pasa por nginx (como el navegador): http://localhost:8080/api/v1
 # Deja datos de prueba como eliminados/inactivos (borrado lógico); no toca los datos del seed.
-# Inicia sesión con los 3 usuarios del seed (contraseña SEED_PASSWORD, por defecto dev-cambiar).
+# Inicia sesión con los 3 usuarios del seed: exporta SEED_PASSWORD (la contraseña con que se cargó el seed; R13: sin valor por defecto).
 # Se ejecuta desde cualquier carpeta; usa `docker compose exec` solo para fabricar tokens vencidos.
 set -u
 cd "$(dirname "$0")/.."
 BASE="${1:-http://localhost:8080/api/v1}"
-PASS="${SEED_PASSWORD:-dev-cambiar}"
+PASS="${SEED_PASSWORD:?exporta SEED_PASSWORD (la contraseña con que se cargó el seed)}"
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT
 fallos=0
@@ -277,6 +277,67 @@ for i in "$ID_SC" "$ID_SC_FALSE"; do llamar 204 "SC-001: limpieza #$i" DELETE "/
 
 echo "== Limpieza: el accidente de prueba queda eliminado (lógico)"
 llamar 204 "DELETE accidente de prueba" DELETE "/accidentes/$ID?motivo=Limpieza%20de%20prueba"
+
+echo "== SC-007 R10: «fecha futura» con la fecha de México (pruebas unitarias con reloj fijo a las 20:00 locales)"
+if docker compose exec -T api true >/dev/null 2>&1; then
+  if docker compose exec -T api python -m unittest app.tests.test_fecha >"$TMP" 2>&1; then echo "ok      unittest app.tests.test_fecha"
+  else echo "FALLA   unittest app.tests.test_fecha:"; cat "$TMP"; fallos=$((fallos + 1)); fi
+else echo "omitido unittest de fecha (sin docker compose)"; fi
+
+echo "== SC-007 R13: el seed exige SEED_PASSWORD (sin valor por defecto)"
+if docker compose exec -T api true >/dev/null 2>&1; then
+  for valor in "" "corta" "dev-cambiar"; do
+    if docker compose exec -T -e SEED_PASSWORD="$valor" api python -m app.seed >"$TMP" 2>&1; then
+      echo "FALLA   el seed aceptó SEED_PASSWORD='$valor'"; fallos=$((fallos + 1))
+    else echo "ok      el seed rechaza SEED_PASSWORD='$valor'"; fi
+  done
+else echo "omitido pruebas del seed (sin docker compose)"; fi
+
+echo "== SC-007 R13: cambio de contraseña (analista; al final queda la contraseña original)"
+NUEVA="Nueva-${RANDOM}-clave-prueba"
+TOKEN=""; llamar 401 "cambiar-password sin sesión" POST /auth/cambiar-password '{"password_actual":"x","password_nueva":"yyyyyyyy"}'
+TOKEN=$TOKEN_ANALISTA
+llamar 422 "cambiar-password con la actual incorrecta" POST /auth/cambiar-password "{\"password_actual\":\"incorrecta\",\"password_nueva\":\"$NUEVA\"}"
+llamar 422 "cambiar-password con nueva demasiado corta" POST /auth/cambiar-password "{\"password_actual\":\"$PASS\",\"password_nueva\":\"corta\"}"
+llamar 422 "cambiar-password con nueva igual a la actual" POST /auth/cambiar-password "{\"password_actual\":\"$PASS\",\"password_nueva\":\"$PASS\"}"
+llamar 204 "cambiar-password analista" POST /auth/cambiar-password "{\"password_actual\":\"$PASS\",\"password_nueva\":\"$NUEVA\"}"
+llamar 401 "el token anterior queda revocado tras cambiar la contraseña" GET /auth/me
+llamar 401 "login con la contraseña vieja" POST /auth/login "{\"correo\":\"analista@ejemplo.mx\",\"password\":\"$PASS\"}"
+TOKEN=""; llamar 200 "login con la contraseña nueva" POST /auth/login "{\"correo\":\"analista@ejemplo.mx\",\"password\":\"$NUEVA\"}"
+TOKEN=$(grep -o '"access_token":"[^"]*"' "$TMP" | cut -d'"' -f4)
+llamar 204 "restaurar la contraseña original" POST /auth/cambiar-password "{\"password_actual\":\"$NUEVA\",\"password_nueva\":\"$PASS\"}"
+TOKEN=""; llamar 200 "login con la contraseña original" POST /auth/login "{\"correo\":\"analista@ejemplo.mx\",\"password\":\"$PASS\"}"
+
+echo "== SC-007 R14: cerrar sesión revoca el token (POST /auth/logout)"
+T1=$(token_de mando@ejemplo.mx)
+TOKEN=$T1; llamar 200 "GET auth/me antes de cerrar sesión" GET /auth/me
+llamar 204 "POST auth/logout" POST /auth/logout
+llamar 401 "el token cerrado ya no sirve (antes de la corrección seguía dando 200)" GET /auth/me
+llamar 401 "el token cerrado no sirve en otras rutas" GET /colonias
+TOKEN=""; llamar 401 "logout sin sesión" POST /auth/logout
+T2=$(token_de mando@ejemplo.mx); TOKEN=$T2; llamar 200 "un login nuevo tras cerrar sesión sí sirve" GET /auth/me
+TOKEN=$T2; llamar 204 "logout del token nuevo" POST /auth/logout; TOKEN=""
+TOKEN=$TOKEN_ADMIN; llamar 200 "los demás usuarios no se ven afectados" GET /auth/me; TOKEN=""
+
+echo "== SC-007 R12: límite de intentos de login (429) y registro en bitacora_auditoria"
+# Va al final a propósito: el límite cuenta por IP (aquí todas las pruebas comparten la de nginx) y 5 fallos en un minuto bloquean los logins siguientes.
+CODIGOS=""
+for _ in $(seq 1 12); do
+  CODIGOS="$CODIGOS $(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/auth/login" -H 'Content-Type: application/json' -d '{"correo":"admin@ejemplo.mx","password":"incorrecta"}')"
+done
+echo "        códigos:$CODIGOS"
+n401=$(echo "$CODIGOS" | tr ' ' '\n' | grep -c '^401$'); n429=$(echo "$CODIGOS" | tr ' ' '\n' | grep -c '^429$')
+if [ "$n401" -le 5 ] && [ "$n429" -ge 6 ]; then echo "ok      máximo 5 fallos y 429 después ($n401 x 401, $n429 x 429)"
+else echo "FALLA   se esperaban a lo más 5 x 401 y 429 desde el sexto; obtenido $n401 x 401, $n429 x 429"; fallos=$((fallos + 1)); fi
+TOKEN=""; llamar 429 "con el límite activo, ni la contraseña correcta entra" POST /auth/login "{\"correo\":\"admin@ejemplo.mx\",\"password\":\"$PASS\"}"
+contiene "Demasiados intentos"
+if docker compose exec -T db true >/dev/null 2>&1; then
+  REG=$(docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA -c "SELECT count(*) FROM bitacora_auditoria WHERE accion LIKE '"'"'%FALLID%'"'"' AND ocurrido_en > now() - interval '"'"'2 minutes'"'"'"' 2>&1 | tr -d '\r')
+  case "$REG" in ''|*[!0-9]*) echo "FALLA   no se pudo leer bitacora_auditoria: $REG"; fallos=$((fallos + 1));;
+    *) if [ "$REG" -ge 5 ]; then echo "ok      bitacora_auditoria registra los intentos fallidos ($REG)"; else echo "FALLA   bitacora_auditoria registra $REG intentos fallidos (se esperaban >= 5)"; fallos=$((fallos + 1)); fi;; esac
+else echo "omitido consulta a bitacora_auditoria (sin docker compose)"; fi
+echo "        esperando 62 s a que venza la ventana del límite..."; sleep 62
+llamar 200 "pasada la ventana, el login vuelve a funcionar" POST /auth/login "{\"correo\":\"admin@ejemplo.mx\",\"password\":\"$PASS\"}"
 
 echo
 if [ "$fallos" -eq 0 ]; then echo "TODO OK"; else echo "$fallos FALLO(S)"; fi

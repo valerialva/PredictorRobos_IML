@@ -4,6 +4,7 @@ Recibe `granularidad` (dia | semana ISO; config.GRANULARIDADES). Se entrenan con
 historia) y se evalúan solo en validación con `evaluar`. Semilla fija; se guardan parámetros, tiempos y columnas.
 Uso: docker compose run --rm pipeline python -m pipeline.modelos   (corre la rejilla y escribe docs/ml/reporte_modelos.md)
 """
+import hashlib
 import itertools
 import json
 import time
@@ -128,10 +129,12 @@ def decidir_oficial(reglas: dict[str, dict], parametros: dict[str, dict], mejor_
     return {"modelo": elegido or mejor_baseline, "parametros": parametros[elegido] if elegido else {}, "mejor_baseline": mejor_baseline}
 
 
-def guardar_oficial(granularidad: str, oficial: dict, directorio: Path = config.ARTEFACTOS) -> Path:
+def guardar_oficial(granularidad: str, oficial: dict, directorio: Path = config.ARTEFACTOS, hash_dataset: str | None = None) -> Path:
+    """Con `hash_dataset` guarda también el hash y la semilla de la decisión: `predecir` se niega a usarla con otros datos (R19)."""
     directorio.mkdir(parents=True, exist_ok=True)
     ruta = directorio / f"oficial_{granularidad}.json"
-    ruta.write_text(json.dumps(oficial, indent=2), encoding="utf-8")
+    extra = {"hash_dataset": hash_dataset, "semilla": config.SEMILLA} if hash_dataset else {}
+    ruta.write_text(json.dumps(oficial | extra, indent=2), encoding="utf-8")
     return ruta
 
 
@@ -139,7 +142,13 @@ def leer_oficial(granularidad: str, directorio: Path = config.ARTEFACTOS) -> dic
     return json.loads((directorio / f"oficial_{granularidad}.json").read_text(encoding="utf-8"))
 
 
-def correr(variables: pd.DataFrame, granularidad: str) -> dict:
+def ruta_artefacto(directorio: Path, granularidad: str, nombre: str, hash_dataset: str, parametros: dict) -> Path:
+    """Archivo `.joblib` de un modelo entrenado: el nombre lleva el hash del dataset y el de los parámetros, así que ninguna corrida pisa otra (R19)."""
+    huella = hashlib.sha256(json.dumps(parametros, sort_keys=True, default=str).encode()).hexdigest()[:8]
+    return directorio / f"{granularidad}_{nombre}_{hash_dataset[:12]}_{huella}.joblib"
+
+
+def correr(variables: pd.DataFrame, granularidad: str, hash_dataset: str) -> dict:
     """Baselines, rejillas de los tres candidatos, regla D21 e importancia del mejor, todo en validación."""
     baselines = ev.evaluar(variables, granularidad, ev.candidatos_baseline(granularidad))
     busqueda = {nombre: buscar(variables, granularidad, nombre) for nombre in NOMBRES}
@@ -150,13 +159,13 @@ def correr(variables: pd.DataFrame, granularidad: str) -> dict:
     reglas = {n: ev.cumple_regla(resultados, n, tuple(baselines)) for n in NOMBRES}
     mejor_baseline = max((b for b in baselines if b != "ALEATORIO"), key=lambda b: ev.promedio_recall(baselines[b]))
     oficial = decidir_oficial(reglas, {n: busqueda[n].iloc[0]["parametros"] for n in NOMBRES}, mejor_baseline)
-    guardar_oficial(granularidad, oficial)  # lo lee pipeline.predecir
+    guardar_oficial(granularidad, oficial, hash_dataset=hash_dataset)  # lo lee pipeline.predecir
     mejor = max(NOMBRES, key=lambda n: ev.promedio_recall(resultados[n]))
     registro = busqueda[mejor].iloc[0]["registro"]
     etiquetas = ev.particion(variables["periodo"], granularidad)
     importancia = importancia_permutacion(registro["predecir"], variables[etiquetas == "validacion"], granularidad)
     config.ARTEFACTOS.mkdir(parents=True, exist_ok=True)
-    joblib.dump(registro["estimador"], config.ARTEFACTOS / f"{granularidad}_{mejor}.joblib")
+    joblib.dump(registro["estimador"], ruta_artefacto(config.ARTEFACTOS, granularidad, mejor, hash_dataset, busqueda[mejor].iloc[0]["parametros"]))
     return {"resultados": resultados, "reglas": reglas, "importancia": importancia, "mejor": mejor, "oficial": oficial,
             "busqueda": {n: b.drop(columns=["resultado", "registro", "orden"]) for n, b in busqueda.items()}}
 
@@ -169,9 +178,10 @@ def main() -> None:
     secciones = {}
     for g in config.GRANULARIDADES:
         variables, panel_reporte, panel = reporte.variables_de(registros, g)
-        r = correr(variables, g)
+        hash_dataset = hash_panel(panel)
+        r = correr(variables, g, hash_dataset)
         secciones[g] = reporte.seccion_modelos(g, r["resultados"], r["reglas"], r["importancia"], r["mejor"], r["busqueda"],
-                                               {"corte": panel_reporte["corte"], "hash_dataset": hash_panel(panel)})
+                                               {"corte": panel_reporte["corte"], "hash_dataset": hash_dataset})
         print(f"{g}: mejor candidato {r['mejor']}; avanza: {elegir_modelo(r['reglas'])}", flush=True)
     config.REPORTES.mkdir(parents=True, exist_ok=True)
     ruta = config.REPORTES / "reporte_modelos.md"

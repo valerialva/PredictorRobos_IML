@@ -46,7 +46,8 @@ HASH_FALSO = hash_password("sin-usuario")
 
 def crear_token(id_usuario: int, rol: str) -> str:
     ahora = datetime.now(timezone.utc)
-    claims = {"sub": str(id_usuario), "rol": rol, "iat": ahora, "exp": ahora + timedelta(minutes=MINUTOS_SESION)}
+    # `emi` = iat con fracción: `iat` va en segundos enteros y no distingue un login justo después de cerrar sesión (R14)
+    claims = {"sub": str(id_usuario), "rol": rol, "iat": ahora, "emi": ahora.timestamp(), "exp": ahora + timedelta(minutes=MINUTOS_SESION)}
     return jwt.encode(claims, SECRETO, algorithm=ALGORITMO)
 
 

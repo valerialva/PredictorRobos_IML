@@ -15,7 +15,16 @@ from .db import engine
 from .models import Colonia, LoteCarga, Rol, RoboReportado, TipoRobo, Usuario
 from .seguridad import hash_password
 
-PASSWORD = os.environ.get("SEED_PASSWORD", "dev-cambiar")  # solo desarrollo
+
+
+def _password() -> str:
+    """R13: sin contraseña por defecto; el seed no corre sin SEED_PASSWORD (mínimo 8 caracteres, y no el valor histórico)."""
+    valor = os.environ.get("SEED_PASSWORD", "")
+    if len(valor) < 8 or valor == "dev-cambiar":
+        raise SystemExit("Defina SEED_PASSWORD (mínimo 8 caracteres, distinta de «dev-cambiar») para crear los usuarios de ejemplo.")
+    return valor
+
+
 LOTE_ARCHIVO = "muestra_fiscalia_ejemplo.csv"
 
 TIPOS = [
@@ -68,6 +77,7 @@ ROBOS = [
 
 
 def main() -> None:
+    password = _password()  # falla antes de tocar la base
     with Session(engine) as s, s.begin():
         def ignorar(modelo, filas):
             s.execute(insert(modelo).values(filas).on_conflict_do_nothing())
@@ -82,7 +92,7 @@ def main() -> None:
         roles = dict(s.execute(select(Rol.nombre, Rol.id_rol)).all())
         existentes = set(s.scalars(select(Usuario.correo)))
         nuevos = [  # el hash (scrypt, salt aleatorio) solo se calcula para usuarios nuevos
-            {"correo": c, "nombre_completo": n, "id_rol": roles[r], "hash_password": hash_password(PASSWORD)}
+            {"correo": c, "nombre_completo": n, "id_rol": roles[r], "hash_password": hash_password(password)}
             for c, n, r in USUARIOS if c not in existentes
         ]
         if nuevos:
