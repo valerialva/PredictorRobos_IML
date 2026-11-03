@@ -119,6 +119,11 @@ Texto del cliente: «El mapa, el ranking y el detalle de colonia deben mostrar e
 | Pruebas | Escritas antes (deben fallar) con predicciones sintéticas en una base de prueba, para la vista, los cinco endpoints, los casos de error y la bandera de datos modificados. `scripts/prueba_api.sh` sigue siendo la regresión de la API. |
 | Documentación | A5 (endpoints y bandera), `docs/pruebas.md`, `docs/pendientes.md`, `CLAUDE.md` («Estado del repo»). |
 
-### Definición propuesta de `datos_modificados_desde_entrenamiento`
+### Decisiones del plan (2026-11-03)
 
-Verdadera si, después de `entrenado_en` del modelo activo, hay un alta, una modificación, una eliminación o una restauración de un accidente (`historial_robo`) o una carga de lote (`lote_carga`). Por confirmar con el cliente.
+- **Sin modelo activo o sin predicciones:** 404 con mensaje en español. Sin modelo activo, `/riesgo/*` y `/modelos/activo` responden 404 («No hay un modelo activo») e `/incidencia/series` sigue respondiendo. Una fecha sin predicciones responde 404 con el rango disponible y no se sustituye por otra; sin fecha se usa la más reciente. `/modelos/activo` devuelve, por horizonte, el rango de fechas con predicciones (ampliación de A5 que alimenta el selector de fecha).
+- **Endpoints simulados:** `/predicciones` y `/modelo/estado` se eliminan.
+- **`datos_modificados_desde_entrenamiento`:** verdadero si, después de `entrenado_en` del modelo activo, hay una fila en `historial_robo` (alta, modificación, eliminación o restauración) o un lote en `lote_carga` (las cargas del ETL no escriben historial).
+- **Versión activa:** una por horizonte (`DIA` y `SEMANA`). Requiere cambiar el índice único de `version_modelo` a una activa por granularidad, y `pipeline.activar` actúa solo sobre la misma granularidad (precisa SC-004).
+- **Pruebas:** base de prueba `riesgo_robos_test` con predicciones sintéticas, una API de prueba en un perfil `test` de compose y un script `scripts/prueba_riesgo.sh`, sin dependencias nuevas.
+- **Orden de commits:** registro, BD (migración `0006`), pruebas, API, front y documentación.
