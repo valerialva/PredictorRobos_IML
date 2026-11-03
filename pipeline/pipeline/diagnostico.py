@@ -59,7 +59,7 @@ def seccion(granularidad: str, d: dict, corte_datos: str, hash_dataset: str) -> 
         "menos 1 robo, es 2 o más: deja fuera a colonias que sí tuvieron robo. Si es 1, todas las colonias con robo son positivas.")
     return f"""## {TITULOS[granularidad]}
 
-Panel: {d['filas']:,} filas = {d['colonias']} colonias x {d['periodos']} periodos. Corte de datos {corte_datos}; hash del dataset `{hash_dataset[:12]}`.
+Panel: {d['filas']:,} filas = {d['colonias']} colonias x {d['periodos']} periodos. Corte de datos {corte_datos}; hash del dataset `{hash_dataset[:12]}`. Semilla {config.SEMILLA}.
 
 | Medida | Valor |
 |---|---|

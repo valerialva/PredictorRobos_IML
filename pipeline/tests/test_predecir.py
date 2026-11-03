@@ -9,6 +9,7 @@ from sqlalchemy import text
 from pipeline import baseline as bl
 from pipeline import config
 from pipeline import evaluar as ev
+from pipeline import modelos
 from pipeline import predecir as pr
 from pipeline.db import crear_engine
 from pipeline.etiqueta import etiquetar
@@ -197,7 +198,7 @@ def test_ejecutar_registra_la_version_escribe_predicciones_y_repetir_no_duplica(
         "WHERE id_version_modelo = :i"), {"i": r1["id_version_modelo"]}).one()
     assert (cuenta, desde, hasta) == (periodos_esperados * n, primero, ultimo) and niveles >= 2
     archivos = sorted(p.name for p in tmp_path.iterdir() if p.suffix == ".joblib")
-    assert archivos == ([] if nombre.startswith("MEDIA_MOVIL") else [f"{granularidad}_{nombre}_{version['hiperparametros']['hash_dataset'][:12]}.joblib"])
+    assert archivos == ([] if nombre.startswith("MEDIA_MOVIL") else [modelos.ruta_artefacto(tmp_path, granularidad, nombre, version["hiperparametros"]["hash_dataset"], parametros).name])
 
     r2 = pr.ejecutar(conexion, panel, granularidad, oficial, "2026-08-31", tmp_path)  # repetir la corrida
     assert not r2["creada"] and r2["id_version_modelo"] == r1["id_version_modelo"] and len(llamadas) == 1  # no se vuelve a medir la prueba

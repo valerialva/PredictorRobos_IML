@@ -191,6 +191,10 @@ def candidatos_baseline(granularidad: str) -> dict[str, Candidato]:
     return {nombre: (lambda e, p, c=columna: p[c]) for nombre, columna in columnas.items()}
 
 
+def encabezado(granularidad: str, corte: str, hash_dataset: str, sin_historia: int) -> str:
+    return f"granularidad={granularidad} conjunto=validacion corte={corte} hash_dataset={hash_dataset} semilla={config.SEMILLA} filas_sin_historia={sin_historia}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--granularidad", choices=config.GRANULARIDADES, required=True)
@@ -201,7 +205,7 @@ def main() -> None:
     etiquetado = etiquetar(panel, g)
     variables, sin_historia = descartar_sin_historia(agregar_baselines(construir_variables(etiquetado, g), etiquetado, g), g)
     resultados = evaluar(variables, g, candidatos_baseline(g))
-    print(f"granularidad={g} conjunto=validacion corte={reporte['corte']} hash_dataset={hash_panel(panel)} filas_sin_historia={sin_historia}")
+    print(encabezado(g, reporte["corte"], hash_panel(panel), sin_historia))
     for nombre, r in resultados.items():
         print(f"\n{nombre}: umbral={r['umbral']:.4f} f1={r['f1']:.4f} pr_auc={r['pr_auc']:.4f} "
               f"periodos={r['resumen']['periodos_evaluados']} excluidos={r['resumen']['periodos_excluidos_sin_positivos']}")

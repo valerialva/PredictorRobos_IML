@@ -20,7 +20,7 @@ from . import evaluar as ev
 from . import modelos
 from .db import crear_engine
 from .etiqueta import etiquetar
-from .panel import construir_panel, hash_panel, leer_vista
+from .panel import HASH_ALGORITMO, construir_panel, hash_panel, hash_panel_v1, leer_vista
 from .variables import construir_variables, descartar_sin_historia
 
 HORIZONTE = {"dia": "DIA", "semana": "SEMANA"}
@@ -84,6 +84,23 @@ def identificador(hash_dataset: str, nombre: str, parametros: dict, granularidad
     return f"{granularidad}-{hashlib.sha256(base.encode()).hexdigest()[:12]}"
 
 
+def verificar_modelo_decidido(oficial: dict, decidido: dict | None) -> None:
+    """R17: contra 2026 solo se mide el modelo que se decidió en validación (oficial_<g>.json); no se elige con la prueba."""
+    if decidido is not None and (oficial["modelo"], oficial.get("parametros", {})) != (decidido["modelo"], decidido.get("parametros", {})):
+        raise ValueError(f"La prueba de 2026 solo se mide para el modelo decidido en validación ({decidido['modelo']} {decidido.get('parametros', {})}); "
+                         f"no se mide {oficial['modelo']} {oficial.get('parametros', {})}. Para cambiarlo, repite la decisión con pipeline.modelos.")
+
+
+def verificar_oficial(oficial: dict, hash_dataset: str) -> bool:
+    """R19: la decisión de `pipeline.modelos` solo vale para los datos con que se tomó. True si coincide, False si la decisión no guardó hash
+    (archivo anterior: no hay con qué comparar), ValueError si el hash difiere."""
+    if "hash_dataset" not in oficial:
+        return False
+    if oficial["hash_dataset"] != hash_dataset:
+        raise ValueError("La decisión de oficial_<granularidad>.json se tomó con otros datos; vuelve a correr pipeline.modelos antes de pipeline.predecir.")
+    return True
+
+
 def necesita_evaluar_prueba(version_existente: dict | None) -> bool:
     """La prueba se mide una sola vez: una versión que ya guardó sus métricas de prueba no se vuelve a evaluar."""
     return version_existente is None or version_existente.get("metricas_prueba") is None
@@ -139,10 +156,12 @@ def _candidato(nombre: str, granularidad: str, parametros: dict, registro: dict)
     return modelos.candidato(nombre, granularidad, parametros, registro)
 
 
-def ejecutar(conexion: Connection, panel: pd.DataFrame, granularidad: str, oficial: dict, corte: str, directorio) -> dict:
+def ejecutar(conexion: Connection, panel: pd.DataFrame, granularidad: str, oficial: dict, corte: str, directorio, decidido: dict | None = None) -> dict:
     """Reentrena el modelo oficial con 2020 a 2025, lo mide una vez en 2026 contra el baseline y el azar, registra la versión
     (es_activa en falso) y escribe las predicciones de la prueba y del periodo siguiente. Repetirla con el mismo dataset,
-    modelo y parámetros reutiliza la versión, no vuelve a medir la prueba y deja las mismas filas. No confirma la transacción."""
+    modelo y parámetros reutiliza la versión, no vuelve a medir la prueba y deja las mismas filas. La llave es la versión: también
+    reconoce las registradas con el hash anterior (R16). Con `decidido` (oficial_<g>.json), solo mide la prueba de ese modelo (R17).
+    No confirma la transacción."""
     g = config.validar_granularidad(granularidad)
     nombre, parametros = oficial["modelo"], oficial.get("parametros", {})
     hash_dataset = hash_panel(panel)
@@ -153,9 +172,14 @@ def ejecutar(conexion: Connection, panel: pd.DataFrame, granularidad: str, ofici
     futuro = bl.agregar_baselines(construir_variables(ampliado, g), ampliado, g)
     futuro = futuro[futuro["periodo"].isin(periodos_a_predecir(ampliado, g))]
     existente = leer_version(conexion, algoritmo, version)
+    if existente is None:  # R16: versiones registradas con el hash anterior (panel etiquetado, sin nombres de columna), p. ej. la 34 y la 35
+        anterior = identificador(hash_panel_v1(panel), nombre, parametros, g)
+        existente = leer_version(conexion, algoritmo, anterior)
+        version = anterior if existente else version
     final: dict = {}
 
     if necesita_evaluar_prueba(existente):
+        verificar_modelo_decidido(oficial, decidido)
         baselines = ev.candidatos_baseline(g)
         candidatos_val = dict(baselines) | ({} if nombre in baselines else {nombre: _candidato(nombre, g, parametros, {})})
         val = ev.evaluar(variables, g, candidatos_val)
@@ -166,7 +190,7 @@ def ejecutar(conexion: Connection, panel: pd.DataFrame, granularidad: str, ofici
         prueba = ev.evaluar_prueba(variables, g, candidatos_prueba, {n: val[n]["umbral"] for n in elegidos}, confirmado=True)
         k = config.KS[1]
         fila = {"nombre_algoritmo": algoritmo, "version": version, "version_dataset": hash_dataset[:30], "variables_usadas": modelos.columnas_modelo(g),
-                "hiperparametros": {"parametros": parametros, "semilla": config.SEMILLA, "hash_dataset": hash_dataset,
+                "hiperparametros": {"parametros": parametros, "semilla": config.SEMILLA, "hash_dataset": hash_dataset, "hash_algoritmo": HASH_ALGORITMO,
                                     "periodo_entrenamiento": list(final.get("periodo_entrenamiento", [])),
                                     "tiempo_entrenamiento_s": final.get("tiempo_entrenamiento_s")},
                 "periodo_eval_inicio": config.PRUEBA[0], "periodo_eval_fin": config.PRUEBA[1], "k_evaluacion": k,
@@ -187,9 +211,9 @@ def ejecutar(conexion: Connection, panel: pd.DataFrame, granularidad: str, ofici
 
     if "estimador" in final:
         directorio.mkdir(parents=True, exist_ok=True)
-        base = directorio / f"{g}_{nombre}_{hash_dataset[:12]}"
-        joblib.dump(final["estimador"], base.with_suffix(".joblib"))
-        base.with_suffix(".json").write_text(json.dumps({"version": version, "hash_dataset": hash_dataset, "parametros": parametros,
+        ruta = modelos.ruta_artefacto(directorio, g, nombre, hash_dataset, parametros)
+        joblib.dump(final["estimador"], ruta)
+        ruta.with_suffix(".json").write_text(json.dumps({"version": version, "hash_dataset": hash_dataset, "parametros": parametros,
                                                          "columnas": final["columnas"], "semilla": config.SEMILLA}, indent=2), encoding="utf-8")
     tabla = tabla_predicciones(futuro, puntaje, g, id_version)
     guardar_predicciones(conexion, tabla)
@@ -208,9 +232,15 @@ def main() -> None:
     registros, engine, secciones = leer_vista(crear_engine()), crear_engine(), {}
     for g in granularidades:
         panel, rep = construir_panel(registros, g, args.hasta)
-        oficial = {"modelo": args.modelo, "parametros": json.loads(args.parametros)} if args.modelo else modelos.leer_oficial(g)
+        try:
+            decidido = modelos.leer_oficial(g)
+        except FileNotFoundError:
+            raise SystemExit(f"Falta artefactos/oficial_{g}.json: corre pipeline.modelos antes de pipeline.predecir.")
+        if not verificar_oficial(decidido, hash_panel(panel)):
+            print(f"aviso: oficial_{g}.json no guardó el hash del dataset (archivo anterior); vuelve a correr pipeline.modelos para fijarlo", flush=True)
+        oficial = {"modelo": args.modelo, "parametros": json.loads(args.parametros)} if args.modelo else decidido
         with engine.begin() as conexion:  # una transacción por granularidad: o queda todo o no queda nada
-            r = ejecutar(conexion, etiquetar(panel, g), g, oficial, rep["corte"], config.ARTEFACTOS)
+            r = ejecutar(conexion, etiquetar(panel, g), g, oficial, rep["corte"], config.ARTEFACTOS, decidido)
             version = leer_version(conexion, r["nombre_algoritmo"], r["version"])
         secciones[g] = reporte.seccion_final(g, version, rep["excluidos_sin_colonia"], rep["registros_leidos"])
         print(f"{g}: {oficial['modelo']} -> versión {r['version']} (id {r['id_version_modelo']}, {'nueva' if r['creada'] else 'reutilizada'}); "

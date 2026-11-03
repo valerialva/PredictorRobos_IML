@@ -64,3 +64,24 @@ Fecha de inicio: 2026-11-03 · Rama: `feat/sc-007-saneamiento` (desde `feat/sc-0
 **Después (verde):** `pytest -q` → `194 passed` (187 previas + 7 de aislamiento), 0 fallas. `scripts/prueba_riesgo.sh` con el relleno: 173 ok, `TODO OK`. Las versiones 34 y 35 siguen activas en la base real.
 
 **Límites:** hay que correr `scripts/prueba_riesgo.sh` antes de `pytest` (crea y prepara `riesgo_robos_test`); sin esa base los tests con BD fallan con error de conexión. Ese script recrea la base y borra lo que hubiera.
+
+## Capa 4 · Reproducibilidad del pipeline (R16, R17, R19)
+
+**Decisiones del cliente aplicadas:** el hash viejo se acepta al reutilizar las versiones 34 y 35 y el candado de «la prueba se mide una vez» usa la **versión** como llave, no el hash.
+
+**Antes (rojo):** `tests/test_reproducibilidad.py` (12 pruebas nuevas) no se podía cargar: `ImportError: cannot import name 'hash_panel_v1'`. También se cambió la aserción de nombres de artefacto de `test_predecir.py` (usaba `ruta_artefacto`, que no existía).
+
+**Cambios:**
+- **R16:** `hash_panel` ignora `etiqueta` e incluye los nombres de columna; `hash_panel_v1` conserva la fórmula anterior; `HASH_ALGORITMO = 2` se guarda en `version_modelo.hiperparametros.hash_algoritmo`. `ejecutar` busca la versión con el hash nuevo y, si no existe, con el anterior; si la encuentra la reutiliza y no mide la prueba.
+- **R17:** `ejecutar(..., decidido=)`: antes de medir la prueba compara el modelo y los parámetros con `oficial_<g>.json` y lanza `ValueError` si difieren (otro modelo, o el mismo con otros parámetros). `main` lee siempre `oficial_<g>.json`; sin él, `predecir` termina con «Falta artefactos/oficial_<g>.json». La llave de reuso sigue siendo `(nombre_algoritmo, version)`; reutilizar una versión ya medida no pasa por la guarda.
+- **R19:** `modelos.ruta_artefacto` nombra el `.joblib` con el hash del dataset y el de los parámetros (lo usan `predecir` y `modelos.correr`, que antes sobrescribía `<g>_<mejor>.joblib`); `oficial_<g>.json` guarda `hash_dataset` y `semilla`; `predecir.verificar_oficial` aborta si el hash difiere y avisa si el archivo es anterior (sin hash); `reporte` (baseline), `diagnostico` y `evaluar` imprimen la semilla.
+
+**Después (verde):** `docker compose run --rm pipeline python -m pytest -q` → `206 passed` (194 + 12), contra `riesgo_robos_test`.
+
+**Comprobación con datos reales (solo lectura, rol `pipeline_ml`):** con los datos de hoy, `hash_panel_v1` del panel etiquetado reproduce `version_dataset` de las versiones activas (día `6f9efdd3f42a…`, semana `9dc87a36ba36…`) y el identificador recalculado coincide con la versión guardada (`dia-3c1aeb46b9be` y `semana-cb03d89c11cf`; modelos `MEDIA_MOVIL` y `MEDIA_MOVIL_8`). Por tanto `predecir` reconocerá la 34 y la 35 y no volverá a medir la prueba. El hash nuevo con y sin etiqueta coincide (día `6a6e28af…`, semana `79f3db08…`).
+
+**Límites:**
+- No se corrió `pipeline.predecir` contra la base real (escribe en `version_modelo`); la reutilización se probó con la prueba sintética y con el cálculo de identificadores sobre datos reales.
+- Los `oficial_<g>.json` ya existentes no traen hash: `predecir` imprime el aviso hasta que se vuelva a correr `pipeline.modelos`.
+- Las versiones 34 y 35 conservan `hash_dataset` del algoritmo 1 en `hiperparametros` (sin `hash_algoritmo`); no se modificaron.
+- Los reportes de `docs/ml/` no se regeneraron: llevarán la semilla en la próxima corrida.
