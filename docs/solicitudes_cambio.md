@@ -12,7 +12,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | SC-005 | El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo, no datos simulados | 2026-11-03 | Verificada con la base de prueba (2026-11-03) |
 | SC-007 | Saneamiento: arranque, seguridad de la API, aislamiento y reproducibilidad del pipeline (R9, R10, R12–R17, R19, R20) | 2026-11-03 | Verificada contra el stack real (2026-11-03) |
 | SC-008 | Reentrenar con los horizontes nuevos y los datos de septiembre; corregir el universo de colonias (R18) | 2026-11-03 | Implementada (2026-11-04); verificada con la base de prueba; falta correrla con los datos de septiembre en la base real |
-| SC-009 | Front: insignia de entrenamiento y estilo del botón «Volver al modelo predictivo» | 2026-11-03 | Registrada |
+| SC-009 | Front: assets locales, mapa Leaflet con círculos, dashboard general y de colonia, calendario semanal, comparación de modelos, insignia de entrenamiento y CSS compartido del botón | 2026-11-03 | Plan aprobado (2026-11-03) |
 
 ---
 
@@ -228,3 +228,35 @@ Texto del cliente: «Reentrenar con los horizontes nuevos y los datos de septiem
 ### Verificación
 
 `scripts/prueba_riesgo.sh` contra la base de prueba: 348 comprobaciones sin fallas (173 antes del SC-008). `pytest` del pipeline: 337 pasadas (212 antes). `alembic downgrade` y `upgrade` de `0008`, `0009` y `0010` en la base de prueba; las tres aplicadas en la base real, donde siguen activas las versiones 34 y 35.
+
+---
+
+## SC-009 · Front: assets locales, mapa Leaflet, dashboards, calendario semanal y comparación de modelos
+
+- **Fecha de registro:** 2026-11-03 · **Plan aprobado:** 2026-11-03 · **Estado:** Plan aprobado. Rama `feat/sc-009-front`, un commit por capa, pruebas smoke primero y evidencia con capturas en `docs/sc009_evidencia.md`.
+
+### Descripción
+
+Alcance ampliado por el cliente (el registro original solo cubría la insignia y el botón): servir Tailwind, fuentes y Leaflet desde `web/vendor/`; mapa con círculos por colonia; dashboard general con el resumen del ranking; dashboard de colonia con botón de regreso; calendario que marca la semana lunes–domingo en lugar del menú; panel de comparación de modelos; insignia de entrenamiento y CSS compartido para el botón. Las predicciones no cambian.
+
+### Capas
+
+| Capa | Cambio |
+|---|---|
+| L1 | `scripts/prueba_front.sh` (smoke), primero en rojo |
+| L2 | `GET /v1/riesgo/resumen` (el endpoint `GET /ranking/resumen` del pedido no existía; el front no inventa endpoints). Sin migración |
+| L3 | `web/vendor/` (Tailwind, fuentes, Leaflet; cada dependencia se aprueba por separado), `web/css/compartido.css`, botón «Volver al modelo predictivo» (no existía), insignia de entrenamiento |
+| L4 | Mapa Leaflet con `circleMarker` por colonia |
+| L5 | Dashboard general (resumen) y de colonia (botón «Volver al dashboard general») |
+| L6 | Calendario que marca la semana a elegir |
+| L7 | Panel de comparación de modelos (`GET /v1/modelos`, ANALISTA y ADMIN_DATOS) |
+| L8 | Evidencia, `pruebas.md`, `pendientes.md`, `CLAUDE.md` |
+
+### Riesgos aceptados
+
+- **Teselas de OpenStreetMap** (decisión del cliente): única petición externa en ejecución; revela la zona consultada y los mosaicos muestran calles. Constante `TESELAS_URL` (vacía = fondo liso).
+- Tailwind se sirve como el script del Play CDN copiado en local (sin build ni Node).
+
+### Fuera de alcance
+
+Activar modelos, importar CSV, selector de horizonte (pasos > 1), cartografía validada y pruebas automatizadas del front más allá del smoke.
