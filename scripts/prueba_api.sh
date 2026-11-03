@@ -188,17 +188,17 @@ llamar 422 "GET accidentes page_size=101" GET "/accidentes?page_size=101"
 echo "== Riesgo e incidencia (SC-005; el detalle con predicciones sintéticas está en scripts/prueba_riesgo.sh)"
 llamar 404 "GET predicciones: el endpoint simulado ya no existe" GET "/predicciones?horizonte=SEMANA"
 llamar 404 "GET modelo/estado: el endpoint simulado ya no existe" GET /modelo/estado
-llamar 422 "GET riesgo/ranking horizonte inválido" GET "/riesgo/ranking?horizonte=ANUAL"
-llamar 200 "GET incidencia/series de la ciudad" GET "/incidencia/series?granularidad=MES"
+llamar 422 "GET riesgo/ranking granularidad inválida" GET "/riesgo/ranking?granularidad=anual"
+llamar 200 "GET incidencia/series de la ciudad" GET "/incidencia/series?granularidad=mes"
 contiene '"serie"'
-llamar 422 "GET incidencia/series granularidad inválida" GET "/incidencia/series?granularidad=ANIO"
+llamar 422 "GET incidencia/series granularidad inválida" GET "/incidencia/series?granularidad=anio"
 
 echo "== Roles: MANDO solo consulta"
 TOKEN=$TOKEN_MANDO
 llamar 200 "MANDO: GET accidentes" GET /accidentes
 llamar 200 "MANDO: GET colonias" GET /colonias
 llamar 200 "MANDO: GET tipos-robo" GET /tipos-robo
-llamar 200 "MANDO: GET incidencia/series" GET "/incidencia/series?granularidad=MES"
+llamar 200 "MANDO: GET incidencia/series" GET "/incidencia/series?granularidad=mes"
 llamar 403 "MANDO: POST accidente" POST /accidentes "{$OK}"
 llamar 403 "MANDO: PATCH accidente" PATCH "/accidentes/$ID" '{"forma_accion":"SIN_VIOLENCIA"}'
 llamar 403 "MANDO: DELETE accidente" DELETE "/accidentes/$ID?motivo=Prueba%20de%20rol"
