@@ -1,0 +1,142 @@
+#!/usr/bin/env bash
+# Pruebas de los endpoints de riesgo (SC-005) con predicciones sintéticas en una base de prueba, repetibles.
+# Crea la base riesgo_robos_test (la borra si existe), levanta la API de prueba (perfil `test`, puerto 8001), carga el seed y
+# scripts/datos_prueba_riesgo.sql, y prueba contra http://localhost:8001/v1. No toca la base real.
+# Requiere `docker compose up -d db` (la base) y JWT_SECRET / PIPELINE_ML_PASSWORD en .env. Uso: scripts/prueba_riesgo.sh
+set -u
+cd "$(dirname "$0")/.."
+BASE="${1:-http://localhost:8001/v1}"
+PASS="${SEED_PASSWORD:-dev-cambiar}"
+TMP=$(mktemp)
+trap 'rm -f "$TMP"' EXIT
+fallos=0
+TOKEN=""
+
+llamar() {  # llamar ESPERADO DESCRIPCION METODO RUTA [JSON]
+  local esperado=$1 desc=$2 metodo=$3 ruta=$4 datos=${5:-}
+  local opts=(-s -o "$TMP" -w '%{http_code}' -X "$metodo" "$BASE$ruta")
+  [ -n "$datos" ] && opts+=(-H 'Content-Type: application/json' -d "$datos")
+  [ -n "$TOKEN" ] && opts+=(-H "Authorization: Bearer $TOKEN")
+  CODIGO=$(curl "${opts[@]}")
+  if [ "$CODIGO" = "$esperado" ]; then echo "ok    $desc ($CODIGO)"
+  else echo "FALLA $desc: esperado $esperado, obtenido $CODIGO"; cat "$TMP"; echo; fallos=$((fallos + 1)); fi
+}
+contiene() {  # la última respuesta debe incluir el texto
+  if grep -qF -- "$1" "$TMP"; then echo "ok      contiene $1"; else echo "FALLA   falta $1 en:"; cat "$TMP"; echo; fallos=$((fallos + 1)); fi
+}
+no_contiene() {
+  if grep -qiF -- "$1" "$TMP"; then echo "FALLA   no debe contener $1 en:"; cat "$TMP"; echo; fallos=$((fallos + 1)); else echo "ok      no contiene $1"; fi
+}
+veces() {  # veces TEXTO N: el texto aparece N veces en la última respuesta
+  local n; n=$(grep -oF -- "$1" "$TMP" | wc -l | tr -d ' ')
+  if [ "$n" = "$2" ]; then echo "ok      $1 aparece $2 veces"; else echo "FALLA   $1 aparece $n veces, esperado $2"; cat "$TMP"; echo; fallos=$((fallos + 1)); fi
+}
+token_de() {
+  curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' -d "{\"correo\":\"$1\",\"password\":\"$PASS\"}" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4
+}
+sql() { docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d riesgo_robos_test -tA -v ON_ERROR_STOP=1 -c "$0"' "$1" 2>&1; }
+reiniciar_entrenamiento() { sql "UPDATE version_modelo SET entrenado_en = now() WHERE es_activa" >/dev/null; }
+
+echo "== Preparación: base de prueba, API de prueba, seed y predicciones sintéticas"
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -q -c "DROP DATABASE IF EXISTS riesgo_robos_test WITH (FORCE)" -c "CREATE DATABASE riesgo_robos_test"' || exit 1
+docker compose --profile test up -d --force-recreate api_test >/dev/null 2>&1
+for _ in $(seq 1 60); do curl -sf http://localhost:8001/health >/dev/null && break; sleep 1; done
+docker compose --profile test exec -T api_test python -m app.seed >/dev/null 2>&1
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d riesgo_robos_test -q -v ON_ERROR_STOP=1' < scripts/datos_prueba_riesgo.sql || exit 1
+A=$(sql "SELECT id_colonia FROM colonia WHERE nombre_oficial = 'Colonia Prueba A'")
+B=$(sql "SELECT id_colonia FROM colonia WHERE nombre_oficial = 'Colonia Prueba B'")
+G=$(sql "SELECT id_colonia FROM colonia WHERE nombre_oficial = 'Colonia Prueba G'")
+TIPO=$(sql "SELECT id_tipo_robo FROM tipo_robo WHERE clave = 'CASA_HABITACION'")
+TOKEN=$(token_de analista@ejemplo.mx)
+[ -n "$TOKEN" ] || { echo "FALLA: no se pudo iniciar sesión en la API de prueba"; exit 1; }
+
+echo "== Sin sesión: 401 en los endpoints nuevos"
+TOKEN_ANALISTA=$TOKEN; TOKEN=""
+for ruta in /modelos/activo /riesgo/ranking /riesgo/mapa "/riesgo/colonias/$A" /incidencia/series; do llamar 401 "GET $ruta sin token" GET "$ruta"; done
+TOKEN=$TOKEN_ANALISTA
+
+echo "== Sin modelo activo"
+llamar 404 "GET /modelos/activo" GET /modelos/activo; contiene "No hay un modelo activo"
+llamar 404 "GET /riesgo/ranking" GET "/riesgo/ranking?horizonte=DIA"; contiene "No hay un modelo activo"
+llamar 404 "GET /riesgo/mapa" GET "/riesgo/mapa?horizonte=DIA"
+llamar 404 "GET /riesgo/colonias/{id}" GET "/riesgo/colonias/$A?horizonte=DIA"
+llamar 200 "GET /incidencia/series sigue respondiendo" GET "/incidencia/series?id_colonia=$A&granularidad=MES&desde=2026-01-01&hasta=2026-02-28"; contiene '"periodo":"2026-01"'
+
+echo "== Los endpoints simulados ya no existen"
+llamar 404 "GET /predicciones" GET /predicciones
+llamar 404 "GET /modelo/estado" GET /modelo/estado
+
+echo "== Con el modelo de día activo"
+sql "UPDATE version_modelo SET es_activa = true WHERE version = 'dia-prueba'" >/dev/null
+llamar 200 "GET /modelos/activo" GET /modelos/activo
+contiene '"horizonte":"DIA"'; contiene '"modelo":"BASELINE_PROMEDIO"'; contiene '"version":"dia-prueba"'; contiene '"fecha_corte_datos":"2026-01-31"'
+contiene '"datos_modificados_desde_entrenamiento":false'; contiene '"desde":"2026-02-01"'; contiene '"hasta":"2026-02-05"'
+contiene '"entrenado_en"'; contiene '"metricas_prueba"'; contiene '"metricas_validacion"'; contiene '"advertencias"'; contiene 'subregistro'
+no_contiene "hiperparametros"; no_contiene "variables_usadas"
+llamar 404 "GET /modelos/activo?horizonte=SEMANA (no hay activo de semana)" GET "/modelos/activo?horizonte=SEMANA"; contiene "SEMANA"
+llamar 200 "GET /riesgo/ranking (fecha por defecto: la más reciente)" GET "/riesgo/ranking?horizonte=DIA"
+contiene '"fecha_objetivo":"2026-02-05"'; contiene '"colonia":"Colonia Prueba A"'; contiene '"posicion_ranking":1'; contiene '"nivel_prioridad":"MUY_ALTO"'; contiene '"total":6'; veces '"id_colonia"' 6
+llamar 200 "GET /riesgo/ranking?top_k=2" GET "/riesgo/ranking?horizonte=DIA&top_k=2"; veces '"id_colonia"' 2; contiene '"total":6'
+llamar 200 "GET /riesgo/ranking de una fecha" GET "/riesgo/ranking?horizonte=DIA&fecha_objetivo=2026-02-03"; contiene '"score_riesgo":90'
+llamar 404 "GET /riesgo/ranking sin predicciones ese día" GET "/riesgo/ranking?horizonte=DIA&fecha_objetivo=2026-03-01"; contiene "2026-03-01"; contiene "2026-02-01"; contiene "2026-02-05"
+llamar 404 "GET /riesgo/ranking del horizonte sin modelo" GET "/riesgo/ranking?horizonte=SEMANA"; contiene "SEMANA"
+llamar 422 "ranking: fecha inválida" GET "/riesgo/ranking?horizonte=DIA&fecha_objetivo=no-es-fecha"
+llamar 422 "ranking: top_k = 0" GET "/riesgo/ranking?horizonte=DIA&top_k=0"
+llamar 422 "ranking: horizonte inválido" GET "/riesgo/ranking?horizonte=MES"
+llamar 200 "GET /riesgo/mapa" GET "/riesgo/mapa?horizonte=DIA"
+veces '"id_colonia"' 5; no_contiene "Colonia Prueba F"; contiene '"latitud":21.13'; contiene '"longitud":-101.68'; contiene '"nivel_prioridad"'
+llamar 200 "GET /riesgo/colonias/{A}" GET "/riesgo/colonias/$A?horizonte=DIA"
+contiene '"colonia":"Colonia Prueba A"'; contiene '"score_riesgo":100'; contiene '"cambio_indice":10'; contiene '"tendencia":"SUBE"'; contiene '"posicion_ranking":1'; contiene '"variables_influyentes"'
+llamar 200 "GET /riesgo/colonias/{B}" GET "/riesgo/colonias/$B?horizonte=DIA"; contiene '"tendencia":"IGUAL"'; contiene '"cambio_indice":0'
+llamar 404 "GET /riesgo/colonias/{G}: sin predicciones" GET "/riesgo/colonias/$G?horizonte=DIA"
+llamar 404 "GET /riesgo/colonias/999999: no existe" GET "/riesgo/colonias/999999?horizonte=DIA"
+echo "-- Lo que no se expone"
+for ruta in "/riesgo/ranking?horizonte=DIA" "/riesgo/mapa?horizonte=DIA" "/riesgo/colonias/$A?horizonte=DIA" "/incidencia/series?id_colonia=$A" /modelos/activo; do
+  llamar 200 "GET $ruta" GET "$ruta"; for prohibido in calle id_robo id_lote fila_origen eliminado domicilio; do no_contiene "$prohibido"; done
+done
+echo "-- Series históricas reales (solo vigentes, agregadas)"
+llamar 200 "series por mes de A" GET "/incidencia/series?id_colonia=$A&granularidad=MES&desde=2026-01-01&hasta=2026-02-28"
+contiene '"periodo":"2026-01","conteo":2'; contiene '"periodo":"2026-02","conteo":1'   # el eliminado de enero no cuenta
+llamar 200 "series con tipo de robo" GET "/incidencia/series?id_colonia=$A&tipo_robo=CASA_HABITACION&granularidad=MES&desde=2026-01-01&hasta=2026-02-28"
+contiene '"periodo":"2026-01","conteo":1'; contiene '"periodo":"2026-02","conteo":1'
+llamar 200 "series: los meses sin robos salen con 0" GET "/incidencia/series?id_colonia=$A&granularidad=MES&desde=2025-12-01&hasta=2026-01-31"; contiene '"periodo":"2025-12","conteo":0'
+llamar 200 "series por día" GET "/incidencia/series?id_colonia=$A&granularidad=DIA&desde=2026-01-08&hasta=2026-01-12"; contiene '"periodo":"2026-01-10","conteo":1'
+llamar 200 "series por semana (el lunes)" GET "/incidencia/series?id_colonia=$A&granularidad=SEMANA&desde=2026-01-05&hasta=2026-01-18"; contiene '"periodo":"2026-01-05","conteo":1'
+llamar 200 "series de toda la ciudad" GET "/incidencia/series?granularidad=MES&desde=2026-02-01&hasta=2026-02-28"; contiene '"periodo":"2026-02","conteo":2'
+llamar 200 "series sin fechas (valores por defecto)" GET "/incidencia/series?granularidad=MES"
+llamar 422 "series: granularidad inválida" GET "/incidencia/series?granularidad=ANIO"
+llamar 422 "series: desde posterior a hasta" GET "/incidencia/series?desde=2026-03-01&hasta=2026-01-01"
+llamar 422 "series: tipo de robo desconocido" GET "/incidencia/series?tipo_robo=NO_EXISTE"
+llamar 404 "series: colonia que no existe" GET "/incidencia/series?id_colonia=999999"
+TOKEN=$(token_de mando@ejemplo.mx); llamar 200 "MANDO consulta el ranking" GET "/riesgo/ranking?horizonte=DIA"; TOKEN=$TOKEN_ANALISTA
+
+echo "== datos_modificados_desde_entrenamiento: alta, modificación, eliminación, restauración y carga de lote"
+reiniciar_entrenamiento; llamar 200 "reinicio: sin cambios" GET /modelos/activo; contiene '"datos_modificados_desde_entrenamiento":false'
+llamar 201 "alta de un accidente" POST /accidentes "{\"fecha_hecho\":\"2026-02-02\",\"id_tipo_robo\":$TIPO,\"id_colonia\":$A,\"forma_accion\":\"SIN_VIOLENCIA\"}"
+ID=$(grep -o '"id_robo":[0-9]*' "$TMP" | head -1 | cut -d: -f2)
+llamar 200 "tras el alta" GET /modelos/activo; contiene '"datos_modificados_desde_entrenamiento":true'
+reiniciar_entrenamiento; llamar 200 "modificación" PATCH "/accidentes/$ID" '{"forma_accion":"CON_VIOLENCIA"}'
+llamar 200 "tras la modificación" GET /modelos/activo; contiene '"datos_modificados_desde_entrenamiento":true'
+TOKEN=$(token_de admin@ejemplo.mx)
+reiniciar_entrenamiento; llamar 204 "eliminación" DELETE "/accidentes/$ID?motivo=Prueba%20de%20SC-005"
+llamar 200 "tras la eliminación" GET /modelos/activo; contiene '"datos_modificados_desde_entrenamiento":true'
+reiniciar_entrenamiento; llamar 200 "restauración" POST "/accidentes/$ID/restaurar"
+llamar 200 "tras la restauración" GET /modelos/activo; contiene '"datos_modificados_desde_entrenamiento":true'
+reiniciar_entrenamiento; llamar 200 "otra vez sin cambios" GET /modelos/activo; contiene '"datos_modificados_desde_entrenamiento":false'
+sql "INSERT INTO lote_carga (id_usuario, tipo_carga, nombre_archivo, hash_archivo, registros_leidos, registros_validos, registros_excluidos, estado, cargado_en)
+     SELECT id_usuario, 'FISCALIA', 'lote-prueba.csv', repeat('b', 64), 1, 1, 0, 'PROCESADO', now() + interval '1 second' FROM usuario WHERE correo = 'admin@ejemplo.mx'" >/dev/null
+llamar 200 "tras una carga de lote" GET /modelos/activo; contiene '"datos_modificados_desde_entrenamiento":true'
+TOKEN=$TOKEN_ANALISTA
+
+echo "== Una versión activa por horizonte"
+sql "UPDATE version_modelo SET es_activa = true WHERE version = 'semana-prueba'" >/dev/null
+llamar 200 "modelos activos: día y semana" GET /modelos/activo; contiene '"horizonte":"DIA"'; contiene '"horizonte":"SEMANA"'
+llamar 200 "modelo activo de la semana" GET "/modelos/activo?horizonte=SEMANA"; contiene '"horizonte":"SEMANA"'; no_contiene '"horizonte":"DIA"'
+llamar 200 "ranking de la semana (fecha por defecto)" GET "/riesgo/ranking?horizonte=SEMANA"; contiene '"fecha_objetivo":"2026-02-09"'; contiene '"colonia":"Colonia Prueba B"'
+llamar 200 "el ranking de día sigue funcionando" GET "/riesgo/ranking?horizonte=DIA"; contiene '"fecha_objetivo":"2026-02-05"'
+if sql "INSERT INTO version_modelo (nombre_algoritmo, version, version_dataset, variables_usadas, hiperparametros, periodo_eval_inicio, periodo_eval_fin, k_evaluacion, granularidad, es_activa)
+        VALUES ('BASELINE_PROMEDIO', 'dia-otra', 'h', '[]', '{}', '2026-01-01', '2026-01-31', 20, 'DIA', true)" >/dev/null; then
+  echo "FALLA dos versiones activas del mismo horizonte"; fallos=$((fallos + 1)); else echo "ok    la base rechaza dos versiones activas del mismo horizonte"; fi
+
+echo
+[ "$fallos" = 0 ] && echo "TODO OK" || { echo "$fallos FALLAS"; exit 1; }
