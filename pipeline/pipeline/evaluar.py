@@ -57,6 +57,8 @@ def metricas_por_periodo(datos: pd.DataFrame, ks: tuple[int, ...] = config.KS) -
     de m colonias con p positivas y quedan s lugares, se cuentan s*p/m aciertos. No depende del orden de las
     filas ni de la semilla.
     """
+    if "pasos" in datos.columns:  # filas apiladas de un grupo de horizonte (SC-008): cada paso se mide aparte y se promedia por periodo
+        return _promediar_pasos({h: metricas_por_periodo(d.drop(columns="pasos"), ks) for h, d in datos.groupby("pasos")})
     filas = {}
     for periodo, g in datos.groupby("periodo"):
         puntaje, etiqueta = g["puntaje"].to_numpy(), g["etiqueta"].to_numpy()
@@ -71,6 +73,11 @@ def metricas_por_periodo(datos: pd.DataFrame, ks: tuple[int, ...] = config.KS) -
             fila[f"precision_at_{k}"] = aciertos / k
         filas[periodo] = fila
     return pd.DataFrame.from_dict(filas, orient="index").rename_axis("periodo")
+
+
+def _promediar_pasos(por_paso: dict[int, pd.DataFrame]) -> pd.DataFrame:
+    """Un renglón por periodo: el promedio de las métricas de los pasos del grupo."""
+    return pd.concat(por_paso.values()).groupby(level=0).mean().rename_axis("periodo")
 
 
 def _columnas_metricas(por_periodo: pd.DataFrame) -> list[str]:
@@ -138,9 +145,12 @@ def ranking(datos: pd.DataFrame, granularidad: str) -> pd.DataFrame:
 
 
 def _resultado(datos: pd.DataFrame, umbral: float) -> dict:
-    por_periodo = metricas_por_periodo(datos)
+    """Con la columna `pasos` (grupo de horizonte) el resumen promedia los pasos y `por_pasos` trae el resumen de cada uno."""
+    por_paso = {int(h): metricas_por_periodo(d.drop(columns="pasos")) for h, d in datos.groupby("pasos")} if "pasos" in datos.columns else {}
+    por_periodo = _promediar_pasos(por_paso) if por_paso else metricas_por_periodo(datos)
+    extra = {"por_pasos": {h: resumir(m) for h, m in por_paso.items()}} if por_paso else {}
     return {"resumen": resumir(por_periodo), "por_periodo": por_periodo, "por_mes": resumir_por_mes(por_periodo),
-            "por_trimestre": resumir_por_trimestre(por_periodo), "umbral": umbral, "f1": f1_con_umbral(datos, umbral), "pr_auc": pr_auc(datos)}
+            "por_trimestre": resumir_por_trimestre(por_periodo), "umbral": umbral, "f1": f1_con_umbral(datos, umbral), "pr_auc": pr_auc(datos)} | extra
 
 
 def evaluar(variables: pd.DataFrame, granularidad: str, candidatos: dict[str, Candidato], conjunto: str = "validacion") -> dict[str, dict]:
@@ -155,7 +165,7 @@ def evaluar(variables: pd.DataFrame, granularidad: str, candidatos: dict[str, Ca
     evaluado = variables[(etiquetas == "validacion") & variables["id_colonia"].isin(conocidas)]  # ninguna fila de la prueba llega a un candidato
     resultados = {}
     for nombre, candidato in candidatos.items():
-        datos = evaluado[["periodo", "id_colonia", "etiqueta"]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
+        datos = evaluado[["periodo", "id_colonia", "etiqueta", *(["pasos"] if "pasos" in evaluado else [])]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
         resultados[nombre] = _resultado(datos, elegir_umbral(datos))
     return resultados
 
@@ -172,7 +182,7 @@ def evaluar_prueba(variables: pd.DataFrame, granularidad: str, candidatos: dict[
     evaluado = variables[(etiquetas == "prueba") & variables["id_colonia"].isin(conocidas)]
     resultados = {}
     for nombre, candidato in candidatos.items():
-        datos = evaluado[["periodo", "id_colonia", "etiqueta"]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
+        datos = evaluado[["periodo", "id_colonia", "etiqueta", *(["pasos"] if "pasos" in evaluado else [])]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
         resultados[nombre] = _resultado(datos, umbrales[nombre])
     return resultados
 

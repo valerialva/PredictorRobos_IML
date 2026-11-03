@@ -21,9 +21,9 @@ def grupo_de(granularidad: str, pasos: int) -> tuple[int, int]:
 
 
 def pasos_muestra(grupo: tuple[int, int]) -> list[int]:
-    """Pasos con que se entrena y evalúa el grupo: mínimo, medio y máximo (`config.PASOS_MUESTRA`); determinista."""
+    """Pasos con que se entrena y evalúa el grupo: el mínimo y el máximo (`config.PASOS_MUESTRA`); uno solo si el grupo es de un paso."""
     a, b = grupo
-    return sorted({a, (a + b) // 2, b})[:config.PASOS_MUESTRA]
+    return sorted({a, b})
 
 
 def variables_por_pasos(panel: pd.DataFrame, granularidad: str, pasos: Iterable[int]) -> pd.DataFrame:

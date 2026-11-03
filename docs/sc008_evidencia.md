@@ -43,3 +43,42 @@ Inicio: 2026-11-03 · Rama `feat/sc-008-multihorizonte` (desde `feat/sc-007-sane
 **Hallazgo:** la rejilla de HGB (16 combinaciones, D21) a ~250-310 s cada una son ~70-80 min por grupo de día, y hay 4 grupos de día con más de un paso. Con 3 pasos de muestra la memoria llega a 4.5 GB. **Decisión pendiente para L5:** reducir el costo (p. ej. 2 pasos de muestra y/o rejilla de HGB reducida en los grupos de más de un paso, con la regla D21 sin cambio). No se hizo en L3.
 
 **Fuera de L3 (se mueve a L5 y L8):** `predecir` no escribe predicciones por paso hasta la migración `0008` (`prediccion_riesgo.pasos`); `evaluar` agrupa por periodo y con filas apiladas debe agrupar por (periodo, pasos).
+
+## L5 · Evaluación por grupo de horizonte (D21 intacta)
+
+**Decisión del usuario (2026-11-03):** 2 pasos de muestra (el mínimo y el máximo del grupo) y rejilla corta de HGB en los grupos de varios pasos (4 combinaciones: aprendizaje 0.1, 100 iteraciones, hojas 15 y 31, con y sin pesos de clase). Poisson y logística conservan su rejilla completa; el grupo de un paso conserva las 16 de HGB.
+
+**Comando:** `docker compose run --rm pipeline python -m pytest tests/test_evaluar_grupo.py -q` (14 pruebas nuevas, escritas antes).
+
+| | Resultado |
+|---|---|
+| Antes (rojo) | `9 failed, 5 passed`: sin `modelos.rejilla`, `por_pasos`, `oficial_<g>_<a>-<b>.json`, `reporte.tabla_por_pasos` ni `importancia_permutacion(con_pasos)`; `PASOS_MUESTRA` valía 3. |
+| Después (verde) | `14 passed`; suite completa del pipeline `297 passed` (266 + 14 de L5 + 17 de L4). |
+
+**Cambios:** `evaluar.metricas_por_periodo` y `_resultado` aceptan filas apiladas (columna `pasos`): cada paso se mide aparte y se promedia por periodo; el resultado trae `por_pasos`. `evaluar` y `evaluar_prueba` no cambian de regla: D21 (`cumple_regla`, `MESES_A_GANAR = 8`, `KS = (10, 20, 50)`) se aplica al resultado del grupo, y una prueba fija esos valores. `modelos.correr(..., grupo)` decide dentro del grupo; `oficial_<g>_<a>-<b>.json` y los artefactos llevan el grupo; `modelos --granularidad --grupo` corre un grupo y escribe `reporte_modelos_parcial.md` (el completo, `reporte_modelos.md`, solo sin filtros). El reporte trae un apartado por grupo con la tabla de degradación por paso.
+
+**Corrida real** (`python -m pipeline.modelos --granularidad semana --grupo 2-3`, base real, corte 2026-08-31, hash `79f3db081775`; solo escribe artefactos y reporte, nada en la base):
+
+| Modelo | Promedio de Recall@K (validación 2025) | Meses ganados al mejor baseline |
+|---|---|---|
+| MEDIA_MOVIL_8 (mejor baseline) | 0.184 | — |
+| HGB | 0.173 | 3 de 12 |
+| LOGISTICA | 0.172 | 2 de 12 |
+| POISSON | 0.171 | 2 de 12 |
+
+Ningún candidato cumple D21: el baseline sigue como oficial en ese grupo. Degradación entre el paso 2 y el 3: HGB 0.173 → 0.173, media móvil de 8 semanas 0.186 → 0.181. Los resultados quedaron fuera de git (`artefactos/` está ignorado y el reporte parcial se borró). **No se corrieron aún los otros grupos** (los de día tardan más: ~4 ajustes de HGB de unos 250-310 s cada uno).
+
+## L4 · Variables de calendario y vecindad (D26)
+
+**Comando:** `docker compose run --rm pipeline python -m pytest tests/test_calendario_vecindad.py -q` (17 pruebas nuevas, escritas antes).
+
+| | Resultado |
+|---|---|
+| Antes (rojo) | `ImportError: cannot import name 'calendario' from 'pipeline'` (la colección falla). |
+| Después (verde) | `17 passed`; suite completa `297 passed`. |
+
+**Cambios:** `pipeline/calendario.py` (festivos de México, `agregar_calendario`; día: fin de semana, quincena, festivo, víspera, semana del mes; semana: festivos y quincenas dentro de la semana), `pipeline/vecindad.py` (`vecinos` con `BallTree` haversine de `scikit-learn`, ya instalado; `agregar_vecindad`: suma de los vecinos en las ventanas que terminan en el origen t-h, `sin_vecinos`), `config.K_VECINOS = 5` y `columnas_variables(g, ampliadas=True)`. El catálogo de D18 no cambia (prueba). Sin dependencias nuevas.
+
+**No-fuga:** cambiar los conteos de los vecinos después del origen no altera `vec_suma_w` (día y semana, h = 1 y 3); el calendario no cambia si cambian los conteos.
+
+**Pendiente (L6):** leer las coordenadas con `pipeline_ml` exige la vista `v_colonia_vecindad` (migración `0008`); hasta entonces `ampliadas` solo se usa en pruebas. La comparación con y sin variables ampliadas en el reporte de cada grupo entra cuando exista esa lectura (D26 dice que un candidato las usa solo si D21 lo respalda).
