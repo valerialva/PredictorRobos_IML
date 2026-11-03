@@ -1,6 +1,6 @@
 # Variables del modelo
 
-Variables de cada fila (colonia, periodo D). **Regla única:** solo usan datos de periodos anteriores a D; el calendario sale de la fecha de D, que se conoce de antemano y no depende de ningún registro. Todas se calculan sobre el conteo total de robos de la colonia (`robos` del panel) y son iguales para cada colonia por separado. Estado: **especificación con pruebas escritas (fallan hasta implementar `variables.py`)**. Decisiones en `decisiones.md`.
+Variables de cada fila (colonia, periodo D). **Regla única:** solo usan datos de periodos anteriores a D; el calendario sale de la fecha de D, que se conoce de antemano y no depende de ningún registro. Todas se calculan sobre el conteo total de robos de la colonia (`robos` del panel) y son iguales para cada colonia por separado. Estado: **implementada** en `pipeline/pipeline/variables.py` (D18 en `decisiones.md`).
 
 ## Día
 
@@ -42,11 +42,11 @@ Equivalencias con el día: los rezagos de 1, 2 y 4 semanas son los de 7, 14 y 28
 - Todas las colonias empiezan en la misma fecha porque el panel es una malla uniforme. Una colonia sin registros al principio de la serie tiene ceros reales (la vista no muestra robos); no se distingue de una colonia «nueva».
 - Las ventanas de validación son los últimos 270 días o 39 semanas, así que ninguna fila descartada cae en validación. Cada corrida reporta cuántas filas se descartan.
 
-## Cambios que esto implica en el código actual
+## Cambios que hizo esto en el código
 
-- Se eliminan `robos_ult1`, `top_ult1`, `media_historica`, `media_<w>` y `top_<w>`. Las variables ya no usan la etiqueta; la columna `etiqueta` solo pasa de largo como objetivo.
-- `baseline.py` deja de leer `media_<ventana>` de las variables y calcula su propia media móvil (28 días o 4 semanas), porque esa variable ya no existe. Las pruebas del baseline en `tests/test_variables.py` pasan hoy y se romperán al implementar; hay que moverlas a `tests/test_baseline.py`.
-- Los baselines publicados antes no cambian (el baseline es el mismo); los modelos futuros usarán solo estas variables.
+- Se eliminaron `robos_ult1`, `top_ult1`, `media_historica`, `media_<w>` y `top_<w>`. Las variables ya no usan la etiqueta; la columna `etiqueta` solo pasa de largo como objetivo.
+- `baseline.py` ya no lee `media_<ventana>` de las variables: calcula su propia media móvil (28 días o 4 semanas, hasta la ventana disponible y 0 sin historia) del panel, y `agregar_baseline` la une a las variables. Sus pruebas pasaron a `tests/test_baseline.py`.
+- Los resultados del baseline no cambian (recall@20 idéntico): los periodos descartados quedan fuera de las ventanas de validación. Los modelos futuros usarán solo estas variables.
 
 ## Opcionales propuestas (no agregadas)
 

@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from pipeline import config
+from pipeline.baseline import agregar_baseline
 from pipeline.etiqueta import etiquetar
 from pipeline.evaluar import candidato_baseline, evaluar, metricas, supera_baseline, ventanas_temporales
 from pipeline.variables import construir_variables
@@ -62,14 +63,15 @@ def test_serie_muy_corta_falla(granularidad: str) -> None:
 
 @pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
 def test_evaluar_oraculo_supera_al_baseline_y_el_entrenamiento_es_anterior(granularidad: str) -> None:
-    variables = construir_variables(etiquetar(panel_sintetico(granularidad), granularidad), granularidad)
+    panel = etiquetar(panel_sintetico(granularidad), granularidad)
+    variables = agregar_baseline(construir_variables(panel, granularidad), panel, granularidad)
     inicios = {}
 
     def oraculo(entrenamiento: pd.DataFrame, prueba: pd.DataFrame) -> pd.Series:
         inicios[prueba["periodo"].min()] = entrenamiento["periodo"].max() < prueba["periodo"].min()
         return prueba["etiqueta"].astype(float)
 
-    res = evaluar(variables, granularidad, {"BASELINE_PROMEDIO": candidato_baseline(granularidad), "ORACULO": oraculo}, k=5)
+    res = evaluar(variables, granularidad, {"BASELINE_PROMEDIO": candidato_baseline, "ORACULO": oraculo}, k=5)
     assert len(res) == 2 * config.N_VENTANAS
     assert all(inicios.values())
     assert supera_baseline(res, "ORACULO")

@@ -5,7 +5,6 @@ import pytest
 
 from pipeline import config
 from pipeline import variables as vr
-from pipeline.baseline import puntuar_baseline
 
 COLUMNAS = {
     "dia": ["dia_semana", "mes", "dia_mes", "rezago_1", "rezago_7", "rezago_14", "rezago_28", "suma_7", "suma_14"],
@@ -108,11 +107,3 @@ def test_descartar_sin_historia_quita_los_primeros_periodos_de_cada_colonia(gran
     assert len(completas) == 2 * (45 - sin_historia)
     assert not completas[COLUMNAS[granularidad]].isna().any().any()
     assert completas.groupby("id_colonia")["periodo"].min().nunique() == 1  # ambas empiezan en el mismo periodo
-
-
-# El baseline todavía lee la variable media_<ventana> de las variables anteriores; con esta especificación
-# deja de existir y baseline.py debe calcular su propia media móvil (ver docs/ml/variables.md).
-@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
-def test_baseline_es_la_media_movil_de_su_ventana(granularidad: str) -> None:
-    panel = panel_conteos([2, 4, 6], granularidad).assign(etiqueta=0)
-    assert puntuar_baseline(vr.construir_variables(panel, granularidad), granularidad).tolist() == [0, 2, 3]

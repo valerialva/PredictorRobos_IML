@@ -11,11 +11,11 @@ import pandas as pd
 from sklearn.metrics import average_precision_score
 
 from . import config
-from .baseline import puntuar_baseline
+from .baseline import agregar_baseline
 from .db import crear_engine
 from .etiqueta import etiquetar
 from .panel import construir_panel, hash_panel, leer_vista
-from .variables import construir_variables
+from .variables import construir_variables, descartar_sin_historia
 
 # Un candidato recibe (entrenamiento, prueba) y devuelve el puntaje de cada fila de prueba (más alto = más riesgo).
 Candidato = Callable[[pd.DataFrame, pd.DataFrame], pd.Series]
@@ -67,8 +67,9 @@ def supera_baseline(resultados: pd.DataFrame, candidato: str, baseline: str = "B
     return bool((r[candidato] > r[baseline]).sum() >= config.VENTANAS_A_GANAR and r[candidato].mean() > r[baseline].mean())
 
 
-def candidato_baseline(granularidad: str) -> Candidato:
-    return lambda entrenamiento, prueba: puntuar_baseline(prueba, granularidad)
+def candidato_baseline(entrenamiento: pd.DataFrame, prueba: pd.DataFrame) -> pd.Series:
+    """El baseline no aprende: su puntaje ya viene en la columna `baseline` (ver baseline.agregar_baseline)."""
+    return prueba["baseline"]
 
 
 def main() -> None:
@@ -78,9 +79,10 @@ def main() -> None:
     args = parser.parse_args()
     g = args.granularidad
     panel, reporte = construir_panel(leer_vista(crear_engine()), g, args.hasta)
-    variables = construir_variables(etiquetar(panel, g), g)
-    resultados = evaluar(variables, g, {"BASELINE_PROMEDIO": candidato_baseline(g)})
-    print(f"granularidad={g} k={config.K_EVALUACION} corte={reporte['corte']} hash_dataset={hash_panel(panel)}")
+    etiquetado = etiquetar(panel, g)
+    variables, sin_historia = descartar_sin_historia(agregar_baseline(construir_variables(etiquetado, g), etiquetado, g), g)
+    resultados = evaluar(variables, g, {"BASELINE_PROMEDIO": candidato_baseline})
+    print(f"granularidad={g} k={config.K_EVALUACION} corte={reporte['corte']} hash_dataset={hash_panel(panel)} filas_sin_historia={sin_historia}")
     print(resultados.round(4).to_string(index=False))
 
 
