@@ -188,7 +188,8 @@ class VersionModelo(Base):
         CheckConstraint("f1_score BETWEEN 0 AND 1", name="ck_version_modelo_f1"),
         CheckConstraint("pr_auc BETWEEN 0 AND 1", name="ck_version_modelo_pr_auc"),
         CheckConstraint(_en("granularidad", ("DIA", "SEMANA")), name="ck_version_modelo_granularidad"),
-        Index("ux_version_modelo_activa", "es_activa", unique=True, postgresql_where=text("es_activa")),
+        Index("ux_version_modelo_activa", "granularidad", unique=True, postgresql_where=text("es_activa")),  # una activa por horizonte
+        CheckConstraint("NOT es_activa OR granularidad IS NOT NULL", name="ck_version_modelo_activa_granularidad"),
     )
 
     id_version_modelo: Mapped[int] = mapped_column(Integer, Identity(always=True), primary_key=True)
