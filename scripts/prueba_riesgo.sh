@@ -6,7 +6,7 @@
 set -u
 cd "$(dirname "$0")/.."
 BASE="${1:-http://localhost:8001/v1}"
-PASS="${SEED_PASSWORD:-dev-cambiar}"
+PASS="${SEED_PASSWORD:?exporta SEED_PASSWORD (el seed de la base de prueba la exige; R13)}"
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT
 fallos=0

@@ -18,3 +18,35 @@ Fecha de inicio: 2026-11-03 · Rama: `feat/sc-007-saneamiento` (desde `feat/sc-0
 **Cambios:** `healthcheck` en `api` (`/health`, `start_period` 20 s por `alembic upgrade head`); `web` con `depends_on: api: service_healthy`; el comando documentado en `CLAUDE.md` pasa a `--no-deps`.
 
 **Límite:** Compose sigue recreando `api` si se omite `--no-deps`; se resuelve por convención documentada, no por configuración.
+
+## Capa 2 · Seguridad de la API (R10, R12, R13, R14)
+
+**Sin migración nueva.** `bitacora_auditoria` ya existía desde la `0001` (modelo `BitacoraAuditoria`, sin uso). R12 y R14 se apoyan en ella: no hubo tabla ni columna nuevas. Su `id_usuario` es opcional, así que un correo inexistente cuenta solo por IP y no se guarda el correo escrito.
+
+**Pruebas en rojo** (salida de `scripts/prueba_api.sh` antes de tocar la API, 22 fallos; las 189 comprobaciones previas pasaban):
+
+| Riesgo | Caso | Resultado antes |
+|---|---|---|
+| R10 | `python -m unittest app.tests.test_fecha` (reloj fijo 20:00 locales = 02:00 UTC) | `ImportError` (no existía `hoy_mx`) |
+| R13 | el seed con `SEED_PASSWORD` vacía, `corta` y `dev-cambiar` | los tres **aceptados** |
+| R13 | `POST /auth/cambiar-password` | 404 (no existía); la contraseña vieja seguía sirviendo |
+| R14 | `POST /auth/logout` y reuso del token cerrado | 404 y `GET /auth/me` con el token cerrado → **200** |
+| R12 | 12 logins fallidos seguidos | `12 x 401, 0 x 429`; el login correcto después → 200; `bitacora_auditoria` con 0 filas |
+
+**Cambios:** `hoy_mx()` con UTC-6 fijo (comentario: México abolió el horario de verano en 2022; sin `tzdata`); límite de 5 fallos por minuto por IP o por usuario con 429 (los 429 no se registran, para no alargar el bloqueo); `LOGIN`, `LOGIN_FALLIDO`, `LOGOUT`, `CAMBIO_PASSWORD` y `CAMBIO_PASSWORD_FALLIDO` en la bitácora; `POST /auth/logout` y `/auth/cambiar-password`; el token lleva `emi` (instante con fracción) y `usuario_actual` lo compara con el último `LOGOUT` o `CAMBIO_PASSWORD` del usuario; seed sin valor por defecto; `auth.js` llama a `/auth/logout` antes de volver al login.
+
+**Después (verde, contra el stack real):**
+- `scripts/prueba_api.sh`: **211 comprobaciones ok, `TODO OK`** (134 de la capa de autenticación original + catálogos + las nuevas).
+- `unittest app.tests.test_fecha`: 4 pruebas ok.
+- `SEED_PASSWORD=… scripts/prueba_riesgo.sh` (base de prueba): 173 ok, `TODO OK`.
+- Front servido con `Api.logout` (`curl localhost:8080/js/auth.js`). No se recorrió en el navegador.
+
+**Límites declarados:**
+- La IP sale de `X-Real-IP` (nginx); con `:8000` publicado un cliente directo puede falsearla. El límite por usuario sigue valiendo. En producción no se publica ese puerto.
+- El límite por usuario permite bloquear una cuenta ajena durante un minuto con intentos fallidos (a cambio de frenar la fuerza bruta).
+- La consulta de revocación va por petición sin índice (bitácora pequeña); con volumen, índice `(id_usuario, accion)` en una migración.
+- R14: el token sigue en `sessionStorage`; la cookie `HttpOnly` con CSRF queda fuera del SC-007.
+- R12 en `prueba_api.sh`: el límite cuenta por IP y todas las pruebas comparten la de nginx, así que la sección va al final y espera 62 s; no se debe agregar antes un caso con 5 o más fallos.
+- Las bitácora de escrituras (`POST/PATCH/DELETE` de accidentes) no se agregó; ya existe `historial_robo`.
+- **Incidente de la prueba:** corridas intermedias dejaron la contraseña de `analista@ejemplo.mx` cambiada a un valor aleatorio; se restauró con `hash_password('dev-cambiar')` de la propia app y la prueba ahora se recupera sola (contraseña fija de prueba).
+- Los usuarios que ya existían en la base conservan su hash; el seed no los toca. Rotar con `cambiar-password`.

@@ -36,7 +36,9 @@ const Auth = {
     if (motivo) params.set("motivo", motivo);
     location.replace(`login.html?${params}`);
   },
-  cerrar() {
+  /** Revoca el token en la API (R14) y vuelve al login; si la API no responde, la sesión se cierra igual en el navegador. */
+  async cerrar() {
+    try { await Api.logout(); } catch { /* el token vence solo a los 30 min */ }
     this.limpiar();
     location.replace("login.html");
   },

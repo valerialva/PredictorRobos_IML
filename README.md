@@ -25,7 +25,7 @@ Solo Docker Desktop (Compose v2). No se instala nada más en la máquina: todo c
    ```
 
    Front en <http://localhost:8080>, API directa en `:8000` (`/api/health`), base en `:5433`.
-3. Carga datos de ejemplo y los usuarios de desarrollo: `docker compose exec api python -m app.seed` (`mando@ejemplo.mx`, `analista@ejemplo.mx` y `admin@ejemplo.mx`; contraseña `SEED_PASSWORD`, o el valor por defecto de `api/app/seed.py`).
+3. Carga datos de ejemplo y los usuarios de desarrollo: `docker compose exec api python -m app.seed` (`mando@ejemplo.mx`, `analista@ejemplo.mx` y `admin@ejemplo.mx`; contraseña `SEED_PASSWORD`, obligatoria: sin ella el seed no corre).
 
 ## Datos reales (ETL)
 

@@ -7,15 +7,17 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .db import engine
-from .models import Rol, Usuario
+from .models import BitacoraAuditoria, Rol, Usuario
 from .seguridad import leer_token
 
 MANDO, ANALISTA, ADMIN_DATOS = "MANDO", "ANALISTA", "ADMIN_DATOS"
+# Acciones de bitacora_auditoria que invalidan los tokens emitidos antes (R14): no hace falta tabla ni migración.
+ACCIONES_REVOCAN = ("LOGOUT", "CAMBIO_PASSWORD")
 
 
 class ErrorNegocio(Exception):
@@ -43,13 +45,19 @@ def usuario_actual(
     if credenciales is None:
         raise ErrorNegocio(401, "Inicie sesión para continuar.")
     try:
-        id_usuario = int(leer_token(credenciales.credentials)["sub"])
+        claims = leer_token(credenciales.credentials)
+        id_usuario = int(claims["sub"])
     except jwt.ExpiredSignatureError:
         raise ErrorNegocio(401, "La sesión expiró; inicie sesión de nuevo.")
     except (jwt.PyJWTError, ValueError):
         raise ErrorNegocio(401, _SESION_INVALIDA)
     usuario = db.get(Usuario, id_usuario)
     if usuario is None or not usuario.activo:
+        raise ErrorNegocio(401, _SESION_INVALIDA)
+    revocado_en = db.scalar(select(func.max(BitacoraAuditoria.ocurrido_en)).where(
+        BitacoraAuditoria.id_usuario == id_usuario, BitacoraAuditoria.accion.in_(ACCIONES_REVOCAN)))
+    # ponytail: consulta por petición sin índice; la bitácora es chica. Con volumen, índice (id_usuario, accion) en una migración.
+    if revocado_en is not None and revocado_en.timestamp() > claims.get("emi", claims.get("iat", 0)):
         raise ErrorNegocio(401, _SESION_INVALIDA)
     return usuario
 

@@ -53,6 +53,7 @@ async function api(ruta, { method = "GET", params, body } = {}) {
 
 const Api = {
   login: (correo, password) => api("/auth/login", { method: "POST", body: { correo, password } }),
+  logout: () => api("/auth/logout", { method: "POST" }),
   /** Todas las colonias activas (la API pagina a 100 como máximo). */
   async colonias() {
     const items = [];
