@@ -103,21 +103,18 @@ function actualizarControles() {
   });
   const m = modeloVista();
   const dia = $("fechaObjetivo");
-  const semana = $("semanaObjetivo");
-  dia.classList.toggle("hidden", estado.granularidad === "semana");
-  semana.classList.toggle("hidden", estado.granularidad !== "semana");
-  dia.disabled = semana.disabled = !m;
+  const enSemana = estado.granularidad === "semana";
+  $("etiquetaFecha").classList.toggle("hidden", enSemana);
+  $("calendarioSemana").classList.toggle("hidden", !enSemana);
+  dia.disabled = !m;
   if (m) {
     dia.min = m.predicciones.desde; // el selector solo ofrece fechas con predicciones
     dia.max = m.predicciones.hasta;
     dia.value = estado.fecha ?? "";
-    semana.innerHTML = lunesDisponibles(m.predicciones).map((l) =>
-      `<option value="${esc(l)}">${esc(fmtFecha(l))} – ${esc(fmtFecha(sumarDias(l, 6)))}</option>`).join("");
-    semana.value = estado.fecha ?? "";
   } else {
     dia.value = "";
-    semana.innerHTML = "";
   }
+  Calendario.actualizar(enSemana ? estado.fecha : null, m && enSemana ? lunesDisponibles(m.predicciones) : [], Boolean(m)); // calendario que marca lunes a domingo
   $("modeloInfo").textContent = m ? `Modelo ${m.modelo} · versión ${m.version}` : "Sin modelo activo";
 }
 
@@ -687,7 +684,11 @@ function iniciar() {
     cargarPredicciones();
   };
   $("fechaObjetivo").addEventListener("change", elegirFecha);
-  $("semanaObjetivo").addEventListener("change", elegirFecha);
+  Calendario.iniciar({ boton: $("btnCalendarioSemana"), popover: $("popoverSemana"), texto: $("textoSemana"), alElegir: (lunes) => {
+    estado.fecha = lunes;
+    actualizarControles(); // el texto del botón sigue a la semana elegida
+    cargarPredicciones();
+  } });
   $("coloniaSearch").addEventListener("input", (e) => {
     estado.busqueda = e.target.value;
     renderLista();

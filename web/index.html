@@ -19,6 +19,18 @@
 .vertical-text { writing-mode: vertical-rl; transform: rotate(180deg); }
 [data-vista="general"] #explainabilityPanel, [data-vista="general"] #separadorDetalle { display: none !important; }
 [data-vista="colonia"] #coloniasRankingPanel, [data-vista="colonia"] #separadorRanking { display: none !important; }
+.sem-encabezado { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 10px; font-weight: 700; color: #5B6472; margin-bottom: 2px; }
+.sem-fila { display: grid; grid-template-columns: repeat(7, 1fr); border-radius: 8px; border: 1px solid transparent; }
+.sem-fila:not(.sem-no):hover, .sem-fila:not(.sem-no):focus-within { background: #E9F1F8; border-color: #1F4B7A; }
+.sem-fila.sel, .sem-fila.sel:hover, .sem-fila.sel:focus-within { background: #1F4B7A; border-color: #1F4B7A; }
+.sem-fila.sel .sem-dia { color: #fff; }
+.sem-fila.sem-no { opacity: 0.35; }
+.sem-dia { height: 28px; font-size: 12px; font-weight: 600; background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
+.sem-dia:disabled { cursor: not-allowed; }
+.sem-dia.fuera { opacity: 0.5; font-weight: 400; }
+.sem-dia:focus-visible { outline: 2px solid #172033; outline-offset: -2px; }
+.sem-nav { display: inline-flex; padding: 2px; border-radius: 6px; border: 0; background: transparent; cursor: pointer; }
+.sem-nav:hover { background: #F3F4F6; }
 .etiqueta-colonia { font: 600 11px "Plus Jakarta Sans", sans-serif; color: #172033; padding: 2px 6px; }
 </style>
 <link href="vendor/leaflet/leaflet.css" rel="stylesheet">
@@ -84,8 +96,14 @@ tailwind.config = {
 <label class="flex items-center gap-1.5 bg-white/10 border border-white/20 px-3 py-1 rounded-lg text-xs font-medium text-white shadow-xs hover:bg-white/15 transition-colors" for="fechaObjetivo" id="etiquetaFecha">
 <span class="material-symbols-outlined text-white/90 text-base">calendar_month</span>
 <input class="bg-transparent border-none p-0 text-xs text-white focus:ring-0 [color-scheme:dark]" id="fechaObjetivo" type="date">
-<select class="hidden bg-transparent border-none p-0 pr-5 text-xs text-white focus:ring-0 [color-scheme:dark] max-w-[17rem]" id="semanaObjetivo" aria-label="Semana (de lunes a domingo)"></select>
 </label>
+<!-- Semana: calendario que marca de lunes a domingo (js/calendario.js) -->
+<div class="relative hidden" id="calendarioSemana">
+<button aria-expanded="false" aria-haspopup="dialog" class="flex items-center gap-1.5 bg-white/10 border border-white/20 px-3 py-1 rounded-lg text-xs font-medium text-white shadow-xs hover:bg-white/15 transition-colors disabled:opacity-40" id="btnCalendarioSemana" type="button">
+<span class="material-symbols-outlined text-white/90 text-base">calendar_month</span><span id="textoSemana">Sin predicciones</span>
+</button>
+<div aria-label="Elegir semana (lunes a domingo)" class="hidden absolute right-0 top-full mt-2 z-50 w-72 bg-white text-charcoal rounded-xl border border-card-border shadow-lg p-3" id="popoverSemana" role="dialog"></div>
+</div>
 <button class="btn-encabezado" id="btnOpenMethodology" type="button">
 <span class="material-symbols-outlined">info</span>
 <span>Cómo interpretar el mapa</span>
@@ -282,5 +300,6 @@ Detalle de la colonia
 <script src="js/util.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/api.js"></script>
+<script src="js/calendario.js"></script>
 <script src="js/dashboard.js"></script>
 </body></html>
