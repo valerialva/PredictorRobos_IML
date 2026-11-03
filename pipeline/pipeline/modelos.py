@@ -35,27 +35,28 @@ REJILLAS: dict[str, list[dict]] = {
 }
 
 
-def columnas_modelo(granularidad: str) -> list[str]:
-    """Las únicas columnas que ve un modelo: las variables de D18 (nunca `robos`, `etiqueta`, `periodo` ni `id_colonia`)."""
-    return columnas_variables(granularidad)
+def columnas_modelo(granularidad: str, con_pasos: bool = False) -> list[str]:
+    """Las únicas columnas que ve un modelo: las variables de D18 (nunca `robos`, `etiqueta`, `periodo` ni `id_colonia`);
+    con `con_pasos`, también `pasos` (modelos por grupo de horizonte)."""
+    return columnas_variables(granularidad, con_pasos)
 
 
-def _preprocesador(granularidad: str) -> ColumnTransformer:
+def _preprocesador(granularidad: str, con_pasos: bool = False) -> ColumnTransformer:
     categoricas = CATEGORICAS[config.validar_granularidad(granularidad)]
-    numericas = [c for c in columnas_modelo(granularidad) if c not in categoricas]
+    numericas = [c for c in columnas_modelo(granularidad, con_pasos) if c not in categoricas]
     return ColumnTransformer([("categorias", OneHotEncoder(handle_unknown="ignore"), categoricas), ("numeros", StandardScaler(), numericas)])
 
 
-def crear(nombre: str, granularidad: str, parametros: dict):
+def crear(nombre: str, granularidad: str, parametros: dict, con_pasos: bool = False):
     """Estimador sin entrenar. `HGB` no usa parada temprana: la que trae separa filas al azar y mezclaría fechas."""
     if nombre == "POISSON":
-        return Pipeline([("prep", _preprocesador(granularidad)), ("modelo", PoissonRegressor(max_iter=500, **parametros))])
+        return Pipeline([("prep", _preprocesador(granularidad, con_pasos)), ("modelo", PoissonRegressor(max_iter=500, **parametros))])
     if nombre == "HGB":
         return HistGradientBoostingClassifier(min_samples_leaf=200, l2_regularization=0.0, early_stopping=False,
                                               categorical_features=CATEGORICAS[config.validar_granularidad(granularidad)],
                                               random_state=config.SEMILLA, **parametros)
     if nombre == "LOGISTICA":
-        return Pipeline([("prep", _preprocesador(granularidad)), ("modelo", LogisticRegression(max_iter=500, random_state=config.SEMILLA, **parametros))])
+        return Pipeline([("prep", _preprocesador(granularidad, con_pasos)), ("modelo", LogisticRegression(max_iter=500, random_state=config.SEMILLA, **parametros))])
     raise ValueError(f"candidato desconocido: {nombre!r}; usa uno de {NOMBRES}")
 
 
@@ -64,14 +65,14 @@ def _puntuar(nombre: str, estimador, X: pd.DataFrame) -> np.ndarray:
     return estimador.predict(X) if nombre == "POISSON" else estimador.predict_proba(X)[:, 1]
 
 
-def candidato(nombre: str, granularidad: str, parametros: dict, registro: dict) -> ev.Candidato:
+def candidato(nombre: str, granularidad: str, parametros: dict, registro: dict, con_pasos: bool = False) -> ev.Candidato:
     """Candidato para `evaluar`: entrena con el entrenamiento y puntúa el periodo evaluado. Llena `registro` con los
     parámetros, la semilla, las columnas, el periodo de entrenamiento, el tiempo y el estimador entrenado."""
-    columnas = columnas_modelo(granularidad)
+    columnas = columnas_modelo(granularidad, con_pasos)
 
     def ajustar_y_puntuar(entrenamiento: pd.DataFrame, evaluado: pd.DataFrame) -> pd.Series:
         objetivo = entrenamiento["robos" if nombre == "POISSON" else "etiqueta"]  # el objetivo, solo del entrenamiento
-        estimador = crear(nombre, granularidad, parametros)
+        estimador = crear(nombre, granularidad, parametros, con_pasos)
         inicio = time.perf_counter()
         estimador.fit(entrenamiento[columnas], objetivo)
         registro.update(parametros=parametros, semilla=config.SEMILLA, columnas=columnas, filas_entrenamiento=len(entrenamiento),

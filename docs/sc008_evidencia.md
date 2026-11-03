@@ -18,3 +18,28 @@ Inicio: 2026-11-03 · Rama `feat/sc-008-multihorizonte` (desde `feat/sc-007-sane
 **Sin cambio de hash:** el panel no cambia (el universo se aplica al evaluar), así que `hash_panel` y `HASH_ALGORITMO` siguen igual; las versiones 34 y 35 quedan como están.
 
 **Límite:** el universo se calcula sobre las filas con historia (desde 2020-01-29 en día), no sobre el panel completo.
+
+## L3 · Modelos directos por grupo de horizonte (D25)
+
+**Comando:** `docker compose run --rm pipeline python -m pytest tests/test_horizonte.py -q` (42 pruebas nuevas, escritas antes).
+
+| | Resultado |
+|---|---|
+| Antes (rojo) | `ImportError: cannot import name 'horizonte' from 'pipeline'` (la colección falla: no existían `horizonte`, `pasos` ni `GRUPOS_HORIZONTE`). |
+| Después (verde) | `42 passed`; suite completa del pipeline `266 passed` (224 + 42). |
+
+**Cambios:** `config.GRUPOS_HORIZONTE` (día `1, 2-7, 8-14, 15-28, 29-70`; semana `1, 2-3, 4-6, 7-10`) y `PASOS_MUESTRA = 3`. `variables.construir_variables(panel, g, pasos=h)`: origen t-h (rezago k = conteo k-1 periodos antes del origen; la suma de w termina en el origen); con `pasos=1` el resultado es idéntico al anterior (prueba). `baseline.media_movil`, `mismo_dia_semana` (empieza en el primer múltiplo de 7 que no pasa del origen) y `agregar_baselines` aceptan `pasos`. Nuevo `pipeline/horizonte.py`: `grupo_de`, `pasos_muestra` (mínimo, medio, máximo) y `variables_por_pasos` (filas apiladas con la columna `pasos`). `modelos.candidato/crear/columnas_modelo` aceptan `con_pasos`.
+
+**No-fuga:** pruebas que alteran todos los datos posteriores a t-h y comprueban que variables y baselines de t no cambian (día: h = 1, 3, 7; semana: h = 1, 2, 5; mismo día: h hasta 15).
+
+**Medición con datos reales** (base real, corte automático, entrenamiento con universo R18; un solo ajuste por modelo, con `pasos_muestra`):
+
+| Grupo | Pasos | Filas apiladas | Entrenamiento | Armado | Poisson | HGB | RSS pico |
+|---|---|---|---|---|---|---|---|
+| día 2-7 | 2, 4, 7 | 7.0 M | 5.1 M | 42 s | 136 s | 311 s | 4.5 GB |
+| día 29-70 | 29, 49, 70 | 6.9 M | 5.0 M | 29 s | 15 s | 251 s | 4.5 GB |
+| semana 4-6 | 4, 5, 6 | 0.99 M | 0.72 M | 6 s | 4 s | 121 s | 1.0 GB |
+
+**Hallazgo:** la rejilla de HGB (16 combinaciones, D21) a ~250-310 s cada una son ~70-80 min por grupo de día, y hay 4 grupos de día con más de un paso. Con 3 pasos de muestra la memoria llega a 4.5 GB. **Decisión pendiente para L5:** reducir el costo (p. ej. 2 pasos de muestra y/o rejilla de HGB reducida en los grupos de más de un paso, con la regla D21 sin cambio). No se hizo en L3.
+
+**Fuera de L3 (se mueve a L5 y L8):** `predecir` no escribe predicciones por paso hasta la migración `0008` (`prediccion_riesgo.pasos`); `evaluar` agrupa por periodo y con filas apiladas debe agrupar por (periodo, pasos).

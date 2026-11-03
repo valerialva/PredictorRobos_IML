@@ -7,24 +7,28 @@ import pandas as pd
 from . import config
 
 
-def columnas_variables(granularidad: str) -> list[str]:
+def columnas_variables(granularidad: str, con_pasos: bool = False) -> list[str]:
+    """Las variables de D18; con `con_pasos` (modelos por grupo de horizonte) se agrega `pasos` al final."""
     g = config.validar_granularidad(granularidad)
     calendario = ["dia_semana", "mes", "dia_mes"] if g == "dia" else ["semana_iso", "mes"]
-    return calendario + [f"rezago_{k}" for k in config.REZAGOS[g]] + [f"suma_{w}" for w in config.VENTANAS[g]]
+    return calendario + [f"rezago_{k}" for k in config.REZAGOS[g]] + [f"suma_{w}" for w in config.VENTANAS[g]] + (["pasos"] if con_pasos else [])
 
 
-def construir_variables(panel: pd.DataFrame, granularidad: str) -> pd.DataFrame:
+def construir_variables(panel: pd.DataFrame, granularidad: str, pasos: int = 1) -> pd.DataFrame:
     """Una fila por colonia-periodo con `id_colonia`, `periodo`, `robos`, `etiqueta` (si el panel la trae) y las variables.
 
     Solo usa el conteo total de la colonia, desplazado: el rezago k es el conteo k periodos atrás y la
     suma de w periodos termina en el periodo anterior, así que la fila de un periodo nunca ve su propio
     conteo ni el de periodos posteriores. El calendario sale de la fecha del periodo, que se conoce de
     antemano. Donde no hay historia suficiente queda `NaN` (no 0): ver `descartar_sin_historia`.
+
+    `pasos` = h (SC-008): el origen es el periodo t-h, así que todo se desplaza h-1 periodos más: el rezago k es el conteo
+    k-1 periodos antes del origen y la suma de w termina en el origen. Con h=1 es lo de siempre.
     """
     g = config.validar_granularidad(granularidad)
     p = panel.sort_values(["id_colonia", "periodo"]).reset_index(drop=True)
     robos = p.groupby("id_colonia")["robos"]
-    previo = robos.shift(1)
+    previo = robos.shift(pasos)
     salida = p[[c for c in ("id_colonia", "periodo", "robos", "etiqueta") if c in p]].copy()
     if g == "dia":
         salida["dia_semana"] = p["periodo"].dt.weekday
@@ -34,7 +38,7 @@ def construir_variables(panel: pd.DataFrame, granularidad: str) -> pd.DataFrame:
         salida["semana_iso"] = p["periodo"].dt.isocalendar().week.astype("int64")
         salida["mes"] = p["periodo"].dt.month  # el mes del lunes de la semana
     for k in config.REZAGOS[g]:
-        salida[f"rezago_{k}"] = robos.shift(k)
+        salida[f"rezago_{k}"] = robos.shift(k + pasos - 1)
     for w in config.VENTANAS[g]:
         salida[f"suma_{w}"] = previo.groupby(p["id_colonia"]).rolling(w, min_periods=w).sum().reset_index(level=0, drop=True)
     return salida

@@ -19,6 +19,9 @@ ENTRENAMIENTO = ("2020-01-01", "2024-12-31")  # protocolo de validación (D19)
 VALIDACION = ("2025-01-01", "2025-12-31")
 PRUEBA_INICIO = "2026-01-01"  # la prueba va de aquí al corte de los datos (D23); no se toca hasta la medición final
 MESES_A_GANAR = 8  # de los 12 meses de validación, para que un candidato avance (D21)
+# Modelos directos (SC-008, D25): un modelo por grupo de pasos h (periodos entre el último dato y el periodo predicho). 70 días = 10 semanas.
+GRUPOS_HORIZONTE = {"dia": ((1, 1), (2, 7), (8, 14), (15, 28), (29, 70)), "semana": ((1, 1), (2, 3), (4, 6), (7, 10))}
+PASOS_MUESTRA = 3  # pasos de cada grupo con que se entrena y se evalúa (mínimo, medio y máximo): apilarlos todos no cabe en memoria
 K_TOP = 20  # colonias que se marcan `en_top_k` en cada predicción (D11)
 
 
