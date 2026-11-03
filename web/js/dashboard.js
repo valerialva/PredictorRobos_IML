@@ -728,6 +728,7 @@ function iniciar() {
   modal.addEventListener("click", (e) => { if (e.target === modal) abrir(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrir(false); });
 
+  PanelModelos.iniciar();
   iniciarRedimension();
   cargarBase().then(leerHash);
 }

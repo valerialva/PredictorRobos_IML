@@ -8,6 +8,7 @@ const Auth = {
   PERMISOS: {
     crear: ["ANALISTA", "ADMIN_DATOS"], modificar: ["ANALISTA", "ADMIN_DATOS"], historial: ["ANALISTA", "ADMIN_DATOS"],
     eliminar: ["ADMIN_DATOS"], restaurar: ["ADMIN_DATOS"], verEliminados: ["ADMIN_DATOS"],
+    compararModelos: ["ANALISTA", "ADMIN_DATOS"], // GET /modelos
   },
   ETIQUETA_ROL: { MANDO: "Mando", ANALISTA: "Analista", ADMIN_DATOS: "Administrador de datos" },
 

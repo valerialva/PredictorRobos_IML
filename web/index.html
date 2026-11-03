@@ -108,6 +108,10 @@ tailwind.config = {
 <span class="material-symbols-outlined">info</span>
 <span>Cómo interpretar el mapa</span>
 </button>
+<button class="btn-encabezado hidden" id="btnCompararModelos" type="button">
+<span class="material-symbols-outlined">compare_arrows</span>
+<span>Comparar modelos</span>
+</button>
 <a class="btn-encabezado" href="accidentes.html">
 <span class="material-symbols-outlined">receipt_long</span>
 <span>Listado de accidentes</span>
@@ -256,6 +260,20 @@ Detalle de la colonia
 </section>
 </main>
 
+<!-- PANEL: comparación de modelos (GET /modelos; solo ANALISTA y ADMIN_DATOS) -->
+<div aria-labelledby="tituloPanelModelos" aria-modal="true" class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 hidden" id="panelModelos" role="dialog">
+<div class="bg-white rounded-xl max-w-4xl w-full border border-card-border shadow-xl overflow-hidden">
+<div class="p-4 border-b border-card-border flex items-center justify-between bg-[#FAFBFB]">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-inst-blue text-xl">compare_arrows</span>
+<h3 class="font-bold text-charcoal text-sm" id="tituloPanelModelos">Comparación de modelos</h3>
+</div>
+<button aria-label="Cerrar" class="text-subtle hover:text-charcoal p-1 rounded-md hover:bg-gray-100 transition-colors" id="btnCerrarModelos" type="button"><span class="material-symbols-outlined text-lg">close</span></button>
+</div>
+<div class="p-5 text-xs text-subtle flex flex-col gap-4 leading-relaxed max-h-[75vh] overflow-y-auto" id="cuerpoModelos"></div>
+</div>
+</div>
+
 <!-- MODAL: cómo interpretar el mapa -->
 <div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 hidden" id="methodologyModal">
 <div class="bg-white rounded-xl max-w-lg w-full border border-card-border shadow-xl overflow-hidden">
@@ -301,5 +319,6 @@ Detalle de la colonia
 <script src="js/auth.js"></script>
 <script src="js/api.js"></script>
 <script src="js/calendario.js"></script>
+<script src="js/modelos.js"></script>
 <script src="js/dashboard.js"></script>
 </body></html>
