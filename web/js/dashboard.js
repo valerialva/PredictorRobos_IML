@@ -141,6 +141,9 @@ function renderFicha() {
         <span class="material-symbols-outlined text-amber-700 text-base shrink-0">update</span>
         <p><strong>El modelo puede estar desactualizado:</strong> hubo altas, cambios, eliminaciones, restauraciones o cargas de datos después de entrenarlo (${esc(fmtFecha(m.entrenado_en))}). El reentrenamiento lo decide el responsable de datos.</p>
       </div>` : "";
+  const otra = estado.granularidad === "dia" ? "semana" : "dia";
+  const faltante = estado.modelos[otra]
+    ? "" : `<p class="mt-1.5 text-[11px] text-amber-900" id="avisoSinOtroModelo"><strong>Solo hay modelo ${estado.granularidad === "dia" ? "diario" : "semanal"}:</strong> no hay un modelo activo para la vista ${esc(NOMBRE_GRANULARIDAD[otra])}, por eso ese botón está desactivado.</p>`;
   cont.innerHTML = `<div class="flex flex-wrap items-start gap-x-6 gap-y-2">
       <div class="flex items-center gap-1.5"><span class="material-symbols-outlined text-inst-blue text-base">model_training</span><span class="font-bold">Modelo activo</span>
         <span class="px-1.5 py-0.5 rounded bg-inst-blue-light text-inst-blue font-bold text-[11px]">Vista: ${esc(NOMBRE_GRANULARIDAD[estado.granularidad])}${estado.granularidad === "semana" ? " (lunes a domingo)" : ""}</span></div>
@@ -151,6 +154,7 @@ function renderFicha() {
       ${metrica ? dato("Desempeño", metrica) : ""}
     </div>
     <p class="mt-1.5 text-[11px] text-subtle leading-relaxed">${m.advertencias.map((a) => esc(a)).join(" ")}</p>
+    ${faltante}
     ${desactualizado}`;
 }
 
@@ -199,8 +203,12 @@ async function cargarPredicciones() {
     if (token !== estado.cargaPred) return;
     estado.pred = null;
     estado.puntos = new Map();
-    $("coloniasListContainer").innerHTML = bloqueEstado("error", e.message, true);
-    estadoMapa(bloqueEstado("error", e.message, true));
+    const reintentable = e.status !== 404; // 404 = no hay predicciones para esa fecha: reintentar daría lo mismo
+    const icono = reintentable ? "error" : "event_busy";
+    $("puntosColonias").innerHTML = ""; // sin puntos ni detalle de la fecha anterior
+    renderDetalle();
+    $("coloniasListContainer").innerHTML = bloqueEstado(icono, e.message, reintentable);
+    estadoMapa(bloqueEstado(icono, e.message, reintentable));
   }
 }
 
@@ -334,7 +342,7 @@ function renderDetalle() {
   badge.className = `px-2 py-0.5 rounded text-[11px] font-bold ${nivel.fondo} ${nivel.texto}`;
   badge.textContent = p ? `${nivel.etiqueta} (estimado)` : nivel.etiqueta;
   $("railIndexPreview").textContent = p ? Math.round(p.score_riesgo) : "—";
-  const sinModelo = !estado.pred;
+  const sinModelo = !modeloVista();
 
   cuerpo.innerHTML = `
     <div class="grid grid-cols-2 gap-2.5">
