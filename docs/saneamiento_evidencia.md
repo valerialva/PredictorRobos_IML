@@ -85,3 +85,19 @@ Fecha de inicio: 2026-11-03 · Rama: `feat/sc-007-saneamiento` (desde `feat/sc-0
 - Los `oficial_<g>.json` ya existentes no traen hash: `predecir` imprime el aviso hasta que se vuelva a correr `pipeline.modelos`.
 - Las versiones 34 y 35 conservan `hash_dataset` del algoritmo 1 en `hiperparametros` (sin `hash_algoritmo`); no se modificaron.
 - Los reportes de `docs/ml/` no se regeneraron: llevarán la semilla en la próxima corrida.
+
+## Capa 5 · Seguridad del pipeline (R20, parte de seguridad)
+
+**Antes (rojo):** `tests/test_permisos.py` (nuevo): 5 fallas. `pipeline_ml` pudo hacer `UPDATE version_modelo SET recall_at_k = 0.99`, `metricas_prueba` y `supera_baseline` (sin `permission denied`), y `registrar_version` aceptó llaves que no eran columnas (el intento de inyección `recall_at_k) VALUES (1); DROP TABLE version_modelo; --` llegó a la base y falló allí como error de SQL, no como rechazo previo).
+
+**Cambios:**
+- `registrar_version` valida las llaves de `fila` contra `COLUMNAS_VERSION` (lista fija de las 17 columnas que escribe) y lanza `ValueError("columnas no permitidas…")` antes de armar el SQL.
+- Migración `0007` (la `0007` quedó libre: la bitácora no necesitó migración): `REVOKE UPDATE ON version_modelo FROM pipeline_ml` y `GRANT UPDATE (es_activa)`. El rol sigue insertando versiones y activando una; ya no puede cambiar lo que una versión midió. `prediccion_riesgo` no cambia (el upsert de corridas repetidas necesita `UPDATE`).
+- El test de reutilización con hash viejo ya no hace `UPDATE version_modelo SET version`: simula las versiones antiguas parchando `hash_panel`.
+
+**Después (verde):**
+- Migración aplicada con Alembic a la base real y a la de prueba. Base real: `has_table_privilege(pipeline_ml, version_modelo, UPDATE)` = f, `UPDATE (es_activa)` = t, `UPDATE (recall_at_k)` = f. `downgrade` a `0006` devuelve el `UPDATE` completo y `upgrade` lo vuelve a acotar (probado en la base de prueba).
+- `scripts/prueba_riesgo.sh` (recrea la base de prueba desde cero con toda la cadena de migraciones): 173 ok, `TODO OK`.
+- `pytest -q`: `212 passed` (206 + 6), incluidos `test_activar.py` (activar sigue funcionando con el `UPDATE` acotado).
+
+**Límites:** no se ejecutó `pipeline.activar` contra la base real (cambiaría datos); su `UPDATE` de `es_activa` quedó cubierto por las pruebas contra la base de prueba y por la consulta de privilegios. El resto de R20 (texto fijo en `seccion_final`, F1 de validación optimista, frame completo en `evaluar`, `config` sin validar la disyunción de ventanas) no es de seguridad y queda fuera del SC-007.

@@ -58,12 +58,13 @@ def test_una_version_nueva_guarda_hash_algoritmo_2_y_el_hash_sin_etiqueta(conexi
 
 def test_una_version_con_el_hash_viejo_se_reutiliza_y_no_se_vuelve_a_medir_la_prueba(conexion, tmp_path, monkeypatch) -> None:
     panel, llamadas, correr = _ejecutar(conexion, None, tmp_path, monkeypatch, decidido=OFICIAL)
-    r1 = correr()
-    assert r1["creada"] and len(llamadas) == 1
+    with monkeypatch.context() as m:  # así se registraron las versiones 34 y 35: con el hash anterior
+        m.setattr(pr, "hash_panel", hash_panel_v1)
+        r1 = correr()
+    viejo = pr.identificador(hash_panel_v1(panel), OFICIAL["modelo"], OFICIAL["parametros"], "semana")
+    assert r1["creada"] and r1["version"] == viejo and len(llamadas) == 1
     antes = conexion.execute(text("SELECT count(*) FROM version_modelo")).scalar()
-    viejo = pr.identificador(hash_panel_v1(panel), OFICIAL["modelo"], OFICIAL["parametros"], "semana")  # así se llamaban las versiones 34 y 35
-    conexion.execute(text("UPDATE version_modelo SET version = :v WHERE id_version_modelo = :i"), {"v": viejo, "i": r1["id_version_modelo"]})
-    r2 = correr()
+    r2 = correr()  # ahora con el hash nuevo
     assert not r2["creada"] and r2["id_version_modelo"] == r1["id_version_modelo"] and r2["version"] == viejo
     assert len(llamadas) == 1  # la prueba no se mide otra vez
     assert conexion.execute(text("SELECT count(*) FROM version_modelo")).scalar() == antes  # no se registró otra versión

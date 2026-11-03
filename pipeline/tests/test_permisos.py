@@ -1,0 +1,36 @@
+"""SC-007 R20 (seguridad): el rol pipeline_ml no puede reescribir las métricas de una versión ni armar SQL con llaves arbitrarias."""
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+
+from pipeline import predecir as pr
+from tests.test_predecir import conexion, fila_de_version  # noqa: F401  (conexion: fixture con rollback)
+
+
+def _debe_fallar_por_permiso(conexion, sql: str) -> None:
+    with pytest.raises(DBAPIError, match="permission denied"):
+        with conexion.begin_nested():  # el error no aborta la transacción de la prueba
+            conexion.execute(text(sql))
+
+
+def test_pipeline_ml_no_puede_reescribir_las_metricas_de_una_version(conexion) -> None:
+    id_version, _ = pr.registrar_version(conexion, fila_de_version("dia-permisos-1"))
+    _debe_fallar_por_permiso(conexion, f"UPDATE version_modelo SET recall_at_k = 0.99 WHERE id_version_modelo = {id_version}")
+    _debe_fallar_por_permiso(conexion, f"UPDATE version_modelo SET metricas_prueba = '{{}}' WHERE id_version_modelo = {id_version}")
+    _debe_fallar_por_permiso(conexion, f"UPDATE version_modelo SET supera_baseline = true WHERE id_version_modelo = {id_version}")
+    _debe_fallar_por_permiso(conexion, "DELETE FROM version_modelo")
+
+
+def test_pipeline_ml_si_puede_activar_una_version(conexion) -> None:
+    id_version, _ = pr.registrar_version(conexion, fila_de_version("dia-permisos-2"))
+    conexion.execute(text("UPDATE version_modelo SET es_activa = false WHERE es_activa AND granularidad = 'DIA'"))
+    conexion.execute(text("UPDATE version_modelo SET es_activa = true WHERE id_version_modelo = :i"), {"i": id_version})
+    assert conexion.execute(text("SELECT es_activa FROM version_modelo WHERE id_version_modelo = :i"), {"i": id_version}).scalar() is True
+
+
+@pytest.mark.parametrize("llave", ["recall_at_k) VALUES (1); DROP TABLE version_modelo; --", "id_version_modelo", "es_activa", "registrada_en"])
+def test_registrar_version_rechaza_llaves_que_no_son_columnas_permitidas(conexion, llave: str) -> None:
+    fila = fila_de_version("dia-permisos-3") | {llave: 1}
+    with pytest.raises(ValueError, match="columnas"):
+        pr.registrar_version(conexion, fila)
+    assert conexion.execute(text("SELECT count(*) FROM version_modelo WHERE version = 'dia-permisos-3'")).scalar() == 0

@@ -111,6 +111,12 @@ TIPOS = {"periodo_eval_inicio": "date", "periodo_eval_fin": "date", "fecha_corte
          "hiperparametros": "jsonb", "metricas_validacion": "jsonb", "metricas_prueba": "jsonb"}
 
 
+# Las únicas columnas que `registrar_version` escribe: las llaves de `fila` se interpolan en el INSERT, así que se validan contra esta lista (R20).
+COLUMNAS_VERSION = frozenset({
+    "nombre_algoritmo", "version", "version_dataset", "variables_usadas", "hiperparametros", "periodo_eval_inicio", "periodo_eval_fin", "k_evaluacion",
+    "recall_at_k", "precision_at_k", "f1_score", "pr_auc", "supera_baseline", "fecha_corte_datos", "metricas_validacion", "metricas_prueba", "granularidad"})
+
+
 def leer_version(conexion: Connection, nombre_algoritmo: str, version: str) -> dict | None:
     fila = conexion.execute(text("SELECT * FROM version_modelo WHERE nombre_algoritmo = :n AND version = :v"),
                             {"n": nombre_algoritmo, "v": version}).first()
@@ -119,6 +125,8 @@ def leer_version(conexion: Connection, nombre_algoritmo: str, version: str) -> d
 
 def registrar_version(conexion: Connection, fila: dict) -> tuple[int, bool]:
     """Inserta la versión de modelo (es_activa en falso) o devuelve la que ya existe. Devuelve (id, creada)."""
+    if extra := set(fila) - COLUMNAS_VERSION:
+        raise ValueError(f"columnas no permitidas en version_modelo: {sorted(extra)}")
     existente = leer_version(conexion, fila["nombre_algoritmo"], fila["version"])
     if existente:
         return existente["id_version_modelo"], False
