@@ -1,5 +1,5 @@
 """Protocolo de validación: periodos sin traslape, Recall@K y Precision@K por periodo, F1 con umbral de validación y PR-AUC
-(D19, docs/ml/protocolo_validacion.md).
+(D19, D20, docs/ml/protocolo_validacion.md).
 
 Recibe `granularidad` (dia | semana ISO; config.GRANULARIDADES).
 Los empates de puntaje se miden con el valor esperado del desempate al azar y se muestran con `ranking`.
@@ -25,12 +25,15 @@ CONJUNTOS = {"entrenamiento": config.ENTRENAMIENTO, "validacion": config.VALIDAC
 
 
 def particion(periodos: pd.Series, granularidad: str) -> pd.Series:
-    """Conjunto de cada periodo. Uno pertenece a un conjunto solo si todos sus días caen dentro; el resto es `descartado`."""
-    ultimo_dia = pd.to_timedelta(1 if config.validar_granularidad(granularidad) == "dia" else 7, unit="D") - pd.to_timedelta(1, unit="D")
-    etiquetas = pd.Series("descartado", index=periodos.index)
+    """Conjunto de cada periodo según su fecha: el día, o el lunes de la semana (una semana pertenece al periodo en que cae su lunes).
+
+    Cada periodo cae en un solo conjunto, así que no se traslapan. Una semana que cruza el límite entre dos
+    conjuntos cuenta completa en el de su lunes, aunque sus últimos días sean ya del siguiente.
+    """
+    config.validar_granularidad(granularidad)
+    etiquetas = pd.Series("descartado", index=periodos.index)  # solo lo anterior a 2020
     for nombre, (inicio, fin) in CONJUNTOS.items():
-        dentro = (periodos >= pd.Timestamp(inicio)) & (periodos + ultimo_dia <= pd.Timestamp(fin))
-        etiquetas[dentro] = nombre
+        etiquetas[(periodos >= pd.Timestamp(inicio)) & (periodos <= pd.Timestamp(fin))] = nombre
     return etiquetas
 
 
@@ -68,13 +71,22 @@ def resumir(por_periodo: pd.DataFrame) -> dict[str, float]:
     return resumen | {"periodos_evaluados": len(con_positivos), "periodos_excluidos_sin_positivos": len(por_periodo) - len(con_positivos)}
 
 
+def _resumir_por(por_periodo: pd.DataFrame, etiquetas: pd.Index) -> pd.DataFrame:
+    con_positivos = por_periodo["n_positivos"] > 0
+    medias = por_periodo[con_positivos].groupby(etiquetas[con_positivos])[_columnas_metricas(por_periodo)].mean()
+    medias["periodos_evaluados"] = con_positivos.groupby(etiquetas).sum()
+    return medias
+
+
 def resumir_por_mes(por_periodo: pd.DataFrame) -> pd.DataFrame:
     """Lo mismo que `resumir`, por mes (con semana, el mes del lunes)."""
-    mes = por_periodo.index.to_period("M").astype(str)
-    con_positivos = por_periodo["n_positivos"] > 0
-    medias = por_periodo[con_positivos].groupby(mes[con_positivos])[_columnas_metricas(por_periodo)].mean()
-    medias["periodos_evaluados"] = con_positivos.groupby(mes).sum()
-    return medias.rename_axis("mes")
+    return _resumir_por(por_periodo, por_periodo.index.to_period("M").astype(str)).rename_axis("mes")
+
+
+def resumir_por_trimestre(por_periodo: pd.DataFrame) -> pd.DataFrame:
+    """Lo mismo que `resumir`, por trimestre (con semana, el del lunes), con etiquetas como 2025-T1."""
+    trimestre = pd.Index(por_periodo.index.year.astype(str) + "-T" + por_periodo.index.quarter.astype(str))
+    return _resumir_por(por_periodo, trimestre).rename_axis("trimestre")
 
 
 def f1_con_umbral(datos: pd.DataFrame, umbral: float) -> float:
@@ -126,16 +138,18 @@ def evaluar(variables: pd.DataFrame, granularidad: str, candidatos: dict[str, Ca
         datos = evaluado[["periodo", "id_colonia", "etiqueta"]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
         por_periodo = metricas_por_periodo(datos)
         umbral = elegir_umbral(datos)
-        resultados[nombre] = {"resumen": resumir(por_periodo), "por_mes": resumir_por_mes(por_periodo), "umbral": umbral,
+        resultados[nombre] = {"resumen": resumir(por_periodo), "por_periodo": por_periodo, "por_mes": resumir_por_mes(por_periodo),
+                              "por_trimestre": resumir_por_trimestre(por_periodo), "umbral": umbral,
                               "f1": f1_con_umbral(datos, umbral), "pr_auc": pr_auc(datos)}
     return resultados
 
 
 def candidatos_baseline(granularidad: str) -> dict[str, Candidato]:
     """Los baselines no aprenden: su puntaje ya viene en las columnas `baseline_*` (ver baseline.agregar_baselines)."""
-    columnas = {"MEDIA_MOVIL": "baseline_media_movil", "ALEATORIO": "baseline_aleatorio"}
     if granularidad == "dia":
-        columnas["MISMO_DIA_SEMANA"] = "baseline_mismo_dia"
+        columnas = {"MEDIA_MOVIL": "baseline_media_movil", "MISMO_DIA_SEMANA": "baseline_mismo_dia", "ALEATORIO": "baseline_aleatorio"}
+    else:
+        columnas = {"MEDIA_MOVIL_4": "baseline_media_movil", "MEDIA_MOVIL_8": "baseline_media_movil_8", "ALEATORIO": "baseline_aleatorio"}
     return {nombre: (lambda e, p, c=columna: p[c]) for nombre, columna in columnas.items()}
 
 
