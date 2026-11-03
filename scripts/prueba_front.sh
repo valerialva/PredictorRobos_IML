@@ -47,6 +47,9 @@ done
 for f in vendor/tailwind.js vendor/leaflet/leaflet.js vendor/leaflet/leaflet.css css/compartido.css; do llamar 200 "GET /$f" "$WEB/$f"; done
 tipo_de vendor/tailwind.js javascript; tipo_de vendor/leaflet/leaflet.css text/css; tipo_de css/compartido.css text/css
 for f in vendor/fonts/PlusJakartaSans.woff2 vendor/fonts/MaterialSymbolsOutlined.woff2; do llamar 200 "GET /$f" "$WEB/$f"; done
+for f in vendor/fonts/MaterialSymbolsOutlined.woff2 css/compartido.css js/dashboard.js; do
+  curl -sI "$WEB/$f" | tr -d '\r' | grep -qi '^cache-control: no-cache' && ok "$f se revalida siempre (sin caché vieja tras un despliegue)" || falla "$f sin Cache-Control: no-cache"
+done
 for f in Dockerfile nginx.conf nginx.test.conf; do llamar 404 "GET /$f no se sirve" "$WEB/$f"; done
 
 echo "== Marcadores del HTML (botón compartido, calendario, comparación, regreso, mapa)"

@@ -265,9 +265,9 @@ let capaCirculos = null;
 let limitesMapa = null;
 
 function iniciarMapa() {
-  mapa = L.map("mapaLeaflet", { zoomControl: false, preferCanvas: true, minZoom: 8, maxZoom: 18, center: CENTRO_LEON, zoom: 11 });
+  mapa = L.map("mapaLeaflet", { zoomControl: false, preferCanvas: true, minZoom: 8, maxZoom: 15, center: CENTRO_LEON, zoom: 11 });
   mapa.attributionControl.setPrefix(false);
-  if (TESELAS_URL) L.tileLayer(TESELAS_URL, { maxZoom: 19, attribution: TESELAS_ATRIBUCION }).addTo(mapa);
+  if (TESELAS_URL) L.tileLayer(TESELAS_URL, { maxNativeZoom: 15, maxZoom: 15, attribution: TESELAS_ATRIBUCION }).addTo(mapa);
   capaCirculos = L.layerGroup().addTo(mapa);
   new ResizeObserver(() => mapa.invalidateSize()).observe($("mapaLeaflet")); // al arrastrar el separador, minimizar o cambiar la ventana
 }
