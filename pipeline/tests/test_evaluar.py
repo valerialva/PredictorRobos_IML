@@ -17,7 +17,7 @@ def periodos(granularidad: str) -> pd.Series:
     return pd.Series(pd.date_range("2020-01-06", "2026-08-24", freq="7D"))  # lunes
 
 
-@pytest.mark.parametrize("granularidad,esperado", [("dia", (1827, 365, 243, 0)), ("semana", (260, 51, 34, 2))])
+@pytest.mark.parametrize("granularidad,esperado", [("dia", (1827, 365, 243, 0)), ("semana", (261, 52, 34, 0))])
 def test_particion_cuenta_los_periodos_de_cada_conjunto(granularidad: str, esperado: tuple[int, ...]) -> None:
     etiquetas = ev.particion(periodos(granularidad), granularidad)
     cuenta = etiquetas.value_counts()
@@ -26,11 +26,10 @@ def test_particion_cuenta_los_periodos_de_cada_conjunto(granularidad: str, esper
 
 @pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
 def test_los_conjuntos_no_se_traslapan_y_van_en_orden(granularidad: str) -> None:
-    p = periodos(granularidad)
+    p = periodos(granularidad)  # con semana, cada periodo es el lunes de su semana
     etiquetas = ev.particion(p, granularidad)
-    paso = 1 if granularidad == "dia" else 7
-    rangos = {c: (p[etiquetas == c].min(), p[etiquetas == c].max() + pd.to_timedelta(paso - 1, unit="D"))
-              for c in ("entrenamiento", "validacion", "prueba")}  # de la primera fecha cubierta a la última
+    assert set(etiquetas) == {"entrenamiento", "validacion", "prueba"}  # cada periodo en exactamente un conjunto
+    rangos = {c: (p[etiquetas == c].min(), p[etiquetas == c].max()) for c in ("entrenamiento", "validacion", "prueba")}
     assert rangos["entrenamiento"][1] < rangos["validacion"][0]
     assert rangos["validacion"][1] < rangos["prueba"][0]
     assert rangos["entrenamiento"][0] >= pd.Timestamp("2020-01-01") and rangos["entrenamiento"][1] <= pd.Timestamp("2024-12-31")
@@ -38,11 +37,14 @@ def test_los_conjuntos_no_se_traslapan_y_van_en_orden(granularidad: str) -> None
     assert rangos["prueba"][0] >= pd.Timestamp("2026-01-01") and rangos["prueba"][1] <= pd.Timestamp("2026-08-31")
 
 
-def test_las_semanas_que_cruzan_un_limite_no_van_a_ningun_conjunto() -> None:
+def test_una_semana_pertenece_al_periodo_en_que_cae_su_lunes() -> None:
     p = periodos("semana")
     etiquetas = ev.particion(p, "semana")
-    for lunes in ("2024-12-30", "2025-12-29"):  # cruzan el 31 de diciembre
-        assert etiquetas[p == pd.Timestamp(lunes)].iloc[0] == "descartado"
+    esperado = {"2024-12-23": "entrenamiento", "2024-12-30": "entrenamiento",  # su domingo ya es de 2025, pero el lunes es de 2024
+                "2025-01-06": "validacion", "2025-12-29": "validacion",  # su domingo ya es de 2026, pero el lunes es de 2025
+                "2026-01-05": "prueba", "2026-08-24": "prueba"}
+    for lunes, conjunto in esperado.items():
+        assert etiquetas[p == pd.Timestamp(lunes)].iloc[0] == conjunto, lunes
 
 
 # ---------- métricas por periodo ----------
@@ -145,6 +147,8 @@ def test_evaluar_reporta_resumen_por_mes_umbral_f1_y_pr_auc_por_candidato(granul
     assert {"recall_at_10", "recall_at_20", "recall_at_50", "precision_at_10", "precision_at_20", "precision_at_50"} <= set(r["resumen"])
     assert r["por_mes"].index.tolist()[0] == "2025-01" and len(r["por_mes"]) == 12
     assert 0 <= r["f1"] <= 1 and 0 <= r["pr_auc"] <= 1 and r["umbral"] is not None
+    assert len(r["por_periodo"]) == (365 if granularidad == "dia" else 52)  # cada día o cada semana (lunes) de 2025
+    assert r["por_trimestre"].index.tolist() == ["2025-T1", "2025-T2", "2025-T3", "2025-T4"]
 
 
 # ---------- empates: E para medir (valor esperado), A para mostrar (azar con semilla) ----------
@@ -196,3 +200,32 @@ def test_ranking_para_mostrar_desempata_al_azar_con_semilla_fija(monkeypatch: py
     assert all(set(p) == {0, 1, 2, 3} for p in primeros)  # los 4 del puntaje 3 van primero, en algún orden
     monkeypatch.setattr(config, "SEMILLA", config.SEMILLA + 1)
     assert not r["id_colonia"].equals(ev.ranking(datos, "dia")["id_colonia"])
+
+
+# ---------- trimestres, desempate en semana y baselines que se evalúan ----------
+def test_resumen_por_trimestre() -> None:
+    datos = pd.concat([un_dia("2026-01-05", [0, 1, 5]), un_dia("2026-03-30", [0, 4, 5]), un_dia("2026-04-06", [0, 1])])
+    t = ev.resumir_por_trimestre(ev.metricas_por_periodo(datos, ks=(2,)))
+    assert t.index.tolist() == ["2026-T1", "2026-T2"]
+    assert t.loc["2026-T1", "recall_at_2"] == pytest.approx((2 / 3 + 1 / 3) / 2) and t.loc["2026-T2", "recall_at_2"] == pytest.approx(1.0)
+    assert t["periodos_evaluados"].tolist() == [2, 1]
+
+
+def test_el_trimestre_de_una_semana_es_el_de_su_lunes() -> None:
+    datos = pd.concat([un_dia("2026-03-30", [0, 1]), un_dia("2026-04-06", [0, 1])])  # la semana del 30-mar cruza a abril
+    t = ev.resumir_por_trimestre(ev.metricas_por_periodo(datos, ks=(2,)))
+    assert t["periodos_evaluados"].to_dict() == {"2026-T1": 1, "2026-T2": 1}
+
+
+def test_el_ranking_semanal_desempata_igual_que_el_diario() -> None:
+    datos = pd.concat([con_empates([0, 6], "2026-01-05"), con_empates([0, 6], "2026-01-12")])  # dos lunes
+    r = ev.ranking(datos, "semana")
+    for _, g in r.groupby("periodo"):
+        assert g["puntaje"].is_monotonic_decreasing and g["posicion"].tolist() == list(range(1, 11))
+    pd.testing.assert_frame_equal(r, ev.ranking(datos.sample(frac=1, random_state=4), "semana"))
+    assert ev.ranking(datos, "semana")["id_colonia"].tolist() == ev.ranking(datos, "dia")["id_colonia"].tolist()  # mismo azar con semilla fija
+
+
+def test_baselines_que_se_evaluan_por_granularidad() -> None:
+    assert set(ev.candidatos_baseline("dia")) == {"MEDIA_MOVIL", "MISMO_DIA_SEMANA", "ALEATORIO"}
+    assert set(ev.candidatos_baseline("semana")) == {"MEDIA_MOVIL_4", "MEDIA_MOVIL_8", "ALEATORIO"}
