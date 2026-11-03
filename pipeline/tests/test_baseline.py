@@ -26,6 +26,21 @@ def test_media_movil_usa_la_ventana_configurada_y_termina_en_el_periodo_anterior
     assert b[w + 1] == 1  # w robos entre w periodos previos
 
 
+# ---- media móvil de 8 semanas (solo semana) ----
+def test_media_movil_de_8_semanas_usa_8_periodos_y_termina_en_el_anterior() -> None:
+    b = bl.media_movil(panel_conteos([0] * 8 + [8, 0], "semana"), "semana", ventana=8).tolist()
+    assert b[8] == 0 and b[9] == 1  # el conteo de 8 se ve desde la semana siguiente, repartido entre 8 semanas
+    cuatro = bl.media_movil(panel_conteos([0] * 8 + [8, 0], "semana"), "semana").tolist()
+    assert cuatro[9] == 2  # la ventana de 4 semanas lo reparte entre 4
+
+
+def test_agregar_baselines_en_semana_trae_4_semanas_8_semanas_y_azar() -> None:
+    panel = panel_conteos([1] * 20, "semana")
+    v = bl.agregar_baselines(panel.assign(etiqueta=0), panel, "semana")
+    nuevas = {c for c in v.columns if c.startswith("baseline_")}
+    assert nuevas == {"baseline_media_movil", "baseline_media_movil_8", "baseline_aleatorio"}  # sin el del mismo día de la semana
+
+
 # ---- promedio del mismo día de la semana en las últimas 8 semanas (solo día) ----
 def test_mismo_dia_de_la_semana_con_valores_calculados_a_mano() -> None:
     robos = [t % 9 for t in range(70)]
@@ -61,12 +76,13 @@ def test_aleatorio_cambia_con_la_semilla(granularidad: str, monkeypatch: pytest.
 
 
 # ---- ningún baseline usa datos de D ni posteriores ----
-FUNCIONES = [("media_movil", "dia"), ("media_movil", "semana"), ("mismo_dia_semana", "dia"), ("aleatorio", "dia"), ("aleatorio", "semana")]
+FUNCIONES = [("media_movil", "dia", {}), ("media_movil", "semana", {}), ("media_movil", "semana", {"ventana": 8}),
+            ("mismo_dia_semana", "dia", {}), ("aleatorio", "dia", {}), ("aleatorio", "semana", {})]
 
 
-@pytest.mark.parametrize("nombre,granularidad", FUNCIONES)
-def test_los_baselines_no_usan_datos_de_d_ni_posteriores(nombre: str, granularidad: str) -> None:
-    funcion = getattr(bl, nombre)
+@pytest.mark.parametrize("nombre,granularidad,opciones", FUNCIONES)
+def test_los_baselines_no_usan_datos_de_d_ni_posteriores(nombre: str, granularidad: str, opciones: dict) -> None:
+    funcion = lambda panel, g: getattr(bl, nombre)(panel, g, **opciones)
     robos = [(7 * t + 3) % 5 for t in range(90)]
     d = 60
     base = pd.concat([panel_conteos(robos, granularidad, c) for c in (1, 2)])

@@ -20,16 +20,17 @@ def _con_indice(valores: pd.Series, p: pd.DataFrame, nombre: str) -> pd.Series:
     return valores.set_axis(pd.MultiIndex.from_frame(p[["id_colonia", "periodo"]])).rename(nombre)
 
 
-def media_movil(panel: pd.DataFrame, granularidad: str) -> pd.Series:
-    """Media de los conteos de la colonia en hasta VENTANA_BASELINE periodos que terminan en el periodo anterior.
+def media_movil(panel: pd.DataFrame, granularidad: str, ventana: int | None = None) -> pd.Series:
+    """Media de los conteos de la colonia en hasta `ventana` (por defecto VENTANA_BASELINE) periodos que terminan en el periodo anterior.
 
     Sin historia vale 0. Se calcula del panel y no de las variables: la ventana (28 días / 4 semanas) no es una de ellas.
     """
-    ventana = config.VENTANA_BASELINE[config.validar_granularidad(granularidad)]
+    por_defecto = config.VENTANA_BASELINE[config.validar_granularidad(granularidad)]
+    ventana = ventana or por_defecto
     p = _ordenado(panel)
     previo = p.groupby("id_colonia")["robos"].shift(1)
     media = previo.groupby(p["id_colonia"]).rolling(ventana, min_periods=1).mean().reset_index(level=0, drop=True)
-    return _con_indice(media.fillna(0.0), p, "baseline_media_movil")
+    return _con_indice(media.fillna(0.0), p, "baseline_media_movil" if ventana == por_defecto else f"baseline_media_movil_{ventana}")
 
 
 def mismo_dia_semana(panel: pd.DataFrame, granularidad: str) -> pd.Series:
@@ -59,5 +60,6 @@ def aleatorio(panel: pd.DataFrame, granularidad: str) -> pd.Series:
 def agregar_baselines(variables: pd.DataFrame, panel: pd.DataFrame, granularidad: str) -> pd.DataFrame:
     """Agrega a las variables una columna `baseline_*` por baseline, unida por (id_colonia, periodo)."""
     g = config.validar_granularidad(granularidad)
-    series = [media_movil(panel, g), aleatorio(panel, g)] + ([mismo_dia_semana(panel, g)] if g == "dia" else [])
+    extra = [mismo_dia_semana(panel, g)] if g == "dia" else [media_movil(panel, g, ventana=8)]  # día: mismo día de la semana; semana: 8 semanas
+    series = [media_movil(panel, g), aleatorio(panel, g), *extra]
     return variables.join(pd.concat(series, axis=1), on=["id_colonia", "periodo"])
