@@ -1,0 +1,103 @@
+== Preparación: web_test y modelo de día activo
+== Páginas
+ok    GET /login.html (200)
+ok    GET /index.html (200)
+ok    GET /accidentes.html (200)
+== Assets locales: ninguna página pide recursos a un CDN
+FALLA login.html todavía carga de un CDN
+FALLA index.html todavía carga de un CDN
+FALLA accidentes.html todavía carga de un CDN
+FALLA GET /vendor/tailwind.js: esperado 200, obtenido 404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx/1.31.7</center>
+</body>
+</html>
+
+FALLA GET /vendor/leaflet/leaflet.js: esperado 200, obtenido 404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx/1.31.7</center>
+</body>
+</html>
+
+FALLA GET /vendor/leaflet/leaflet.css: esperado 200, obtenido 404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx/1.31.7</center>
+</body>
+</html>
+
+FALLA GET /css/compartido.css: esperado 200, obtenido 404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx/1.31.7</center>
+</body>
+</html>
+
+FALLA vendor/tailwind.js: content-type 'Content-Type: text/html', esperado javascript
+FALLA vendor/leaflet/leaflet.css: content-type 'Content-Type: text/html', esperado text/css
+FALLA css/compartido.css: content-type 'Content-Type: text/html', esperado text/css
+FALLA GET /vendor/fonts/PlusJakartaSans.woff2: esperado 200, obtenido 404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx/1.31.7</center>
+</body>
+</html>
+
+FALLA GET /vendor/fonts/MaterialSymbolsOutlined.woff2: esperado 200, obtenido 404
+<html>
+<head><title>404 Not Found</title></head>
+<body>
+<center><h1>404 Not Found</h1></center>
+<hr><center>nginx/1.31.7</center>
+</body>
+</html>
+
+ok    GET /Dockerfile no se sirve (404)
+ok    GET /nginx.conf no se sirve (404)
+ok    GET /nginx.test.conf no se sirve (404)
+== Marcadores del HTML (botón compartido, calendario, comparación, regreso, mapa)
+FALLA falta la clase btn-encabezado en index.html o accidentes.html
+FALLA accidentes.html sin «Volver al modelo predictivo»
+FALLA index.html sin #calendarioSemana
+FALLA index.html sin #panelModelos
+FALLA index.html sin #btnVolverGeneral
+FALLA index.html sin #resumenGeneral
+FALLA index.html sin #mapaLeaflet
+FALLA el <select> de semana sigue en index.html
+FALLA el párrafo ámbar de desactualizado sigue en dashboard.js
+FALLA util.js sin insigniaModelo
+== API que usa el front
+FALLA resumen sin token: esperado 401, obtenido 404
+{"detail":"Not Found"}
+FALLA MANDO: GET /riesgo/resumen: esperado 200, obtenido 404
+{"detail":"Not Found"}
+FALLA   falta "modelo" en: {"detail":"Not Found"}
+FALLA   falta "version" en: {"detail":"Not Found"}
+FALLA   falta "fecha_objetivo" en: {"detail":"Not Found"}
+FALLA   falta "total" en: {"detail":"Not Found"}
+FALLA   falta "promedio" en: {"detail":"Not Found"}
+FALLA   falta "por_nivel" en: {"detail":"Not Found"}
+FALLA   falta "MUY_ALTO" en: {"detail":"Not Found"}
+FALLA   falta "top" en: {"detail":"Not Found"}
+FALLA   falta "cambio_promedio" en: {"detail":"Not Found"}
+ok    resumen de una fecha sin predicciones (404)
+ok    resumen de la granularidad sin modelo (404)
+FALLA resumen con granularidad inválida: esperado 422, obtenido 404
+{"detail":"Not Found"}
+ok    MANDO no ve la comparación de modelos (403)
+ok    ANALISTA: GET /modelos (200)
+ok      contiene "juegos"
+
+34 FALLAS

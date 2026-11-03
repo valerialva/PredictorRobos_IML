@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Pruebas smoke del front (SC-009) contra web_test (:8081, perfil `test`), que sirve ./web y proxea a api_test.
+# Comprueba assets locales, páginas y marcadores del HTML, y los endpoints que el front usa (riesgo/resumen, modelos).
+# Requiere haber corrido antes scripts/prueba_riesgo.sh (crea la base de prueba con predicciones sintéticas) y SEED_PASSWORD.
+# No toca la base real. Uso: scripts/prueba_front.sh
+set -u
+cd "$(dirname "$0")/.."
+WEB="${1:-http://localhost:8081}"
+BASE="$WEB/api/v1"
+PASS="${SEED_PASSWORD:?exporta SEED_PASSWORD (la misma del seed)}"
+TMP=$(mktemp)
+trap 'rm -f "$TMP"' EXIT
+fallos=0
+TOKEN=""
+
+ok() { echo "ok    $1"; }
+falla() { echo "FALLA $1"; fallos=$((fallos + 1)); }
+llamar() {  # llamar ESPERADO DESCRIPCION URL_COMPLETA
+  local esperado=$1 desc=$2 url=$3
+  local opts=(-s -o "$TMP" -w '%{http_code}' "$url")
+  [ -n "$TOKEN" ] && opts+=(-H "Authorization: Bearer $TOKEN")
+  CODIGO=$(curl "${opts[@]}")
+  if [ "$CODIGO" = "$esperado" ]; then ok "$desc ($CODIGO)"; else falla "$desc: esperado $esperado, obtenido $CODIGO"; cat "$TMP"; echo; fi
+}
+contiene() { if grep -qF -- "$1" "$TMP"; then ok "  contiene $1"; else falla "  falta $1 en: $(head -c 300 "$TMP")"; fi; }
+tipo_de() {  # tipo_de RUTA FRAGMENTO_DEL_CONTENT_TYPE
+  local t; t=$(curl -sI "$WEB/$1" | tr -d '\r' | grep -i '^content-type:' | head -1)
+  if echo "$t" | grep -qi "$2"; then ok "$1 sirve como $2"; else falla "$1: content-type '$t', esperado $2"; fi
+}
+token_de() { curl -s -X POST "$BASE/auth/login" -H 'Content-Type: application/json' -d "{\"correo\":\"$1\",\"password\":\"$PASS\"}" | grep -o '"access_token":"[^"]*"' | cut -d'"' -f4; }
+sql() { docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d riesgo_robos_test -tA -v ON_ERROR_STOP=1 -c "$0"' "$1" 2>&1; }
+
+echo "== Preparación: web_test y modelo de día activo"
+docker compose --profile test up -d api_test web_test >/dev/null 2>&1
+for _ in $(seq 1 30); do curl -sf "$WEB/login.html" >/dev/null && break; sleep 1; done
+[ "$(sql "SELECT count(*) FROM version_modelo WHERE version = 'dia-prueba'")" = 1 ] || { echo "FALLA: falta la base de prueba; corre antes scripts/prueba_riesgo.sh"; exit 1; }
+sql "UPDATE version_modelo SET es_activa = (version = 'dia-prueba')" >/dev/null
+trap 'sql "UPDATE version_modelo SET es_activa = false" >/dev/null; rm -f "$TMP"' EXIT
+
+echo "== Páginas"
+for p in login.html index.html accidentes.html; do llamar 200 "GET /$p" "$WEB/$p"; done
+
+echo "== Assets locales: ninguna página pide recursos a un CDN"
+for p in login index accidentes; do
+  if grep -qE 'cdn\.tailwindcss\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|unpkg\.com|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net' "web/$p.html"; then falla "$p.html todavía carga de un CDN"; else ok "$p.html sin CDN"; fi
+done
+for f in vendor/tailwind.js vendor/leaflet/leaflet.js vendor/leaflet/leaflet.css css/compartido.css; do llamar 200 "GET /$f" "$WEB/$f"; done
+tipo_de vendor/tailwind.js javascript; tipo_de vendor/leaflet/leaflet.css text/css; tipo_de css/compartido.css text/css
+for f in vendor/fonts/PlusJakartaSans.woff2 vendor/fonts/MaterialSymbolsOutlined.woff2; do llamar 200 "GET /$f" "$WEB/$f"; done
+for f in Dockerfile nginx.conf nginx.test.conf; do llamar 404 "GET /$f no se sirve" "$WEB/$f"; done
+
+echo "== Marcadores del HTML (botón compartido, calendario, comparación, regreso, mapa)"
+grep -q 'btn-encabezado' web/index.html && grep -q 'btn-encabezado' web/accidentes.html && ok "botón compartido en index y accidentes" || falla "falta la clase btn-encabezado en index.html o accidentes.html"
+grep -q 'Volver al modelo predictivo' web/accidentes.html && ok "accidentes.html: Volver al modelo predictivo" || falla "accidentes.html sin «Volver al modelo predictivo»"
+grep -q 'id="calendarioSemana"' web/index.html && ok "index.html: calendarioSemana" || falla "index.html sin #calendarioSemana"
+grep -q 'id="panelModelos"' web/index.html && ok "index.html: panelModelos" || falla "index.html sin #panelModelos"
+grep -q 'id="btnVolverGeneral"' web/index.html && ok "index.html: btnVolverGeneral" || falla "index.html sin #btnVolverGeneral"
+grep -q 'id="resumenGeneral"' web/index.html && ok "index.html: resumenGeneral" || falla "index.html sin #resumenGeneral"
+grep -q 'id="mapaLeaflet"' web/index.html && ok "index.html: mapaLeaflet" || falla "index.html sin #mapaLeaflet"
+grep -q 'id="semanaObjetivo"' web/index.html && falla "el <select> de semana sigue en index.html" || ok "sin <select> de semana"
+grep -q 'avisoDesactualizado' web/js/dashboard.js && falla "el párrafo ámbar de desactualizado sigue en dashboard.js" || ok "párrafo ámbar reemplazado por la insignia"
+grep -q 'insigniaModelo' web/js/util.js && ok "util.js: insigniaModelo" || falla "util.js sin insigniaModelo"
+
+echo "== API que usa el front"
+TOKEN=$(token_de mando@ejemplo.mx); [ -n "$TOKEN" ] || { echo "FALLA: no hay sesión (¿SEED_PASSWORD?)"; exit 1; }
+T_MANDO=$TOKEN; T_ANALISTA=$(token_de analista@ejemplo.mx)
+TOKEN=""; llamar 401 "resumen sin token" "$BASE/riesgo/resumen?granularidad=dia"
+TOKEN=$T_MANDO
+llamar 200 "MANDO: GET /riesgo/resumen" "$BASE/riesgo/resumen?granularidad=dia"
+for c in '"modelo"' '"version"' '"fecha_objetivo"' '"total"' '"promedio"' '"por_nivel"' '"MUY_ALTO"' '"top"' '"cambio_promedio"'; do contiene "$c"; done
+llamar 404 "resumen de una fecha sin predicciones" "$BASE/riesgo/resumen?granularidad=dia&fecha_objetivo=2026-03-01"
+llamar 404 "resumen de la granularidad sin modelo" "$BASE/riesgo/resumen?granularidad=semana"
+llamar 422 "resumen con granularidad inválida" "$BASE/riesgo/resumen?granularidad=mes"
+llamar 403 "MANDO no ve la comparación de modelos" "$BASE/modelos"
+TOKEN=$T_ANALISTA; llamar 200 "ANALISTA: GET /modelos" "$BASE/modelos"; contiene '"juegos"'
+
+echo
+[ "$fallos" = 0 ] && echo "TODO OK" || { echo "$fallos FALLAS"; exit 1; }
