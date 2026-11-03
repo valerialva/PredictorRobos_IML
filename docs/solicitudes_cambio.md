@@ -8,6 +8,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 |---|---|---|---|
 | SC-001 | Marca «requiere verificación» en accidentes | 2026-11-02 | Verificada (2026-11-02) |
 | SC-002 | Un accidente eliminado no se modifica; no se restaura con colonia o tipo inactivos (RN4) | 2026-11-02 | Verificada (2026-11-02) |
+| SC-004 | Activar una versión de modelo sin autenticación ni bitácora | 2026-11-02 | Registrada |
 
 ---
 
@@ -67,3 +68,24 @@ Texto del cliente: «Un accidente eliminado no puede modificarse; primero debe r
 ### Notas de alcance
 
 - Un tipo de robo no tiene endpoint de baja, así que el 409 por tipo inactivo no tiene prueba automática.
+
+---
+
+## SC-004 · Activar una versión de modelo sin autenticación ni bitácora
+
+- **Fecha de registro:** 2026-11-02
+- **Solicitante:** equipo del proyecto
+- **Estado:** Registrada
+
+### Descripción
+
+`python -m pipeline.activar --version <id>` pone `version_modelo.es_activa` en verdadero para esa versión y en falso para las demás, en una sola transacción. Hoy **no hay autenticación ni bitácora**: lo puede ejecutar cualquiera que tenga acceso a `docker compose run` con el rol `pipeline_ml`, y el cambio no registra quién lo hizo ni cuándo (`bitacora_auditoria` no existe en la práctica, ver R12 a R14 de `docs/pendientes.md`). `es_activa` decide qué ranking lee el panel, así que activar una versión cambia lo que ve el mando.
+
+### Impacto (propuesto)
+
+| Capa | Cambio |
+|---|---|
+| Pipeline | El comando seguiría igual; haría falta pedir una identidad (por ejemplo, un usuario `ADMIN_DATOS` autenticado) y escribirla en la bitácora. |
+| API | Un `POST /modelo/versiones/{id}/activar` con rol `ADMIN_DATOS`, que sustituya al comando y escriba en `bitacora_auditoria`. |
+| Base de datos | Usar `bitacora_auditoria` (ya definida) para registrar usuario, versión anterior y nueva, y fecha. |
+| Mientras tanto | Activar solo después de revisar `docs/ml/reporte_final.md`; las versiones nacen con `es_activa` en falso. |

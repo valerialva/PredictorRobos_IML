@@ -124,6 +124,12 @@ def ranking(datos: pd.DataFrame, granularidad: str) -> pd.DataFrame:
     return r.drop(columns="desempate").reset_index(drop=True)
 
 
+def _resultado(datos: pd.DataFrame, umbral: float) -> dict:
+    por_periodo = metricas_por_periodo(datos)
+    return {"resumen": resumir(por_periodo), "por_periodo": por_periodo, "por_mes": resumir_por_mes(por_periodo),
+            "por_trimestre": resumir_por_trimestre(por_periodo), "umbral": umbral, "f1": f1_con_umbral(datos, umbral), "pr_auc": pr_auc(datos)}
+
+
 def evaluar(variables: pd.DataFrame, granularidad: str, candidatos: dict[str, Candidato], conjunto: str = "validacion") -> dict[str, dict]:
     """Evalúa cada candidato en validación, entrenándolo solo con el entrenamiento y sin las filas sin historia (D18)."""
     if conjunto == "prueba":
@@ -136,12 +142,44 @@ def evaluar(variables: pd.DataFrame, granularidad: str, candidatos: dict[str, Ca
     resultados = {}
     for nombre, candidato in candidatos.items():
         datos = evaluado[["periodo", "id_colonia", "etiqueta"]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
-        por_periodo = metricas_por_periodo(datos)
-        umbral = elegir_umbral(datos)
-        resultados[nombre] = {"resumen": resumir(por_periodo), "por_periodo": por_periodo, "por_mes": resumir_por_mes(por_periodo),
-                              "por_trimestre": resumir_por_trimestre(por_periodo), "umbral": umbral,
-                              "f1": f1_con_umbral(datos, umbral), "pr_auc": pr_auc(datos)}
+        resultados[nombre] = _resultado(datos, elegir_umbral(datos))
     return resultados
+
+
+def evaluar_prueba(variables: pd.DataFrame, granularidad: str, candidatos: dict[str, Candidato], umbrales: dict[str, float],
+                   confirmado: bool = False) -> dict[str, dict]:
+    """Mide en la prueba (2026), una sola vez, con candidatos entrenados con 2020 a 2025. El umbral de F1 de cada uno
+    viene de validación (`umbrales`): no se vuelve a elegir con los datos de prueba."""
+    if not confirmado:
+        raise ValueError("la prueba se mide una sola vez: pasa confirmado=True cuando el modelo y el umbral ya estén elegidos")
+    etiquetas = particion(variables["periodo"], granularidad)
+    entrenamiento = variables[etiquetas.isin(["entrenamiento", "validacion"])].dropna(subset=columnas_variables(granularidad))
+    evaluado = variables[etiquetas == "prueba"]
+    resultados = {}
+    for nombre, candidato in candidatos.items():
+        datos = evaluado[["periodo", "id_colonia", "etiqueta"]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
+        resultados[nombre] = _resultado(datos, umbrales[nombre])
+    return resultados
+
+
+def promedio_recall(resultado: dict) -> float:
+    """Promedio de Recall@K sobre los K de `config.KS` (D21), a partir del resumen de un resultado de `evaluar`."""
+    return float(np.mean([resultado["resumen"][f"recall_at_{k}"] for k in config.KS]))
+
+
+def recall_por_mes(resultado: dict) -> pd.Series:
+    return resultado["por_mes"][[f"recall_at_{k}" for k in config.KS]].mean(axis=1)
+
+
+def cumple_regla(resultados: dict[str, dict], candidato: str, baselines: tuple[str, ...]) -> dict:
+    """Regla de selección D21: el candidato mejora el promedio de Recall@K del mejor baseline y gana al menos
+    `MESES_A_GANAR` meses (con un promedio mensual estrictamente mayor). El aleatorio nunca cuenta como baseline."""
+    mejor = max((b for b in baselines if b != "ALEATORIO"), key=lambda b: promedio_recall(resultados[b]))
+    ganados = int((recall_por_mes(resultados[candidato]) > recall_por_mes(resultados[mejor])).sum())
+    promedio_candidato, promedio_baseline = promedio_recall(resultados[candidato]), promedio_recall(resultados[mejor])
+    return {"cumple": promedio_candidato > promedio_baseline and ganados >= config.MESES_A_GANAR, "mejor_baseline": mejor,
+            "promedio_candidato": promedio_candidato, "promedio_baseline": promedio_baseline,
+            "meses_ganados": ganados, "meses": len(resultados[candidato]["por_mes"])}
 
 
 def candidatos_baseline(granularidad: str) -> dict[str, Candidato]:

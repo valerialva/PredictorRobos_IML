@@ -67,6 +67,9 @@ docker compose exec db psql -U <usuario> -d <base>                    # consola 
 scripts/prueba_api.sh                                                  # pruebas de la API vía nginx
 docker compose run --rm pipeline python -m pipeline.<módulo>          # ML por lotes (perfil batch)
 docker compose run --rm pipeline python -m pytest                     # pruebas del pipeline (datos sintéticos)
+docker compose run --rm pipeline python -m pipeline.modelos          # rejilla de candidatos en validación + docs/ml/reporte_modelos.md
+docker compose run --rm pipeline python -m pipeline.predecir         # reentrena el oficial, mide la prueba UNA vez, registra la versión (inactiva) y las predicciones
+docker compose run --rm pipeline python -m pipeline.activar --version <id>   # activa una versión (SC-004: sin autenticación)
 ```
 
 - La `api` monta `api/app` y recarga sola con cada cambio de código. El front **no** se monta: tras editar `web/`, corre `docker compose up -d --build web` y recarga la página (el navegador puede conservar el JS anterior).

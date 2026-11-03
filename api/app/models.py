@@ -177,7 +177,7 @@ class VersionModelo(Base):
     __table_args__ = (
         UniqueConstraint("nombre_algoritmo", "version", name="uq_version_modelo_algoritmo_version"),
         CheckConstraint(
-            _en("nombre_algoritmo", ("BASELINE_PROMEDIO", "REGRESION_LOGISTICA", "RANDOM_FOREST", "POISSON_GLM", "XGBOOST")),
+            _en("nombre_algoritmo", ("BASELINE_PROMEDIO", "REGRESION_LOGISTICA", "RANDOM_FOREST", "POISSON_GLM", "XGBOOST", "HIST_GRADIENT_BOOSTING")),
             name="ck_version_modelo_algoritmo",
         ),
         CheckConstraint("umbral_percentil BETWEEN 50 AND 99", name="ck_version_modelo_umbral"),
@@ -187,6 +187,7 @@ class VersionModelo(Base):
         CheckConstraint("precision_at_k BETWEEN 0 AND 1", name="ck_version_modelo_precision"),
         CheckConstraint("f1_score BETWEEN 0 AND 1", name="ck_version_modelo_f1"),
         CheckConstraint("pr_auc BETWEEN 0 AND 1", name="ck_version_modelo_pr_auc"),
+        CheckConstraint(_en("granularidad", ("DIA", "SEMANA")), name="ck_version_modelo_granularidad"),
         Index("ux_version_modelo_activa", "es_activa", unique=True, postgresql_where=text("es_activa")),
     )
 
@@ -207,6 +208,10 @@ class VersionModelo(Base):
     supera_baseline: Mapped[bool | None] = mapped_column(Boolean)
     es_activa: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     entrenado_en: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=_ahora)
+    fecha_corte_datos: Mapped[date | None] = mapped_column(Date)  # última fecha de datos usada (corte del panel)
+    metricas_validacion: Mapped[Any | None] = mapped_column(JSONB)
+    metricas_prueba: Mapped[Any | None] = mapped_column(JSONB)
+    granularidad: Mapped[str | None] = mapped_column(String(6))
 
 
 class PrediccionRiesgo(Base):
@@ -224,7 +229,8 @@ class PrediccionRiesgo(Base):
     id_colonia: Mapped[int] = mapped_column(ForeignKey("colonia.id_colonia"))
     fecha_objetivo: Mapped[date] = mapped_column(Date)
     horizonte: Mapped[str] = mapped_column(String(6))
-    score_riesgo: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    score_riesgo: Mapped[Decimal] = mapped_column(Numeric(5, 2))  # índice de riesgo 0-100
+    puntaje: Mapped[float | None] = mapped_column(Double)  # puntaje bruto del modelo
     nivel_prioridad: Mapped[str] = mapped_column(String(10))
     posicion_ranking: Mapped[int] = mapped_column(Integer)
     en_top_k: Mapped[bool] = mapped_column(Boolean)
