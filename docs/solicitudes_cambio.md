@@ -80,7 +80,7 @@ Texto del cliente: «Un accidente eliminado no puede modificarse; primero debe r
 
 ### Descripción
 
-`python -m pipeline.activar --version <id>` pone `version_modelo.es_activa` en verdadero para esa versión y en falso para las demás, en una sola transacción. Hoy **no hay autenticación ni bitácora**: lo puede ejecutar cualquiera que tenga acceso a `docker compose run` con el rol `pipeline_ml`, y el cambio no registra quién lo hizo ni cuándo (`bitacora_auditoria` no existe en la práctica, ver R12 a R14 de `docs/pendientes.md`). `es_activa` decide qué ranking lee el panel, así que activar una versión cambia lo que ve el mando.
+`python -m pipeline.activar --version <id>` pone `version_modelo.es_activa` en verdadero para esa versión y en falso para las demás **del mismo horizonte** (hay una activa por `DIA` y otra por `SEMANA`, desde SC-005), en una sola transacción. Hoy **no hay autenticación ni bitácora**: lo puede ejecutar cualquiera que tenga acceso a `docker compose run` con el rol `pipeline_ml`, y el cambio no registra quién lo hizo ni cuándo (`bitacora_auditoria` no existe en la práctica, ver R12 a R14 de `docs/pendientes.md`). `es_activa` decide qué ranking lee el panel, así que activar una versión cambia lo que ve el mando.
 
 ### Impacto (propuesto)
 
