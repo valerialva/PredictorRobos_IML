@@ -1,6 +1,6 @@
 # Pendientes, riesgos y errores
 
-Estado al 2 de noviembre de 2026, sobre `main` (`98b4808`) con el stack local levantado (`docker compose up`: `web`, `api`, `db`). Los comandos usan `http://localhost:8080` (nginx) y `curl`.
+Estado al 2 de noviembre de 2026, sobre la rama `feat/sc-005-riesgo-real` (`e8531a5`) con el stack local levantado (`docker compose up`: `web`, `api`, `db`). Los comandos usan `http://localhost:8080` (nginx) y `curl`. Actualizado tras la revisión del pipeline (R15–R20) y la verificación contra el stack real.
 
 **Autenticación en los comandos (desde el 2026-11-02):** todas las rutas, salvo `/auth/login` y `/health`, exigen token. Los comandos que llevan `-H "$AUTH"` suponen esto, con la contraseña con que se cargó el seed (`SEED_PASSWORD`; si no se definió, el valor por defecto de `api/app/seed.py`):
 
@@ -22,10 +22,10 @@ Contenido: [1. Riesgos](#1-riesgos-detectados) · [2. Errores](#2-errores-que-no
 |---|---|---|---|
 | R1 | ~~Sin autenticación ni roles~~ | ~~Alta~~ | **Resuelto el 2026-11-02** |
 | R2 | ~~El ranking simulado no refleja los datos~~ | ~~Alta~~ | **Resuelto el 2026-11-03** (SC-005) |
-| R3 | No hay pruebas automatizadas | Alta | Verificado |
-| R4 | Documentación del proyecto desactualizada | Media | Verificado; CLAUDE.md ya actualizado |
+| R3 | Faltan pruebas automatizadas de la API y del front | Media | Verificado; el pipeline ya tiene `pytest` (ver R15) |
+| R4 | Documentación del proyecto desactualizada | Media | Verificado; CLAUDE.md y README.md actualizados el 2026-11-02 |
 | R5 | ~~`v_ranking_activo` no existe en la BD~~ | ~~Media~~ | **Resuelto el 2026-11-03** (migración `0006`) |
-| R6 | Caché del navegador sirve JS viejo | Media | Verificado |
+| R6 | ~~Caché del navegador sirve JS viejo~~ | ~~Media~~ | **Resuelto el 2026-11-02** (`Cache-Control: no-cache`) |
 | R7 | El front depende de CDN externos | Media | Verificado |
 | R8 | Calidad del catálogo de colonias | Media | Verificado |
 | R9 | Recrear `web` deja la API caída unos segundos | Media | Verificado (causa sin confirmar) |
@@ -34,6 +34,12 @@ Contenido: [1. Riesgos](#1-riesgos-detectados) · [2. Errores](#2-errores-que-no
 | R12 | Sin límite de intentos de inicio de sesión | Media | Verificado (nuevo, 2026-11-02) |
 | R13 | Los usuarios del seed usan una contraseña por defecto | Media | Verificado (nuevo, 2026-11-02) |
 | R14 | Token en `sessionStorage` y sin revocación al cerrar sesión | Baja | Razonado (nuevo, 2026-11-02) |
+| R15 | Pruebas del pipeline contra la BD real: 3 fallan | Media | Verificado (nuevo, 2026-11-02) |
+| R16 | El hash del dataset no coincide entre módulos | Media | Razonado (nuevo, 2026-11-02) |
+| R17 | La prueba (2026) se mide una vez por versión, no globalmente | Media | Razonado (nuevo, 2026-11-02) |
+| R18 | El universo de colonias usa todo el historial, incluida la prueba | Baja | Razonado (nuevo, 2026-11-02) |
+| R19 | Semilla y hash no quedan en todos los resultados del pipeline | Baja | Razonado (nuevo, 2026-11-02) |
+| R20 | Menores del pipeline (SQL con f-string, texto fijo en el reporte, permisos) | Baja | Razonado (nuevo, 2026-11-02) |
 
 ### R1. Sin autenticación ni roles (Alta) — RESUELTO el 2026-11-02
 
@@ -72,11 +78,13 @@ curl -s -H "$AUTH" "localhost:8080/api/v1/accidentes?page_size=1&origen=FISCALIA
 
 En `index.html`, seleccionar San Miguel: «0 reportados · 27 oct 2026 al 2 nov 2026».
 
-### R3. No hay pruebas automatizadas (Alta)
+### R3. Faltan pruebas automatizadas de la API y del front (Media)
 
-No existe ningún `test_*.py`, `tests/` ni `pytest.ini`. Lo único repetible es [scripts/prueba_api.sh](../scripts/prueba_api.sh) (solo la API); el front se verificó a mano (ver [pruebas.md](pruebas.md)). Un cambio puede romper reglas de negocio sin que nada lo avise.
+> **Actualizado el 2026-11-02.** El pipeline ya tiene 187 pruebas en `pipeline/tests/` (`pytest`; ver R15). Lo que sigue pendiente es la API y el front.
 
-**Cómo reproducirlo:** `find . -name "test_*.py" -not -path "./.git/*"` no devuelve nada.
+La API solo tiene [scripts/prueba_api.sh](../scripts/prueba_api.sh) y [scripts/prueba_riesgo.sh](../scripts/prueba_riesgo.sh) (scripts de `curl`, no `pytest`); el front se verificó a mano (ver [pruebas.md](pruebas.md) y [pruebasPredictivo.md](pruebasPredictivo.md)). Un cambio en el front o en las reglas de negocio de la API puede romperse sin que nada lo avise.
+
+**Cómo reproducirlo:** `find api web -name "test_*.py"` no devuelve nada.
 
 ### R4. Documentación del proyecto desactualizada (Media)
 
@@ -98,9 +106,11 @@ docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc
 grep -rn "v_ranking_activo" api/alembic   # sin resultados
 ```
 
-### R6. El navegador conserva JS viejo tras un despliegue (Media)
+### R6. El navegador conserva JS viejo tras un despliegue (Media) — RESUELTO el 2026-11-02
 
-`nginx` envía `ETag` y `Last-Modified` pero no `Cache-Control`, así que el navegador puede reutilizar un `api.js` o `accidentes.js` anterior. En la sesión una pestaña siguió con el `api.js` viejo después de reconstruir `web` y el cambio solo se vio al recargar.
+> **Resuelto el 2026-11-02.** [web/nginx.conf](../web/nginx.conf) envía `Cache-Control: no-cache` (con `ETag`) en `index.html`, `accidentes.html`, `login.html` y `js/*.js`; el navegador revalida y recibe `304` si no cambió (hallazgo H1 de [pruebasPredictivo.md](pruebasPredictivo.md)). Lo que sigue es el diagnóstico original.
+
+Antes, `nginx` enviaba `ETag` y `Last-Modified` pero no `Cache-Control`, así que el navegador puede reutilizar un `api.js` o `accidentes.js` anterior. En la sesión una pestaña siguió con el `api.js` viejo después de reconstruir `web` y el cambio solo se vio al recargar.
 
 **Cómo reproducirlo**
 
@@ -110,7 +120,7 @@ curl -sI localhost:8080/js/api.js | grep -i "cache-control\|etag\|last-modified"
 
 Con `accidentes.html` abierto, ejecutar `docker compose up -d --build web` tras cambiar `web/js/api.js`, y consultar `api.toString()` en la consola sin recargar: sigue siendo la versión vieja.
 
-**Mitigación pendiente:** `Cache-Control: no-cache` para `*.js` y `*.html` en `nginx.conf`, o nombres de archivo con versión.
+**Mitigación aplicada:** `Cache-Control: no-cache` para `*.js` y `*.html` en `nginx.conf`.
 
 ### R7. El front depende de CDN externos (Media)
 
@@ -198,6 +208,60 @@ El token vive en `sessionStorage` (se pierde al cerrar la pestaña, pero lo pued
 
 **Mitigación pendiente:** lista de tokens revocados o cookie `HttpOnly` con CSRF si se quiere cerrar este hueco.
 
+### R15. Pruebas del pipeline contra la BD real: 3 fallan (Media) — nuevo, 2026-11-02
+
+La regla del pipeline dice que sus pruebas usan datos sintéticos y no la BD real. `tests/test_activar.py` y la parte de versiones de `tests/test_predecir.py` se conectan con `crear_engine()` a la base del stack (dentro de una transacción que se deshace). Las de `test_activar.py` suponen que no hay versiones activas, y desde que se activaron la 34 y la 35 fallan.
+
+**Verificado (2026-11-02).** Cómo reproducirlo:
+
+```bash
+docker compose run --rm pipeline python -m pytest -q
+# 3 failed, 184 passed: test_activar_deja_una_sola_version_activa_por_horizonte,
+# test_activar_una_version_sin_granularidad_falla_y_no_cambia_nada,
+# test_activar_una_version_que_no_existe_falla_y_conserva_la_activa   (assert [34, 35] == [])
+```
+
+Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 activas después de correrlas.
+
+**Mitigación pendiente:** correr esas pruebas contra una base de prueba (como `riesgo_robos_test`) o que lean solo las versiones que ellas crean en vez de comparar con la lista completa de activas.
+
+### R16. El hash del dataset no coincide entre módulos (Media) — nuevo, 2026-11-02
+
+`pipeline.predecir` recibe el panel ya etiquetado (`etiquetar(panel, g)` en `main`) y calcula `hash_panel` sobre él, así que su hash incluye la columna `etiqueta`. `panel`, `modelos`, `reporte`, `diagnostico` y `evaluar` hashean el panel sin etiqueta. El hash guardado en `version_modelo` no coincide con el de `reporte_modelos.md` para los mismos datos y una versión no se puede rastrear hasta su reporte. Además `hash_pandas_object` no incluye los nombres de columna.
+
+**Razonado** (leyendo `predecir.py`, `panel.py`, `modelos.py`); no se comparó con datos reales. **Mitigación pendiente:** hashear siempre el panel sin etiqueta e incluir los nombres de columna.
+
+### R17. La prueba (2026) se mide una vez por versión, no globalmente (Media) — nuevo, 2026-11-02
+
+`necesita_evaluar_prueba` mira solo (dataset, modelo, parámetros). `pipeline.predecir --modelo` y `--parametros` permiten medir cualquier otro modelo contra 2026 sin límite, y cada uno crea una versión nueva. Nada impide elegir el modelo con la prueba, que es lo que el protocolo prohíbe.
+
+**Razonado.** **Mitigación pendiente:** una marca global por granularidad que bloquee medir otro modelo, o exigir que `--modelo` coincida con `oficial_<granularidad>.json`.
+
+### R18. El universo de colonias usa todo el historial, incluida la prueba (Baja) — nuevo, 2026-11-02
+
+`construir_panel` toma como universo las colonias con al menos un registro en todo el periodo (D8). Una colonia cuyo primer robo ocurre en 2026 entra en la malla desde 2020 con ceros: aparece en el ranking de 2025 y mueve el índice percentil de las demás. Es una fuga leve y común a todos los modelos.
+
+**Razonado.** **Mitigación pendiente:** fijar el universo con datos hasta el fin del entrenamiento, o documentar el efecto en D8.
+
+### R19. Semilla y hash no quedan en todos los resultados del pipeline (Baja) — nuevo, 2026-11-02
+
+- `reporte_baseline.md`, `pipeline.evaluar` y `pipeline.diagnostico` imprimen el hash pero no la semilla (el baseline `ALEATORIO` la usa).
+- `artefactos/oficial_<g>.json` (lo que escribe `pipeline.modelos`) no guarda el hash del dataset donde se eligió: `predecir` puede usar una decisión tomada con otros datos sin avisar.
+- `modelos.correr` guarda `<g>_<mejor>.joblib` sin hash y lo sobrescribe en cada corrida; `predecir` nombra el artefacto con `hash[:12]` sin los parámetros, así que dos parametrizaciones se pisan.
+
+**Razonado.** **Mitigación pendiente:** imprimir la semilla en todos los reportes y guardar hash y semilla junto a cada artefacto.
+
+### R20. Menores del pipeline (Baja) — nuevo, 2026-11-02
+
+- `registrar_version` arma el `INSERT` con f-string a partir de las llaves del dict `fila` (hoy literales de `ejecutar`; los valores van parametrizados). Conviene validar las llaves contra una lista fija.
+- `reporte.seccion_final` escribe como constantes «2 registros de encuesta de prueba posteriores» y los días de las semanas de frontera: si los datos cambian, el reporte seguirá afirmando lo mismo.
+- El F1 de validación usa el umbral elegido en la misma validación (optimista); la rejilla y la regla D21 también se deciden ahí. La prueba sí es limpia.
+- `evaluar` pasa a los candidatos el frame de evaluación completo, con `robos` y `etiqueta`; hoy ninguno los lee, pero nada lo impide.
+- `config.py` no valida que entrenamiento, validación y prueba sean disjuntos (hoy lo cumplen y el test lo comprueba con los valores actuales).
+- El rol `pipeline_ml` puede leer y actualizar todas las columnas de `version_modelo` (también lee esa tabla, además de `v_accidentes_activos`): puede reescribir las métricas de versiones viejas.
+
+**Razonado.**
+
 ---
 
 ## 2. Errores que nos salieron
@@ -209,7 +273,7 @@ El token vive en `sessionStorage` (se pierde al cerrar la pestaña, pero lo pued
 | E3 | «Mostrar eliminados» mezclaba eliminados y vigentes | Prueba del paso 7 | Corregido |
 | E4 | Restaurar ejecutaba al primer clic, sin confirmación | Prueba del paso 8 | Corregido |
 | E5 | Primera carga tras reconstruir devolvía error de servidor | Segunda ronda de pruebas | Abierto (R9) |
-| E6 | El navegador usó un `api.js` viejo tras el despliegue | Segunda ronda de pruebas | Abierto (R6) |
+| E6 | El navegador usó un `api.js` viejo tras el despliegue | Segunda ronda de pruebas | Corregido (R6) |
 | E7 | `POST /accidentes` con el campo `origen` devuelve 422 | Prueba directa con `curl` | Comportamiento esperado |
 
 **E1.** Causa: nginx intentaba conectar a una IP caída sin límite corto y el front no cortaba la petición. Corrección: `proxy_connect_timeout 3s` en [nginx.conf](../web/nginx.conf) y timeout de 15 s en [api.js](../web/js/api.js). Reproducir el estado actual: `docker compose stop api`, recargar `localhost:8080`: el error con «Reintentar» sale en ~3 s (la respuesta de nginx es 504; medido 3.0 s). Luego `docker compose start api` y «Reintentar».
@@ -232,7 +296,9 @@ El token vive en `sessionStorage` (se pierde al cerrar la pestaña, pero lo pued
 - [ ] Importación CSV (`POST /accidentes/importaciones`) con validación fila por fila y reporte de insertadas y rechazadas. Falta también `PUT /accidentes/{id}` (solo existe `PATCH`).
 - [x] Endpoints de riesgo real que reemplacen los simulados: `/riesgo/ranking`, `/riesgo/mapa`, `/riesgo/colonias/{id}`, `/incidencia/series`, `/modelos/activo`. **Resuelto el 2026-11-03** (SC-005).
 - [x] Crear la vista `v_ranking_activo` en una migración Alembic (R5). **Resuelto el 2026-11-03** (`0006`).
-- [ ] Activar un modelo en la base real: las versiones 34 (`DIA`) y 35 (`SEMANA`) existen pero están inactivas, y el dashboard muestra «No hay un modelo activo». Hoy se activan con `pipeline.activar`, sin autenticación ni bitácora (SC-004).
+- [x] Activar un modelo en la base real: las versiones 34 (`DIA`) y 35 (`SEMANA`, ambas `BASELINE_PROMEDIO`) están activas (consultado el 2026-11-02) y el dashboard muestra su ficha.
+- [ ] Control de quién activa un modelo: `pipeline.activar` no tiene autenticación ni bitácora (SC-004); activar cambia lo que ve el mando.
+- [ ] Un modelo que supere al baseline: ningún candidato cumplió D21, así que los activos son la media móvil.
 - [ ] Ampliar `version_modelo.version_dataset` a 64 caracteres: hoy guarda los primeros 30 del hash; el completo está en `hiperparametros.hash_dataset`.
 - [ ] Solicitudes de cambio que salen de la comparación con los prototipos ([pruebas.md](pruebas.md)):
   - Macrozonas por colonia.
@@ -244,14 +310,15 @@ El token vive en `sessionStorage` (se pierde al cerrar la pestaña, pero lo pued
 
 ### Proyecto (módulos del plan)
 
-- [x] ML por lotes (Módulo 3, **implementado**; ver `docs/ml/`): baseline y candidatos, validación con corte temporal, métricas Recall@K, Precision@K, F1 y PR-AUC, predicciones versionadas en `prediccion_riesgo`. Aún no se decide dónde vive el código del ML en el repo.
+- [x] ML por lotes (Módulo 3, **implementado**; ver `docs/ml/`): baseline y candidatos, validación con corte temporal, métricas Recall@K, Precision@K, F1 y PR-AUC, predicciones versionadas en `prediccion_riesgo`. El código vive en `pipeline/` (servicio `pipeline`, perfil `batch`).
+- [ ] Corregir los hallazgos del pipeline R15–R20: pruebas que usan la BD real, hash unificado, prueba medida una sola vez por granularidad, universo de colonias, semilla y hash en todos los reportes, y los menores.
 - [x] Panel colonia-fecha y baseline histórico leyendo `v_accidentes_activos`. **Resuelto** (`pipeline/`).
 - [x] Aviso de «resultados pueden estar desactualizados» cuando cambien los datos sin reentrenar. **Resuelto el 2026-11-03** (`datos_modificados_desde_entrenamiento`).
 - [ ] Reporte académico final: metodología, limitaciones, ética y guía de interpretación.
 
 ### Front
 
-- [ ] Cabeceras de caché en nginx (R6).
+- [x] Cabeceras de caché en nginx (R6). **Resuelto el 2026-11-02.**
 - [ ] Servir Tailwind y fuentes desde el propio repo, sin CDN (R7).
 - [ ] Probar responsive y accesibilidad (no se verificaron; el prototipo tampoco se comparó en el modal de editar).
 - [ ] Detalle de un registro por URL (hoy solo existe como modal, por eso el 404 del paso 9 se probó desde la consola).
@@ -259,8 +326,9 @@ El token vive en `sessionStorage` (se pierde al cerrar la pestaña, pero lo pued
 
 ### Calidad y documentación
 
-- [ ] Pruebas automatizadas mínimas: API (reglas de fecha, borrado lógico, historial) y un humo del front (R3).
-- [x] Actualizar CLAUDE.md: estado del repo y «comandos frecuentes» (R4).
+- [x] Pruebas automatizadas del pipeline (`pytest`, 187 pruebas; 3 fallan, R15).
+- [ ] Pruebas automatizadas mínimas de la API (reglas de fecha, borrado lógico, historial) y un humo del front (R3).
+- [x] Actualizar CLAUDE.md: estado del repo y «comandos frecuentes» (R4); crear README.md. **Resuelto el 2026-11-02.**
 - [ ] Actualizar `docs/ReporteEstadoProyecto.md` (dice que el ETL no se ha cargado y que el front es el prototipo).
 - [ ] Restituir o eliminar la referencia al `.drawio` ausente.
 - [ ] Revisar R10 (zona horaria) y decidir si la API valida contra `America/Mexico_City`.
@@ -269,11 +337,11 @@ El token vive en `sessionStorage` (se pierde al cerrar la pestaña, pero lo pued
 
 ## 4. Limpieza de datos de prueba
 
-En la BD de desarrollo quedaron registros creados durante las pruebas, ambos con origen Encuesta y vigentes: **#56697** y **#56698**. Cuentan en los totales (56 623 vigentes al cierre de las pruebas).
+En la BD de desarrollo quedaron registros creados durante las pruebas, todos con origen Encuesta. Hay **cuatro vigentes**: **#56697** y **#56698** (de las pruebas del listado) y **#56767** y **#56768** (fecha 2026-11-02, posteriores al corte de datos; se supone que son de las pruebas del dashboard, sin confirmar). Cuentan en los totales: 56 625 vigentes al 2026-11-02. Hay además decenas de registros de prueba ya eliminados (la mayoría con fecha 2024-10-01).
 
 ```bash
-curl -s -H "$AUTH" "localhost:8080/api/v1/accidentes?origen=ENCUESTA&page_size=5" | python3 -c "import sys,json;print([(i['id_robo'],i['eliminado']) for i in json.load(sys.stdin)['items']])"
-# [(56698, False), (56697, False)]
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "select id_robo, fecha_hecho from robo_reportado where origen = '"'"'ENCUESTA'"'"' and not eliminado order by 1"'
+# 56697|2026-11-02  56698|2026-11-02  56767|2026-11-02  56768|2026-11-02
 ```
 
 Opciones: eliminarlos desde la UI con un motivo («prueba»), lo que los saca del listado y del análisis pero conserva el historial; o recrear la BD con `docker compose down -v` y levantar de nuevo (borra **todos** los datos del volumen, incluido el seed cargado).
