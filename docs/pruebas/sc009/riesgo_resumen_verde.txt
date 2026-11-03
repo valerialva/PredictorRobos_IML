@@ -1,0 +1,12 @@
+ok    GET /riesgo/resumen sin token (401)
+ok    GET /riesgo/resumen (404)
+-- /riesgo/resumen (SC-009 L2): conteo por nivel, promedio, top 5 y cambio contra el periodo anterior
+ok    GET /riesgo/resumen (200)
+ok    resumen de una fecha (200)
+ok    resumen de la primera fecha: sin periodo anterior (200)
+ok    resumen sin predicciones ese día (404)
+ok    resumen de la granularidad sin modelo (404)
+ok    resumen: granularidad inválida (422)
+ok    resumen: pasos fuera de rango (422)
+ok    resumen: sin predicciones a 2 pasos (404)
+TODO OK

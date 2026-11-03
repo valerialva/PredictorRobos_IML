@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ..deps import ErrorNegocio, get_db, usuario_actual
 from ..schemas import (
     ColoniaRiesgo, ColoniaRiesgoDetalle, GranularidadRiesgo, GranularidadSerie, MapaSalida, ModeloActivoSalida, ModelosActivosSalida,
-    PuntoMapa, PuntoSerie, RangoFechas, RankingSalida, SerieSalida, VariableInfluyente,
+    PuntoMapa, PuntoSerie, RangoFechas, RankingSalida, ResumenSalida, SerieSalida, VariableInfluyente,
 )
 
 router = APIRouter(dependencies=[Depends(usuario_actual)])
@@ -73,6 +73,25 @@ def ranking(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo:
                        {"h": horizonte, "p": pasos, "f": fecha}).scalar_one()
     return RankingSalida(granularidad=granularidad, pasos=pasos, fecha_objetivo=fecha, modelo=modelo["modelo"], version=modelo["version"], total=total,
                          colonias=[ColoniaRiesgo(**f) for f in filas])
+
+
+@router.get("/riesgo/resumen", response_model=ResumenSalida, tags=["Riesgo"], summary="Resumen del ranking: conteo por nivel, promedio y las 5 colonias de mayor riesgo")
+def resumen(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: FechaParam = None, pasos: PasosParam = 1) -> ResumenSalida:
+    fecha, modelo = _fecha_con_predicciones(db, granularidad, fecha_objetivo, pasos)
+    donde = "horizonte = :h AND pasos = :p"
+    args = {"h": granularidad.upper(), "p": pasos, "f": fecha}
+    niveles = db.execute(text(f"SELECT nivel_prioridad, count(*) AS n, sum(score_riesgo)::float AS suma FROM v_ranking_activo WHERE {donde} AND fecha_objetivo = :f GROUP BY 1"),
+                         args).mappings().all()
+    total = sum(n["n"] for n in niveles)
+    promedio = sum(n["suma"] for n in niveles) / total
+    anterior = db.execute(text(f"SELECT avg(score_riesgo)::float FROM v_ranking_activo WHERE {donde} AND fecha_objetivo = "
+                               f"(SELECT max(fecha_objetivo) FROM v_ranking_activo WHERE {donde} AND fecha_objetivo < :f)"), args).scalar()
+    top = db.execute(text(f"SELECT id_colonia, colonia, score_riesgo::float AS score_riesgo, nivel_prioridad, posicion_ranking, en_top_k FROM v_ranking_activo "
+                          f"WHERE {donde} AND fecha_objetivo = :f ORDER BY posicion_ranking LIMIT 5"), args).mappings().all()
+    return ResumenSalida(granularidad=granularidad, pasos=pasos, fecha_objetivo=fecha, modelo=modelo["modelo"], version=modelo["version"], total=total,
+                         promedio=round(promedio, 1), cambio_promedio=None if anterior is None else round(promedio - anterior, 1),
+                         por_nivel={k: next((n["n"] for n in niveles if n["nivel_prioridad"] == k), 0) for k in ("BAJO", "MODERADO", "ALTO", "MUY_ALTO")},
+                         top=[ColoniaRiesgo(**f) for f in top])
 
 
 @router.get("/riesgo/mapa", response_model=MapaSalida, tags=["Riesgo"], summary="Un punto por colonia con su riesgo")
