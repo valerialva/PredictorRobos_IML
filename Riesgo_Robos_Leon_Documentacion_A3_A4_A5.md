@@ -234,14 +234,16 @@ WHERE   NOT r.eliminado;
 
 ```sql
 CREATE VIEW v_ranking_activo AS
-SELECT  p.fecha_objetivo, p.horizonte,
-        c.nombre_oficial   AS colonia,
-        p.score_riesgo, p.nivel_prioridad, p.posicion_ranking, p.en_top_k,
+SELECT  p.id_colonia, c.nombre_oficial AS colonia, c.latitud, c.longitud,
+        p.fecha_objetivo, p.horizonte, p.score_riesgo, p.nivel_prioridad, p.posicion_ranking, p.en_top_k,
+        p.variables_influyentes,
         m.nombre_algoritmo AS modelo, m.version AS version_modelo, m.version_dataset
 FROM    prediccion_riesgo p
-JOIN    version_modelo    m ON m.id_version_modelo = p.id_version_modelo AND m.es_activa
+JOIN    version_modelo    m ON m.id_version_modelo = p.id_version_modelo AND m.es_activa AND m.granularidad = p.horizonte
 JOIN    colonia           c ON c.id_colonia        = p.id_colonia;
 ```
+
+**Cambios respecto del diseño original (SC-005, migración `0006`).** La vista incluye `id_colonia` y las coordenadas (el mapa las necesita) y no expone hiperparámetros ni el puntaje bruto (`prediccion_riesgo.puntaje`). Hay **una versión activa por horizonte** (`DIA` y `SEMANA`): el índice único de `version_modelo` pasó a `(granularidad) WHERE es_activa`, y una versión activa debe tener granularidad. La vista solo trae las predicciones de cada versión activa en su propio horizonte.
 
 **Justificación.** Simplifica (la API consulta una sola tabla virtual), garantiza que el dashboard solo vea el modelo activo, no expone hiperparámetros ni identificadores internos (el rol de BD de la API puede tener `SELECT` solo sobre las vistas) y mantiene la trazabilidad: cada fila muestra modelo, versión y versión del dataset.
 
@@ -279,11 +281,11 @@ Prefijo común: `/api/v1`. Formato JSON. Autenticación: `Authorization: Bearer 
 
 | # | Verbo | Ruta | Qué hace | Rol | Códigos de respuesta |
 |---|---|---|---|---|---|
-| 15 | **GET** | `/riesgo/ranking` | Ranking Top-K del modelo activo (`?horizonte=SEMANA&fecha_objetivo=2026-11-02&top_k=20`) | Todos | 200, 401, 404, 422 |
-| 16 | **GET** | `/riesgo/mapa` | Un punto por colonia para el mapa: `id_colonia`, nombre, `latitud`, `longitud`, score y nivel de riesgo del modelo activo (`?horizonte&fecha_objetivo`). Omite colonias sin coordenadas | Todos | 200, 401, 404, 422 |
-| 17 | **GET** | `/riesgo/colonias/{id_colonia}` | Score, nivel, tendencia y variables influyentes de una colonia | Todos | 200, 401, 404 |
-| 18 | **GET** | `/incidencia/series` | Conteo histórico de accidentes vigentes (`?id_colonia&tipo_robo&desde&hasta&granularidad=MES`) | Todos | 200, 401, 422 |
-| 19 | **GET** | `/modelos/activo` | Versión del modelo, fecha de corte, métricas, advertencias y la bandera `datos_modificados_desde_entrenamiento` | Todos | 200, 401, 404 |
+| 15 | **GET** | `/riesgo/ranking` | Ranking Top-K del modelo activo (`?granularidad=dia&fecha_objetivo=2026-11-02&top_k=20`). `granularidad` es `dia` (por defecto) o `semana`; en semana la fecha es el lunes. Sin fecha, la más reciente con predicciones | Todos | 200, 401, 404, 422 |
+| 16 | **GET** | `/riesgo/mapa` | Un punto por colonia para el mapa: `id_colonia`, nombre, `latitud`, `longitud`, score y nivel de riesgo del modelo activo (`?granularidad&fecha_objetivo`). Omite colonias sin coordenadas | Todos | 200, 401, 404, 422 |
+| 17 | **GET** | `/riesgo/colonias/{id_colonia}` | Score, nivel, posición, tendencia (`SUBE`, `BAJA` o `IGUAL` y el cambio del índice contra la predicción anterior) y variables influyentes de una colonia (`?granularidad&fecha_objetivo`) | Todos | 200, 401, 404, 422 |
+| 18 | **GET** | `/incidencia/series` | Conteo histórico de accidentes vigentes, agregado por periodo y nunca por registro (`?id_colonia&tipo_robo&desde&hasta&granularidad=mes`; `granularidad` es `dia`, `semana` o `mes`, por defecto `mes`). Los periodos sin accidentes salen con 0; sin colonia es el total de la ciudad | Todos | 200, 401, 404, 422 |
+| 19 | **GET** | `/modelos/activo` | Los modelos activos (día y/o semana), cada uno con versión, fecha de entrenamiento, fecha de corte, rango de fechas con predicciones, métricas (sin hiperparámetros), advertencias y su propia bandera `datos_modificados_desde_entrenamiento` | Todos | 200, 401, 404 |
 
 ### Administración
 
@@ -316,7 +318,8 @@ Total: 24 endpoints. Códigos: 200 OK · 201 Created · 202 Accepted (procesamie
 - **CSV:** columnas requeridas validadas; la colonia se busca por nombre normalizado y alias. Si no coincide, el registro entra como `SIN_COLONIA` o `AMBIGUA` y queda visible en el listado para corregirlo con `PATCH`; al asignar colonia pasa a `VALIDADA`. Máximo 5 MB y 5,000 filas; más que eso va por `/admin/cargas`.
 - **Cada escritura es una transacción:** actualiza `robo_reportado`, inserta en `historial_robo` (valores antes y después) y en `bitacora_auditoria`.
 - **Eliminar es lógico:** `eliminado = TRUE` y se conserva el registro. Los registros eliminados no entran al listado normal, al panel ni al entrenamiento.
-- **Efecto en el modelo:** si hay altas, cambios o bajas posteriores a `entrenado_en` del modelo activo, `/modelos/activo` devuelve `datos_modificados_desde_entrenamiento = true` y el dashboard muestra un aviso; el reentrenamiento sigue siendo una decisión del responsable de datos.
+- **Efecto en el modelo:** si hay altas, modificaciones, eliminaciones o restauraciones (`historial_robo`) o cargas de lote (`lote_carga`) posteriores a `entrenado_en` de un modelo activo, `/modelos/activo` devuelve `datos_modificados_desde_entrenamiento = true` para ese modelo y el dashboard muestra un aviso; el reentrenamiento sigue siendo una decisión del responsable de datos.
+- **Sin modelo o sin predicciones (SC-005):** sin modelo activo, `/riesgo/*` y `/modelos/activo` responden 404 («No hay un modelo activo…»); una fecha sin predicciones responde 404 con el rango disponible y no se sustituye por otra. Si solo hay un modelo activo, `/modelos/activo` trae ese y las llamadas de riesgo a la otra granularidad dan 404.
 
 ### Medidas de seguridad
 

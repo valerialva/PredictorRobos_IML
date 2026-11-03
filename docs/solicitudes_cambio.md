@@ -9,7 +9,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | SC-001 | Marca «requiere verificación» en accidentes | 2026-11-02 | Verificada (2026-11-02) |
 | SC-002 | Un accidente eliminado no se modifica; no se restaura con colonia o tipo inactivos (RN4) | 2026-11-02 | Verificada (2026-11-02) |
 | SC-004 | Activar una versión de modelo sin autenticación ni bitácora | 2026-11-02 | Registrada |
-| SC-005 | El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo, no datos simulados | 2026-11-03 | Registrada |
+| SC-005 | El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo, no datos simulados | 2026-11-03 | Verificada con la base de prueba (2026-11-03) |
 
 ---
 
@@ -97,7 +97,7 @@ Texto del cliente: «Un accidente eliminado no puede modificarse; primero debe r
 
 - **Fecha de registro:** 2026-11-03
 - **Solicitante:** cliente
-- **Estado:** Registrada (plan por aprobar)
+- **Estado:** Verificada con la base de prueba (2026-11-03). En la base real no hay modelo activo todavía (SC-004).
 
 ### Descripción
 
@@ -135,3 +135,7 @@ Texto del cliente: «El mapa, el ranking y el detalle de colonia deben mostrar e
 - **Front:** un selector Día/Semana. Al elegir Semana, el selector de fecha muestra rangos de lunes a domingo (solo las semanas con predicciones). La ficha del modelo indica qué granularidad se está viendo y muestra el modelo de esa granularidad.
 - **Pruebas:** se actualizan primero (`scripts/prueba_riesgo.sh` pasa de `horizonte=DIA` a `granularidad=dia`, y prueba que el valor por defecto es `dia`).
 - **Si solo hay un modelo activo:** `/modelos/activo` responde 200 con el que exista. En el front, la opción sin modelo del selector Día/Semana queda desactivada con la nota «Sin modelo activo» y se elige sola la que sí lo tiene; las llamadas de riesgo a la granularidad sin modelo siguen respondiendo 404. Si no hay ninguno, 404 y el dashboard muestra solo el histórico.
+
+### Verificación
+
+`scripts/prueba_riesgo.sh` (156 comprobaciones), `scripts/prueba_api.sh`, `pytest` de `pipeline` (187) y el recorrido en el navegador contra la API de prueba (`docs/pruebas.md`, paso 13). Commits por capa: registro, BD (`0006`), pruebas, API, front y documentación.

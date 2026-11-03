@@ -39,7 +39,7 @@ docker-compose.yml
 - No instales nada en la máquina host (ni pip, ni npm, ni Postgres): todo corre dentro de contenedores.
 - Verificar siempre contra el stack real con docker compose. Si Docker no está disponible, detente y avísame; no uses servidores simulados ni des una tarea por terminada sin esa verificación.
 - El front no inventa endpoints, roles ni datos: si algo no existe en la API, se quita de la pantalla y se registra como pendiente o solicitud de cambio.
-- Los datos de riesgo son simulados mientras no exista el modelo real; toda pantalla que los muestre lo indica de forma visible.
+- Toda pantalla que muestre riesgo indica qué modelo activo lo estima (nombre, fecha de entrenamiento, datos hasta qué fecha), distingue lo estimado de lo histórico y avisa si no hay modelo activo o si los datos cambiaron después de entrenar.
 - El front nunca muestra calle ni datos personales, y todo texto que viene de la API se escapa antes de insertarlo en el HTML.
 
 ## Reglas del pipeline
@@ -65,6 +65,7 @@ docker compose exec api python -m app.seed                            # datos de
 docker compose exec api python -m app.etl.cargar                      # ETL de datos/*.csv (repetible)
 docker compose exec db psql -U <usuario> -d <base>                    # consola SQL
 scripts/prueba_api.sh                                                  # pruebas de la API vía nginx
+scripts/prueba_riesgo.sh                                               # endpoints de riesgo con predicciones sintéticas (base de prueba, perfil test)
 docker compose run --rm pipeline python -m pipeline.<módulo>          # ML por lotes (perfil batch)
 docker compose run --rm pipeline python -m pytest                     # pruebas del pipeline (datos sintéticos)
 docker compose run --rm pipeline python -m pipeline.modelos          # rejilla de candidatos en validación + docs/ml/reporte_modelos.md
@@ -91,17 +92,19 @@ docker compose run --rm pipeline python -m pipeline.activar --version <id>   # a
 Proyecto académico en español («Riesgo Robos en León»): plataforma de apoyo a la decisión que estima un índice de riesgo de robos reportados por colonia y periodo, más un módulo CRUD de «accidentes» (robos reportados).
 
 **Ya implementado y verificado contra el stack real:**
-- Stack con Docker Compose (`web`, `api`, `db`), modelo de datos, migraciones `0001` (esquema), `0002` (rol lector) y `0003` (SC-001, `requiere_verificacion`) y seed.
+- Stack con Docker Compose (`web`, `api`, `db`), modelo de datos, migraciones `0001` (esquema), `0002` (rol lector), `0003` (SC-001, `requiere_verificacion`), `0004` (rol `pipeline_ml`), `0005` (versiones de modelo y predicciones) y `0006` (vista `v_ranking_activo` y una versión activa por horizonte) y seed.
 - API `/api/v1`: colonias, tipos de robo, accidentes (listar con filtros y paginación, detalle, crear por encuesta, `PATCH`, borrado lógico con motivo, restaurar, historial) y riesgo. El listado acepta `incluir_eliminados` y `solo_eliminados`.
 - **Autenticación y roles (desde 2026-11-02):** `POST /v1/auth/login` y `GET /v1/auth/me`; JWT HS256 de 30 min (PyJWT; contraseñas con scrypt). Todas las rutas exigen `Authorization: Bearer <token>` salvo `/auth/login` y `/health`; 401 sin sesión, 403 sin permiso. El rol se lee de la BD en cada petición. Permisos como en la matriz de A5: `MANDO` consulta; `ANALISTA` además crea, modifica y ve historial; `ADMIN_DATOS` además elimina, restaura y ve eliminados (`incluir_eliminados`/`solo_eliminados`) y escribe en colonias. El historial guarda al usuario que actuó. Código en `api/app/seguridad.py`, `deps.py` (`usuario_actual`, `requerir`, `exigir_rol`) y `routers/auth.py`.
 - **SC-001 (marca «requiere verificación», 2026-11-02):** `robo_reportado.requiere_verificacion` (informativa, no afecta riesgo ni modelo). Se pone al crear o modificar, se filtra en `GET /accidentes?requiere_verificacion=` y se ve en `accidentes.html`. Las solicitudes de cambio viven en `docs/solicitudes_cambio.md`.
 - ETL de la Fiscalía (`api/app/etl/cargar.py`): ~56 mil registros (ene 2020–ago 2026), sin calle, colonias normalizadas con alias.
 - Front real conectado a la API: inicio de sesión (`login.html`; sin sesión, las demás páginas llevan al login), mapa de puntos con ranking y detalle (`index.html`) y listado de accidentes con filtros, alta, modificación, baja con motivo, «Solo eliminados», restaurar con confirmación e historial (`accidentes.html`). Los botones se ocultan según el rol; la API es quien impone el permiso. Estados de carga y de error con «Reintentar». En `index.html` (≥ 1024 px) los paneles de ranking y de detalle se redimensionan arrastrando el separador, con flechas (Mayús = paso grande) o doble clic para restablecer; el mapa conserva al menos 320 px y las medidas se recuerdan en `localStorage` (lógica en `dashboard.js`, variables CSS `--w-ranking` y `--w-detalle`). El encabezado de `accidentes.html` envuelve en celular y solo es pegajoso desde `md`.
 
+- **Riesgo del modelo activo (SC-005, 2026-11-03):** `GET /riesgo/ranking`, `/riesgo/mapa`, `/riesgo/colonias/{id}` (con `granularidad=dia|semana`, por defecto `dia`), `GET /incidencia/series` y `GET /modelos/activo` (los modelos activos, cada uno con su bandera `datos_modificados_desde_entrenamiento`). Leen `v_ranking_activo` y `v_accidentes_activos`; sin modelo o sin predicciones responden 404 en español. `/predicciones` y `/modelo/estado` (simulados) ya no existen. El dashboard muestra la ficha del modelo, el selector Día/Semana y distingue lo estimado de lo histórico. Pruebas: `scripts/prueba_riesgo.sh` (base `riesgo_robos_test`, `api_test` en :8001 y `web_test` en :8081, perfil `test`). Una versión activa por horizonte (`pipeline.activar`).
+
 **Todavía no existe:**
-- **Riesgo real:** `/predicciones` y `/modelo/estado` devuelven un ranking fijo de 8 colonias, marcado como simulado; no hay ML ni predicciones calculadas.
+- **Un modelo activo en la base real:** las versiones 34 (`DIA`) y 35 (`SEMANA`) existen, con la media móvil como modelo oficial (ningún candidato cumplió D21), pero están inactivas; el dashboard real muestra «No hay un modelo activo». Se activan con `pipeline.activar` (sin autenticación, SC-004).
 - **Endurecimiento de la autenticación** (ver R12–R14 en `docs/pendientes.md`): límite de intentos de login, `bitacora_auditoria`, revocación de tokens y cambio de contraseña.
-- Importación CSV, `PUT` de accidentes, vista `v_ranking_activo`, cartografía validada, pruebas automatizadas (solo `scripts/prueba_api.sh` para la API) ni lint.
+- Importación CSV, `PUT` de accidentes, cartografía validada, pruebas automatizadas (solo `scripts/prueba_api.sh` para la API) ni lint.
 
 **Documentos de estado (léelos antes de planear trabajo nuevo):** `docs/pendientes.md` (riesgos con pasos para reproducirlos, errores y pendientes), `docs/pruebas.md` (recorrido de 11 pasos con capturas y comparación prototipo vs real) y `docs/ReporteEstadoProyecto.md` (contexto general, anterior a la API y al front actuales).
 
@@ -133,6 +136,5 @@ Front end → Nginx (DMZ) → API FastAPI → PostgreSQL, con ETL y módulo de M
 - `registrosRobos.html` presenta «Eliminar definitivamente / acción destructiva permanente» y no tiene CSV, historial, roles ni restauración; el plan exige borrado lógico con motivo. Al alinear el prototipo, sigue el plan. La pantalla real ya sigue el plan.
 - Las pantallas reales difieren de los prototipos por reglas del proyecto o por falta de API (macrozonas, variación entre periodos, series históricas, desglose por tipo, resumen y exportación de registros). Cada diferencia y su decisión (esperada, corregida o descartada) están en `docs/pruebas.md`; no se agregan al front sin que exista el endpoint.
 - `Riesgo_Robos_Leon_Documentacion_A3_A4_A5.md` referencia `Riesgo_Robos_Leon_Diagramas.drawio`, que no está en el repo.
-- `v_ranking_activo` se menciona como lectura del dashboard pero hoy solo existe `v_accidentes_activos`.
 - El front limita `fecha_hecho` a la fecha local del navegador y la API usa `date.today()` en UTC; ver R10 en `docs/pendientes.md`.
 - En UI/API se dice «accidentes»; en BD el término es `robo_reportado`.
