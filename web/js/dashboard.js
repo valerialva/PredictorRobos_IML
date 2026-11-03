@@ -19,6 +19,8 @@ const estado = {
   pred: null, // ranking de la fecha: { total, colonias, modelo, version, porId }
   puntos: new Map(), // id_colonia -> punto del mapa con su riesgo
   seleccion: null,
+  vista: "general", // "general" (resumen, mapa y ranking) o "colonia" (detalle de la colonia elegida)
+  resumen: null, // /riesgo/resumen del periodo
   busqueda: "",
   cargaPred: 0, // descarta respuestas viejas al cambiar de periodo rápido
 };
@@ -186,20 +188,24 @@ async function cargarPredicciones() {
   if (!modeloVista() || !estado.fecha) { // sin modelo: solo histórico
     estado.pred = null;
     estado.puntos = new Map();
+    estado.resumen = null;
     renderTodo();
     return;
   }
   try {
-    const [ranking, mapa] = await Promise.all([
-      Api.riesgoRanking(estado.granularidad, estado.fecha, 1000), Api.riesgoMapa(estado.granularidad, estado.fecha)]);
+    const [ranking, mapa, resumen] = await Promise.all([
+      Api.riesgoRanking(estado.granularidad, estado.fecha, 1000), Api.riesgoMapa(estado.granularidad, estado.fecha), Api.riesgoResumen(estado.granularidad, estado.fecha)]);
     if (token !== estado.cargaPred) return;
     estado.pred = { ...ranking, porId: new Map(ranking.colonias.map((c) => [c.id_colonia, c])) };
     estado.puntos = new Map(mapa.puntos.map((p) => [p.id_colonia, p]));
+    estado.resumen = resumen;
     renderTodo();
   } catch (e) {
     if (token !== estado.cargaPred) return;
     estado.pred = null;
     estado.puntos = new Map();
+    estado.resumen = null;
+    renderResumen();
     const reintentable = e.status !== 404; // 404 = no hay predicciones para esa fecha: reintentar daría lo mismo
     const icono = reintentable ? "error" : "event_busy";
     capaCirculos.clearLayers(); // sin puntos ni detalle de la fecha anterior
@@ -490,11 +496,56 @@ function renderTodo() {
   renderLista();
   renderMapa();
   renderDetalle();
+  renderResumen();
+}
+
+/** Franja del dashboard general: colonias evaluadas, índice promedio (y su cambio), conteo por nivel y las 5 de mayor riesgo. */
+function renderResumen() {
+  const cont = $("resumenGeneral");
+  const r = estado.resumen;
+  cont.classList.toggle("hidden", !r || estado.vista !== "general");
+  if (!r) return;
+  const tarjeta = (titulo, valor, extra = "") => `<div class="bg-white border border-dashed border-card-border rounded-lg px-3 py-2 flex flex-col gap-0.5">
+      <span class="text-[10px] uppercase font-semibold text-subtle">${esc(titulo)}</span><span class="text-lg font-bold text-charcoal leading-tight">${valor}</span>${extra}</div>`;
+  const c = r.cambio_promedio;
+  const cambio = c == null
+    ? '<span class="text-[11px] text-subtle">Sin periodo anterior</span>'
+    : `<span class="text-[11px] text-subtle flex items-center gap-0.5"><span class="material-symbols-outlined" style="font-size:14px">${c > 0 ? "arrow_upward" : c < 0 ? "arrow_downward" : "trending_flat"}</span>${c > 0 ? "+" : ""}${Number(c).toFixed(1)} contra el periodo anterior</span>`;
+  const niveles = ["MUY_ALTO", "ALTO", "MODERADO", "BAJO"].map((k) => {
+    const n = nivelInfo(k);
+    return tarjeta(n.etiqueta, `<span class="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style="background:${n.color}"></span>${Number(r.por_nivel[k] ?? 0)}`, `<span class="text-[11px] text-subtle">${esc(n.rango)}</span>`);
+  }).join("");
+  const top = r.top.map((t) => `<button class="fila-top inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-dashed border-card-border bg-white text-xs hover:border-inst-blue transition-colors" data-id="${Number(t.id_colonia)}" type="button">
+      <span class="font-bold text-subtle">#${Number(t.posicion_ranking)}</span><span class="font-semibold text-charcoal">${esc(t.colonia)}</span>
+      <span class="px-1.5 rounded-full text-[10px] font-bold ${nivelInfo(t.nivel_prioridad).fondo} ${nivelInfo(t.nivel_prioridad).texto}">${Number(t.score_riesgo).toFixed(1)}</span></button>`).join("");
+  cont.innerHTML = `<div class="max-w-[1920px] mx-auto flex flex-col gap-2.5">
+    <div class="flex flex-wrap items-center gap-2 text-[11px] text-subtle"><strong class="text-charcoal text-xs">Resumen del periodo</strong><span>${esc(textoPeriodo())}</span><span class="px-1.5 py-0.5 rounded border border-dashed border-charcoal text-charcoal font-semibold">Estimado · ${esc(r.modelo)} ${esc(r.version)}</span></div>
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">${tarjeta("Colonias evaluadas", Number(r.total))}${tarjeta("Índice promedio", Number(r.promedio).toFixed(1), cambio)}${niveles}</div>
+    <div class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-semibold text-subtle uppercase">Mayor riesgo estimado</span>${top}</div></div>`;
+}
+
+/** Cambia entre el dashboard general y el de una colonia; `id` es la colonia elegida. El hash `#colonia=ID` permite volver con el botón Atrás. */
+function aplicarVista(vista, id = null, historial = true) {
+  estado.vista = vista;
+  estado.seleccion = vista === "colonia" ? id : null;
+  if (historial) history.pushState(null, "", vista === "colonia" ? `#colonia=${Number(id)}` : location.pathname + location.search);
+  $("layoutPrincipal").dataset.vista = vista;
+  $("btnVolverGeneral").classList.toggle("hidden", vista !== "colonia");
+  renderTodo();
+  mapa.invalidateSize();
+  const c = estado.colonias.find((x) => x.id_colonia === id);
+  if (vista === "colonia" && c?.latitud != null) mapa.setView([c.latitud, c.longitud], 14);
+  else verTodoLeon();
 }
 
 function seleccionar(id) {
-  estado.seleccion = id;
-  renderTodo();
+  aplicarVista("colonia", id);
+}
+
+function leerHash() {
+  const id = Number(/^#colonia=(\d+)$/.exec(location.hash)?.[1]);
+  if (id && estado.colonias.some((c) => c.id_colonia === id)) aplicarVista("colonia", id, false);
+  else if (estado.vista !== "general") aplicarVista("general", null, false);
 }
 
 /** Minimiza un panel a un riel vertical (o lo despliega). El mapa es flexible; el detalle tiene ancho fijo. */
@@ -653,6 +704,12 @@ function iniciar() {
   $("detailCuerpo").addEventListener("click", (e) => {
     if (e.target.closest(".btn-reintentar-conteo")) cargarConteos(estado.seleccion);
   });
+  $("btnVolverGeneral").addEventListener("click", () => aplicarVista("general"));
+  $("resumenGeneral").addEventListener("click", (e) => {
+    const fila = e.target.closest(".fila-top");
+    if (fila) seleccionar(Number(fila.dataset.id));
+  });
+  window.addEventListener("popstate", leerHash);
   $("btnZoomIn").addEventListener("click", () => mapa.zoomIn());
   $("btnZoomOut").addEventListener("click", () => mapa.zoomOut());
   $("btnResetCompass").addEventListener("click", verTodoLeon);
@@ -671,7 +728,7 @@ function iniciar() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrir(false); });
 
   iniciarRedimension();
-  cargarBase();
+  cargarBase().then(leerHash);
 }
 
 iniciar();
