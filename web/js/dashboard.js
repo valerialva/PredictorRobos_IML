@@ -20,7 +20,6 @@ const estado = {
   puntos: new Map(), // id_colonia -> punto del mapa con su riesgo
   seleccion: null,
   busqueda: "",
-  zoom: 1,
   cargaPred: 0, // descarta respuestas viejas al cambiar de periodo rápido
 };
 
@@ -203,7 +202,7 @@ async function cargarPredicciones() {
     estado.puntos = new Map();
     const reintentable = e.status !== 404; // 404 = no hay predicciones para esa fecha: reintentar daría lo mismo
     const icono = reintentable ? "error" : "event_busy";
-    $("puntosColonias").innerHTML = ""; // sin puntos ni detalle de la fecha anterior
+    capaCirculos.clearLayers(); // sin puntos ni detalle de la fecha anterior
     renderDetalle();
     $("coloniasListContainer").innerHTML = bloqueEstado(icono, e.message, reintentable);
     estadoMapa(bloqueEstado(icono, e.message, reintentable));
@@ -252,45 +251,58 @@ function renderLista() {
   }).join("");
 }
 
-/* ---------- Mapa de puntos (latitud/longitud de la colonia, sin cartografía) ---------- */
-function proyectar(colonias) {
-  const k = Math.cos((21.12 * Math.PI) / 180); // la longitud mide menos que la latitud a esta latitud
-  const lats = colonias.map((c) => c.latitud);
-  const lons = colonias.map((c) => c.longitud * k);
-  const [minLat, maxLat, minLon, maxLon] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)];
-  const escala = Math.min(760 / ((maxLon - minLon) || 1), 640 / ((maxLat - minLat) || 1));
-  const x0 = 500 - ((maxLon - minLon) * escala) / 2;
-  const y0 = 450 + ((maxLat - minLat) * escala) / 2;
-  return (c) => [x0 + (c.longitud * k - minLon) * escala, y0 - (c.latitud - minLat) * escala];
+/* ---------- Mapa Leaflet: un círculo por colonia en su centroide (latitud/longitud, sin cartografía validada) ---------- */
+// Teselas de OpenStreetMap (decisión del cliente, SC-009): es la única petición externa. Vacío = fondo liso, sin red externa.
+const TESELAS_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const TESELAS_ATRIBUCION = '© <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap</a>';
+const CENTRO_LEON = [21.1236, -101.6860];
+
+let mapa = null;
+let capaCirculos = null;
+let limitesMapa = null;
+
+function iniciarMapa() {
+  mapa = L.map("mapaLeaflet", { zoomControl: false, preferCanvas: true, minZoom: 8, maxZoom: 18, center: CENTRO_LEON, zoom: 11 });
+  mapa.attributionControl.setPrefix(false);
+  if (TESELAS_URL) L.tileLayer(TESELAS_URL, { maxZoom: 19, attribution: TESELAS_ATRIBUCION }).addTo(mapa);
+  capaCirculos = L.layerGroup().addTo(mapa);
+  new ResizeObserver(() => mapa.invalidateSize()).observe($("mapaLeaflet")); // al arrastrar el separador, minimizar o cambiar la ventana
+}
+
+function verTodoLeon() {
+  if (limitesMapa) mapa.fitBounds(limitesMapa, { padding: [30, 30] });
+  else mapa.setView(CENTRO_LEON, 11);
 }
 
 function renderMapa() {
-  const grupo = $("puntosColonias");
+  capaCirculos.clearLayers();
   const conCoord = estado.colonias.filter((c) => c.latitud != null && c.longitud != null);
   if (conCoord.length === 0) {
-    grupo.innerHTML = "";
     estadoMapa(bloqueEstado("location_off", "Ninguna colonia tiene coordenadas para mostrar en el mapa."));
     return;
   }
   estadoMapa(estado.pred ? null : bloqueEstado("inventory_2", "No hay riesgo estimado para esta vista: se muestran las colonias sin nivel.", false));
-  const xy = proyectar(conCoord);
-  const capa = (c) => (c.id_colonia === estado.seleccion ? 2 : estado.puntos.has(c.id_colonia) ? 1 : 0); // los puntos con dato quedan encima
-  grupo.innerHTML = [...conCoord].sort((a, b) => capa(a) - capa(b)).map((c) => {
+  if (!limitesMapa) { // la primera vez, encuadra todas las colonias
+    limitesMapa = L.latLngBounds(conCoord.map((c) => [c.latitud, c.longitud]));
+    verTodoLeon();
+  }
+  const capa = (c) => (c.id_colonia === estado.seleccion ? 2 : estado.puntos.has(c.id_colonia) ? 1 : 0); // los círculos con dato quedan encima
+  for (const c of [...conCoord].sort((a, b) => capa(a) - capa(b))) {
     const punto = estado.puntos.get(c.id_colonia); // el punto con riesgo viene de /riesgo/mapa
     const nivel = punto ? nivelInfo(punto.nivel_prioridad) : NIVEL_SIN_DATO;
     const sel = c.id_colonia === estado.seleccion;
-    const [x, y] = xy(c);
-    // con ~1,000 colonias: puntos chicos y nombre solo para la seleccionada o las que tienen predicción
-    const r = sel ? 10 : punto ? 7 : 4;
-    const etiqueta = sel
-      ? `<text x="${x.toFixed(1)}" y="${(y + r + 13).toFixed(1)}" fill="#172033" font-family="Plus Jakarta Sans" font-size="11" font-weight="600" text-anchor="middle" pointer-events="none">${esc(c.nombre_oficial)}</text>`
-      : "";
-    // estimado: borde punteado; sin dato: sin borde punteado
-    return `<g>
-      <circle class="punto-colonia" data-id="${Number(c.id_colonia)}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${nivel.color}" stroke="${sel ? "#172033" : punto ? "#172033" : "#FFFFFF"}" stroke-width="${sel ? 3 : punto ? 1 : 1.5}" ${punto && !sel ? 'stroke-dasharray="2 2"' : ""}></circle>
-      ${etiqueta}
-    </g>`;
-  }).join("");
+    // el radio crece con el índice (6 a 14 px); sin dato, un círculo chico. Estimado: borde punteado.
+    const radio = (punto ? 6 + (Number(punto.score_riesgo) / 100) * 8 : 3.5) + (sel ? 3 : 0);
+    const circulo = L.circleMarker([c.latitud, c.longitud], {
+      radius: radio, fillColor: nivel.color, fillOpacity: punto ? 0.8 : 0.6,
+      color: sel || punto ? "#172033" : "#FFFFFF", weight: sel ? 3 : punto ? 1 : 1.5, dashArray: punto && !sel ? "2 2" : null,
+    });
+    circulo.on("click", () => seleccionar(c.id_colonia));
+    circulo.on("mouseover mousemove", (e) => mostrarTooltip(c.id_colonia, e.originalEvent));
+    circulo.on("mouseout", () => $("mapTooltip").classList.add("hidden"));
+    if (sel) circulo.bindTooltip(esc(c.nombre_oficial), { permanent: true, direction: "bottom", offset: [0, radio], className: "etiqueta-colonia" });
+    circulo.addTo(capaCirculos);
+  }
 }
 
 function mostrarTooltip(id, evento) {
@@ -606,12 +618,8 @@ function iniciarRedimension() {
   window.addEventListener("resize", reajustarAnchosSinAnimar);
 }
 
-function aplicarZoom(z) {
-  estado.zoom = Math.min(3, Math.max(0.75, z));
-  $("leonMapSvg").style.transform = `scale(${estado.zoom})`;
-}
-
 function iniciar() {
+  iniciarMapa();
   renderLeyenda();
   renderDetalle();
 
@@ -645,21 +653,9 @@ function iniciar() {
   $("detailCuerpo").addEventListener("click", (e) => {
     if (e.target.closest(".btn-reintentar-conteo")) cargarConteos(estado.seleccion);
   });
-  const puntos = $("puntosColonias");
-  puntos.addEventListener("click", (e) => {
-    const punto = e.target.closest("[data-id]");
-    if (punto) seleccionar(Number(punto.dataset.id));
-  });
-  puntos.addEventListener("mousemove", (e) => {
-    const punto = e.target.closest("[data-id]");
-    if (punto) mostrarTooltip(Number(punto.dataset.id), e);
-    else $("mapTooltip").classList.add("hidden");
-  });
-  puntos.addEventListener("mouseleave", () => $("mapTooltip").classList.add("hidden"));
-
-  $("btnZoomIn").addEventListener("click", () => aplicarZoom(estado.zoom + 0.25));
-  $("btnZoomOut").addEventListener("click", () => aplicarZoom(estado.zoom - 0.25));
-  $("btnResetCompass").addEventListener("click", () => aplicarZoom(1));
+  $("btnZoomIn").addEventListener("click", () => mapa.zoomIn());
+  $("btnZoomOut").addEventListener("click", () => mapa.zoomOut());
+  $("btnResetCompass").addEventListener("click", verTodoLeon);
 
   $("btnCollapseMap").addEventListener("click", () => colapsar("heatmapExpandedContent", "heatmapCollapsedRail", "heatmapPanel", true));
   $("heatmapCollapsedRail").addEventListener("click", () => colapsar("heatmapExpandedContent", "heatmapCollapsedRail", "heatmapPanel", false));
