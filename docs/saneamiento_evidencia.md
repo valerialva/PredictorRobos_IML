@@ -47,7 +47,7 @@ Fecha de inicio: 2026-11-03 · Rama: `feat/sc-007-saneamiento` (desde `feat/sc-0
 - La consulta de revocación va por petición sin índice (bitácora pequeña); con volumen, índice `(id_usuario, accion)` en una migración.
 - R14: el token sigue en `sessionStorage`; la cookie `HttpOnly` con CSRF queda fuera del SC-007.
 - R12 en `prueba_api.sh`: el límite cuenta por IP y todas las pruebas comparten la de nginx, así que la sección va al final y espera 62 s; no se debe agregar antes un caso con 5 o más fallos.
-- Las bitácora de escrituras (`POST/PATCH/DELETE` de accidentes) no se agregó; ya existe `historial_robo`.
+- La bitácora de escrituras (`POST/PATCH/DELETE` de accidentes) no se agregó; ya existe `historial_robo`.
 - **Incidente de la prueba:** corridas intermedias dejaron la contraseña de `analista@ejemplo.mx` cambiada a un valor aleatorio; se restauró con `hash_password('dev-cambiar')` de la propia app y la prueba ahora se recupera sola (contraseña fija de prueba).
 - Los usuarios que ya existían en la base conservan su hash; el seed no los toca. Rotar con `cambiar-password`.
 

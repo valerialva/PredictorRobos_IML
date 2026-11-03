@@ -10,7 +10,9 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | SC-002 | Un accidente eliminado no se modifica; no se restaura con colonia o tipo inactivos (RN4) | 2026-11-02 | Verificada (2026-11-02) |
 | SC-004 | Activar una versión de modelo sin autenticación ni bitácora | 2026-11-02 | Registrada |
 | SC-005 | El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo, no datos simulados | 2026-11-03 | Verificada con la base de prueba (2026-11-03) |
-| SC-007 | Saneamiento: arranque, seguridad de la API, aislamiento y reproducibilidad del pipeline (R9, R10, R12–R17, R19, R20) | 2026-11-03 | Plan aprobado (2026-11-03) |
+| SC-007 | Saneamiento: arranque, seguridad de la API, aislamiento y reproducibilidad del pipeline (R9, R10, R12–R17, R19, R20) | 2026-11-03 | Verificada contra el stack real (2026-11-03) |
+| SC-008 | Reentrenar con los horizontes nuevos y los datos de septiembre; corregir el universo de colonias (R18) | 2026-11-03 | Registrada |
+| SC-009 | Front: insignia de entrenamiento y estilo del botón «Volver al modelo predictivo» | 2026-11-03 | Registrada |
 
 ---
 
@@ -147,7 +149,7 @@ Texto del cliente: «El mapa, el ranking y el detalle de colonia deben mostrar e
 
 - **Fecha de registro:** 2026-11-03
 - **Solicitante:** cliente
-- **Estado:** Plan aprobado (2026-11-03).
+- **Estado:** Verificada contra el stack real (2026-11-03). Evidencia por capa en `docs/saneamiento_evidencia.md`.
 
 ### Descripción
 
@@ -166,12 +168,21 @@ Cerrar los riesgos de `docs/pendientes.md` R9, R10, R12, R13, R14, R15, R16, R17
 | Capa | Cambio |
 |---|---|
 | 1. Arranque | R9: confirmar la causa; `healthcheck` de `api` y `web` espera a `api` sana. |
-| 2. API | R12: `bitacora_auditoria` (migración `0007`) y 429 a los 5 fallos por minuto por IP o correo. R13: el seed exige `SEED_PASSWORD` y `POST /auth/cambiar-password`. R10: «fecha futura» contra UTC-6 fijo. R14: `POST /auth/logout` y revocación (espera aprobación de la migración, ver abajo). |
+| 2. API | R12: `bitacora_auditoria` (sin migración) y 429 a los 5 fallos por minuto por IP o correo. R13: el seed exige `SEED_PASSWORD` y `POST /auth/cambiar-password`. R10: «fecha futura» contra UTC-6 fijo. R14: `POST /auth/logout` y revocación apoyada en `bitacora_auditoria` (ya existía desde la `0001`): sin tabla ni columna nuevas. |
 | 3. Pruebas del pipeline | R15: `pytest` contra `riesgo_robos_test`, con guarda que se niega a correr contra otra base. |
 | 4. Reproducibilidad | R16: hash sin `etiqueta` y con nombres de columna, `hash_algoritmo` en `hiperparametros`, el hash viejo se acepta al reutilizar las versiones 34 y 35. R17: la prueba se mide una vez por versión (llave = versión, no hash). R19: semilla en todos los reportes; hash y semilla junto a cada artefacto. |
-| 5. Seguridad del pipeline | R20: `registrar_version` valida llaves; migración `0008` limita el `UPDATE` de `pipeline_ml` sobre `version_modelo`. |
+| 5. Seguridad del pipeline | R20: `registrar_version` valida llaves; migración `0007` limita el `UPDATE` de `pipeline_ml` sobre `version_modelo`. |
 | Documentación | `pendientes.md`, `CLAUDE.md`, D8 (R18). |
 
 ### Verificación
 
 Por capa: pruebas en rojo (salida en la evidencia), luego en verde contra el stack real; `scripts/prueba_api.sh`, `scripts/prueba_riesgo.sh` y `pytest` del pipeline sin regresiones.
+
+### Resultado (2026-11-03)
+
+Cinco commits en `feat/sc-007-saneamiento`: alta, arranque, API, pruebas del pipeline, reproducibilidad y seguridad del pipeline. `scripts/prueba_api.sh` 211 ok, `scripts/prueba_riesgo.sh` 173 ok, `pytest` del pipeline 212 pasadas, todo contra el stack real. Cambió respecto al plan: la bitácora ya existía (no hubo migración para R12 ni R14) y la única migración nueva es la `0007` (permisos de `pipeline_ml`).
+
+### Seguimiento
+
+- **SC-008:** R18 (universo de colonias) y reentrenar con los horizontes nuevos y los datos de septiembre.
+- **SC-009:** en el front, la insignia de entrenamiento (la advertencia «El modelo puede estar desactualizado: hubo altas, cambios…», `grep` en `web/`) y el botón «Volver al modelo predictivo» de `accidentes.html`, con el mismo estilo que el botón equivalente de la página principal. No se tocaron en el SC-007.
