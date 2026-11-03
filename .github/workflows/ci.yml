@@ -1,0 +1,13 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  pruebas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # Sin datos de la Fiscalía (datos/ no viaja en git): el seed y las bases de prueba sintéticas bastan.
+      - name: Todas las pruebas (scripts/ci.sh)
+        run: scripts/ci.sh
