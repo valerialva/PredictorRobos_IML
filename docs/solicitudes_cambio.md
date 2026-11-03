@@ -9,6 +9,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | SC-001 | Marca «requiere verificación» en accidentes | 2026-11-02 | Verificada (2026-11-02) |
 | SC-002 | Un accidente eliminado no se modifica; no se restaura con colonia o tipo inactivos (RN4) | 2026-11-02 | Verificada (2026-11-02) |
 | SC-004 | Activar una versión de modelo sin autenticación ni bitácora | 2026-11-02 | Registrada |
+| SC-005 | El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo, no datos simulados | 2026-11-03 | Registrada |
 
 ---
 
@@ -89,3 +90,35 @@ Texto del cliente: «Un accidente eliminado no puede modificarse; primero debe r
 | API | Un `POST /modelo/versiones/{id}/activar` con rol `ADMIN_DATOS`, que sustituya al comando y escriba en `bitacora_auditoria`. |
 | Base de datos | Usar `bitacora_auditoria` (ya definida) para registrar usuario, versión anterior y nueva, y fecha. |
 | Mientras tanto | Activar solo después de revisar `docs/ml/reporte_final.md`; las versiones nacen con `es_activa` en falso. |
+
+---
+
+## SC-005 · El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo
+
+- **Fecha de registro:** 2026-11-03
+- **Solicitante:** cliente
+- **Estado:** Registrada (plan por aprobar)
+
+### Descripción
+
+Texto del cliente: «El mapa, el ranking y el detalle de colonia deben mostrar el riesgo calculado por el modelo activo, no datos simulados.»
+
+**Revisión previa:**
+- `GET /predicciones` y `GET /modelo/estado` devuelven un ranking fijo de 8 colonias marcado como simulado (`api/app/routers/riesgo.py`); `dashboard.js` los usa y `index.html` muestra el aviso «Datos de riesgo simulados».
+- `v_ranking_activo` está en el diseño A5 pero no existe en la base; solo existe `v_accidentes_activos`.
+- Ya hay predicciones reales en `prediccion_riesgo` (versiones 34 `DIA` y 35 `SEMANA`, baseline de media móvil, generadas por `pipeline.predecir`), ambas con `es_activa` en falso. Activarlas es un paso aparte (`pipeline.activar`, SC-004).
+- `version_modelo` admite una sola versión activa en toda la tabla; con `DIA` y `SEMANA` por separado, el dashboard solo podría mostrar uno de los dos horizontes (pendiente de decidir).
+
+### Impacto
+
+| Capa | Cambio previsto |
+|---|---|
+| Base de datos | Migración `0006`: vista `v_ranking_activo` (solo el modelo activo; colonia, coordenadas, fecha, horizonte, índice, nivel, posición, `en_top_k`, modelo y versión; sin hiperparámetros). Posible cambio del índice único de versión activa a una por granularidad. |
+| API | `GET /riesgo/ranking`, `GET /riesgo/mapa`, `GET /riesgo/colonias/{id}`, `GET /incidencia/series` y `GET /modelos/activo` según A5. Leen de `v_ranking_activo` y `v_accidentes_activos`; no exponen calle ni registros individuales. Respuestas definidas para «sin modelo activo» y «fecha sin predicciones». Los endpoints simulados `/predicciones` y `/modelo/estado` se eliminan o se marcan obsoletos (pendiente de decidir). |
+| Front | `dashboard.js` usa los endpoints nuevos. El aviso «Datos de riesgo simulados» se reemplaza por una ficha del modelo (nombre, fecha de entrenamiento, datos hasta qué fecha, advertencia de subregistro y uso responsable); leyenda de niveles; histórico y estimado se distinguen visualmente; el selector de fecha solo ofrece fechas con predicciones; aviso de modelo posiblemente desactualizado cuando `datos_modificados_desde_entrenamiento` es verdadero. |
+| Pruebas | Escritas antes (deben fallar) con predicciones sintéticas en una base de prueba, para la vista, los cinco endpoints, los casos de error y la bandera de datos modificados. `scripts/prueba_api.sh` sigue siendo la regresión de la API. |
+| Documentación | A5 (endpoints y bandera), `docs/pruebas.md`, `docs/pendientes.md`, `CLAUDE.md` («Estado del repo»). |
+
+### Definición propuesta de `datos_modificados_desde_entrenamiento`
+
+Verdadera si, después de `entrenado_en` del modelo activo, hay un alta, una modificación, una eliminación o una restauración de un accidente (`historial_robo`) o una carga de lote (`lote_carga`). Por confirmar con el cliente.
