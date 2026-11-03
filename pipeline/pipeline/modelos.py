@@ -22,7 +22,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 from . import config
 from . import evaluar as ev
-from . import horizonte
+from . import corridas, horizonte
 from .variables import columnas_variables
 
 NOMBRES = ("POISSON", "HGB", "LOGISTICA")
@@ -203,7 +203,7 @@ def main() -> None:
     from . import reporte  # reporte usa `elegir_modelo` de este módulo: se importa aquí para evitar un ciclo
     from .db import crear_engine
     from .etiqueta import etiquetar
-    from .panel import construir_panel, hash_panel, leer_vista
+    from .panel import HASH_ALGORITMO, construir_panel, hash_panel, leer_vista
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--granularidad", choices=config.GRANULARIDADES, help="solo esta granularidad (el reporte se escribe como parcial)")
     parser.add_argument("--grupo", help="solo este grupo de pasos, p. ej. 2-7 (el reporte se escribe como parcial)")
@@ -216,7 +216,10 @@ def main() -> None:
         for grupo in config.GRUPOS_HORIZONTE[g]:
             if args.grupo and args.grupo != f"{grupo[0]}-{grupo[1]}":
                 continue
-            r = correr(variables_del_grupo(etiquetado, g, grupo), g, hash_dataset, grupo)
+            with corridas.registrar("MODELOS", g, grupo, {"pasos_muestra": horizonte.pasos_muestra(grupo)}) as c:
+                r = correr(variables_del_grupo(etiquetado, g, grupo), g, hash_dataset, grupo)
+                c.update(hash_dataset=hash_dataset, hash_algoritmo=HASH_ALGORITMO, corte=panel_reporte["corte"],
+                         resultado={"oficial": r["oficial"], "avanza": elegir_modelo(r["reglas"]), "reglas": r["reglas"]})
             secciones[(g, grupo)] = reporte.seccion_modelos(g, r["resultados"], r["reglas"], r["importancia"], r["mejor"], r["busqueda"],
                                                             {"corte": panel_reporte["corte"], "hash_dataset": hash_dataset}, grupo)
             print(f"{g} {grupo}: mejor candidato {r['mejor']}; avanza: {elegir_modelo(r['reglas'])}", flush=True)

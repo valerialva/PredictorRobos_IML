@@ -14,6 +14,7 @@ from sklearn.metrics import average_precision_score
 
 from . import config
 from .baseline import agregar_baselines, aleatorio
+from . import corridas
 from .db import crear_engine
 from .etiqueta import etiquetar
 from .panel import construir_panel, hash_panel, leer_vista
@@ -226,10 +227,12 @@ def main() -> None:
     parser.add_argument("--hasta", help="último día con datos (YYYY-MM-DD); por defecto, el corte automático")
     args = parser.parse_args()
     g = args.granularidad
-    panel, reporte = construir_panel(leer_vista(crear_engine()), g, args.hasta)
-    etiquetado = etiquetar(panel, g)
-    variables, sin_historia = descartar_sin_historia(agregar_baselines(construir_variables(etiquetado, g), etiquetado, g), g)
-    resultados = evaluar(variables, g, candidatos_baseline(g))
+    with corridas.registrar("EVALUAR", g, parametros={"hasta": args.hasta}) as c:
+        panel, reporte = construir_panel(leer_vista(crear_engine()), g, args.hasta)
+        etiquetado = etiquetar(panel, g)
+        variables, sin_historia = descartar_sin_historia(agregar_baselines(construir_variables(etiquetado, g), etiquetado, g), g)
+        resultados = evaluar(variables, g, candidatos_baseline(g))
+        c.update(hash_dataset=hash_panel(panel), corte=reporte["corte"], resultado={"filas_sin_historia": sin_historia, "promedio_recall": {n: promedio_recall(r) for n, r in resultados.items()}})
     print(encabezado(g, reporte["corte"], hash_panel(panel), sin_historia))
     for nombre, r in resultados.items():
         print(f"\n{nombre}: umbral={r['umbral']:.4f} f1={r['f1']:.4f} pr_auc={r['pr_auc']:.4f} "

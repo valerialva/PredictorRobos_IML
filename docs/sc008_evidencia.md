@@ -82,3 +82,31 @@ Ningún candidato cumple D21: el baseline sigue como oficial en ese grupo. Degra
 **No-fuga:** cambiar los conteos de los vecinos después del origen no altera `vec_suma_w` (día y semana, h = 1 y 3); el calendario no cambia si cambian los conteos.
 
 **Pendiente (L6):** leer las coordenadas con `pipeline_ml` exige la vista `v_colonia_vecindad` (migración `0008`); hasta entonces `ampliadas` solo se usa en pruebas. La comparación con y sin variables ampliadas en el reporte de cada grupo entra cuando exista esa lectura (D26 dice que un candidato las usa solo si D21 lo respalda).
+
+## L6 · Registro de corridas y migración 0008
+
+**Cambio respecto al plan:** una migración por capa en vez de una sola. La `0008` (esta capa) trae `corrida_pipeline`, `v_colonia_vecindad` y las columnas de `version_modelo`; `activacion_modelo`, el índice de activa por grupo y el cambio de permisos de `pipeline_ml` van en la `0009` (L7), y `prediccion_riesgo.pasos` con la vista `v_ranking_activo` en la `0010` (L8). Así `pipeline.activar` y la API no se rompen entre capas. `version_modelo.id_corrida` se descartó: la corrida de `predecir` anota en `resultado` las versiones que creó (alcanza para L7).
+
+**Comando:** `docker compose run --rm pipeline python -m pytest tests/test_corridas.py -q` (24 pruebas nuevas, escritas antes).
+
+| | Resultado |
+|---|---|
+| Antes (rojo) | `ImportError: cannot import name 'corridas' from 'pipeline'` (la colección falla). |
+| Después (verde) | `24 passed`; suite completa del pipeline `321 passed` (297 + 24). |
+
+**Cambios:**
+- `0008`: `corrida_pipeline` (módulo, granularidad, grupo, hash del dataset y del algoritmo, semilla, corte, parámetros, resultado, estado OK/ERROR, error, tiempos) con `GRANT SELECT, INSERT` a `pipeline_ml` (sin `UPDATE`, `DELETE` ni `TRUNCATE`: una prueba lo comprueba) y `SELECT` a `claude_lector`; `v_colonia_vecindad` (id y coordenadas de las colonias activas con punto; `pipeline_ml` sigue sin leer `colonia`); `version_modelo.horizonte_min/horizonte_max` (con CHECK de rango) y `version_dataset` de 64 caracteres (se recrea `v_ranking_activo`, que depende de esa columna). `downgrade` completo.
+- `pipeline/corridas.py`: `registrar(modulo, granularidad, grupo, parametros)` anota una fila al terminar (OK) o al fallar (ERROR, y relanza el error), en una conexión propia que confirma: una corrida que revierte su transacción igual queda anotada (prueba). Los NaN e infinitos del resultado pasan a `null` (lo encontró la prueba de los módulos: `jsonb` rechaza `NaN`).
+- Los seis módulos (`panel`, `diagnostico`, `reporte`, `evaluar`, `modelos` —una corrida por grupo— y `predecir`) registran su corrida; una prueba por módulo comprueba que queda una fila aunque falle con los pocos datos de prueba.
+- `vecindad.leer_coordenadas` lee de la vista; `predecir` guarda el hash completo en `version_dataset` (la prueba que esperaba 30 caracteres se actualizó) y acepta `horizonte_min/max`.
+
+**Contra el stack real:**
+
+| Paso | Resultado |
+|---|---|
+| `alembic downgrade -1` y `upgrade head` en la base de prueba | los dos pasos corren sin error (reversible) |
+| `alembic upgrade head` en la base real | `0007 -> 0008` |
+| Después de migrar | `v_ranking_activo` sigue sirviendo las versiones activas 34 (DIA, 237,412 filas) y 35 (SEMANA, 34,055); `v_colonia_vecindad`: 1,082 colonias |
+| `python -m pipeline.panel --granularidad dia` (real) | fila 1 de `corrida_pipeline`: `PANEL`, `DIA`, `OK`, hash `6a6e28af6d82`, `hash_algoritmo` 2, semilla 42, corte 2026-08-31, 39,874 registros en el panel |
+
+**Observación:** la base real sigue con datos hasta 2026-08-31 (el corte automático); aún no están cargados los de septiembre que menciona el SC-008.

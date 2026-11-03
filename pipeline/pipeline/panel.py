@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
 from .config import FRACCION_MES_MINIMO, GRANULARIDADES, validar_granularidad
+from . import corridas
 from .db import crear_engine
 
 CONSULTA = """
@@ -159,8 +160,10 @@ def main() -> None:
     parser.add_argument("--granularidad", choices=GRANULARIDADES, required=True)
     parser.add_argument("--hasta", help="último día con datos (YYYY-MM-DD); por defecto, el corte automático")
     args = parser.parse_args()
-    panel, reporte = construir_panel(leer_vista(crear_engine()), args.granularidad, args.hasta)
-    reporte["hash_dataset"] = hash_panel(panel)
+    with corridas.registrar("PANEL", args.granularidad, parametros={"hasta": args.hasta}) as c:
+        panel, reporte = construir_panel(leer_vista(crear_engine()), args.granularidad, args.hasta)
+        reporte["hash_dataset"] = hash_panel(panel)
+        c.update(hash_dataset=reporte["hash_dataset"], hash_algoritmo=HASH_ALGORITMO, corte=reporte["corte"], resultado=reporte)
     print(json.dumps(reporte, indent=2, ensure_ascii=False))
 
 

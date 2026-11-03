@@ -16,6 +16,7 @@ from sqlalchemy.engine import Connection
 
 from . import baseline as bl
 from . import config
+from . import corridas
 from . import evaluar as ev
 from . import modelos
 from .db import crear_engine
@@ -114,7 +115,7 @@ TIPOS = {"periodo_eval_inicio": "date", "periodo_eval_fin": "date", "fecha_corte
 # Las únicas columnas que `registrar_version` escribe: las llaves de `fila` se interpolan en el INSERT, así que se validan contra esta lista (R20).
 COLUMNAS_VERSION = frozenset({
     "nombre_algoritmo", "version", "version_dataset", "variables_usadas", "hiperparametros", "periodo_eval_inicio", "periodo_eval_fin", "k_evaluacion",
-    "recall_at_k", "precision_at_k", "f1_score", "pr_auc", "supera_baseline", "fecha_corte_datos", "metricas_validacion", "metricas_prueba", "granularidad"})
+    "recall_at_k", "precision_at_k", "f1_score", "pr_auc", "supera_baseline", "fecha_corte_datos", "metricas_validacion", "metricas_prueba", "granularidad", "horizonte_min", "horizonte_max"})
 
 
 def leer_version(conexion: Connection, nombre_algoritmo: str, version: str) -> dict | None:
@@ -198,7 +199,7 @@ def ejecutar(conexion: Connection, panel: pd.DataFrame, granularidad: str, ofici
         candidatos_prueba = {n: (_candidato(n, g, parametros, final) if n == nombre else baselines[n]) for n in elegidos}
         prueba = ev.evaluar_prueba(variables, g, candidatos_prueba, {n: val[n]["umbral"] for n in elegidos}, confirmado=True)
         k = config.KS[1]
-        fila = {"nombre_algoritmo": algoritmo, "version": version, "version_dataset": hash_dataset[:30], "variables_usadas": modelos.columnas_modelo(g),
+        fila = {"nombre_algoritmo": algoritmo, "version": version, "version_dataset": hash_dataset, "variables_usadas": modelos.columnas_modelo(g),
                 "hiperparametros": {"parametros": parametros, "semilla": config.SEMILLA, "hash_dataset": hash_dataset, "hash_algoritmo": HASH_ALGORITMO,
                                     "periodo_entrenamiento": list(final.get("periodo_entrenamiento", [])),
                                     "tiempo_entrenamiento_s": final.get("tiempo_entrenamiento_s")},
@@ -248,9 +249,12 @@ def main() -> None:
         if not verificar_oficial(decidido, hash_panel(panel)):
             print(f"aviso: oficial_{g}.json no guardó el hash del dataset (archivo anterior); vuelve a correr pipeline.modelos para fijarlo", flush=True)
         oficial = {"modelo": args.modelo, "parametros": json.loads(args.parametros)} if args.modelo else decidido
-        with engine.begin() as conexion:  # una transacción por granularidad: o queda todo o no queda nada
-            r = ejecutar(conexion, etiquetar(panel, g), g, oficial, rep["corte"], config.ARTEFACTOS, decidido)
-            version = leer_version(conexion, r["nombre_algoritmo"], r["version"])
+        with corridas.registrar("PREDECIR", g, parametros={"modelo": oficial["modelo"], "parametros": oficial.get("parametros", {}), "hasta": args.hasta}) as c:
+            with engine.begin() as conexion:  # una transacción por granularidad: o queda todo o no queda nada
+                r = ejecutar(conexion, etiquetar(panel, g), g, oficial, rep["corte"], config.ARTEFACTOS, decidido)
+                version = leer_version(conexion, r["nombre_algoritmo"], r["version"])
+            c.update(hash_dataset=r["hash_dataset"], hash_algoritmo=HASH_ALGORITMO, corte=rep["corte"],
+                     resultado={k: r[k] for k in ("id_version_modelo", "version", "nombre_algoritmo", "creada", "filas")})
         secciones[g] = reporte.seccion_final(g, version, rep["excluidos_sin_colonia"], rep["registros_leidos"])
         print(f"{g}: {oficial['modelo']} -> versión {r['version']} (id {r['id_version_modelo']}, {'nueva' if r['creada'] else 'reutilizada'}); "
               f"{r['filas']} predicciones; es_activa en falso", flush=True)

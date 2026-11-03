@@ -321,7 +321,7 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 - [x] Activar un modelo en la base real: las versiones 34 (`DIA`) y 35 (`SEMANA`, ambas `BASELINE_PROMEDIO`) están activas (consultado el 2026-11-02) y el dashboard muestra su ficha.
 - [ ] Control de quién activa un modelo: `pipeline.activar` no tiene autenticación ni bitácora (SC-004); activar cambia lo que ve el mando.
 - [ ] Un modelo que supere al baseline: ningún candidato cumplió D21, así que los activos son la media móvil.
-- [ ] Ampliar `version_modelo.version_dataset` a 64 caracteres: hoy guarda los primeros 30 del hash; el completo está en `hiperparametros.hash_dataset`.
+- [x] Ampliar `version_modelo.version_dataset` a 64 caracteres. **Resuelto el 2026-11-03** (migración `0008`, SC-008 L6); las versiones 34 y 35 conservan sus 30 caracteres.
 - [ ] Solicitudes de cambio que salen de la comparación con los prototipos ([pruebas.md](pruebas.md)):
   - Macrozonas por colonia.
   - Variación entre periodos y series históricas por colonia.

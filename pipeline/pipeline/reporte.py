@@ -7,7 +7,7 @@ import json
 
 import pandas as pd
 
-from . import config
+from . import config, corridas
 from .baseline import agregar_baselines
 from .db import crear_engine
 from .etiqueta import etiquetar
@@ -69,13 +69,16 @@ def variables_de(registros: pd.DataFrame, granularidad: str) -> tuple[pd.DataFra
 
 
 def main() -> None:
-    registros = leer_vista(crear_engine())
-    secciones = {}
-    for g in config.GRANULARIDADES:
-        panel, reporte = construir_panel(registros, g)
-        etiquetado = etiquetar(panel, g)
-        variables, _ = descartar_sin_historia(agregar_baselines(construir_variables(etiquetado, g), etiquetado, g), g)
-        secciones[g] = seccion(g, evaluar(variables, g, candidatos_baseline(g)), reporte["corte"], hash_panel(panel))
+    secciones, hashes = {}, {}
+    with corridas.registrar("REPORTE") as c:
+        registros = leer_vista(crear_engine())
+        for g in config.GRANULARIDADES:
+            panel, reporte = construir_panel(registros, g)
+            etiquetado = etiquetar(panel, g)
+            variables, _ = descartar_sin_historia(agregar_baselines(construir_variables(etiquetado, g), etiquetado, g), g)
+            hashes[g] = hash_panel(panel)
+            secciones[g] = seccion(g, evaluar(variables, g, candidatos_baseline(g)), reporte["corte"], hashes[g])
+        c.update(hash_dataset=hashes["dia"], corte=reporte["corte"], resultado={"hash_dataset_por_granularidad": hashes})
     config.REPORTES.mkdir(parents=True, exist_ok=True)
     ruta = config.REPORTES / "reporte_baseline.md"
     ruta.write_text(documento(secciones), encoding="utf-8")

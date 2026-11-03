@@ -6,12 +6,18 @@ haversine entre sus puntos (latitud, longitud); la colonia no es vecina de sí m
 import numpy as np
 import pandas as pd
 from sklearn.neighbors import BallTree
+from sqlalchemy import text
 
 from . import config
 
 
 def columnas(granularidad: str) -> list[str]:
     return [f"vec_suma_{w}" for w in config.VENTANAS[config.validar_granularidad(granularidad)]] + ["sin_vecinos"]
+
+
+def leer_coordenadas(conexion) -> pd.DataFrame:
+    """id_colonia, latitud y longitud de las colonias activas con punto, de la vista `v_colonia_vecindad` (pipeline_ml no lee `colonia`)."""
+    return pd.read_sql(text("SELECT id_colonia, latitud, longitud FROM v_colonia_vecindad ORDER BY id_colonia"), conexion)
 
 
 def vecinos(coordenadas: pd.DataFrame, k: int = config.K_VECINOS) -> dict[int, list[int]]:

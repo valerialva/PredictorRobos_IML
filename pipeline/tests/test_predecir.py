@@ -192,7 +192,7 @@ def test_ejecutar_registra_la_version_escribe_predicciones_y_repetir_no_duplica(
     version = pr.leer_version(conexion, r1["nombre_algoritmo"], r1["version"])
     assert version["es_activa"] is False and version["granularidad"] == pr.HORIZONTE[granularidad] and str(version["fecha_corte_datos"]) == "2026-08-31"
     assert version["metricas_prueba"] is not None and version["metricas_validacion"] is not None
-    assert len(version["hiperparametros"]["hash_dataset"]) == 64 and version["version_dataset"] == version["hiperparametros"]["hash_dataset"][:30]
+    assert len(version["hiperparametros"]["hash_dataset"]) == 64 and version["version_dataset"] == version["hiperparametros"]["hash_dataset"]  # 0008: version_dataset guarda el hash completo
     cuenta, desde, hasta, niveles = conexion.execute(text(
         "SELECT count(*), min(fecha_objetivo)::text, max(fecha_objetivo)::text, count(DISTINCT nivel_prioridad) FROM prediccion_riesgo "
         "WHERE id_version_modelo = :i"), {"i": r1["id_version_modelo"]}).one()

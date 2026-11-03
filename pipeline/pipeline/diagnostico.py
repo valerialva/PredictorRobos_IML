@@ -9,6 +9,7 @@ import argparse
 import pandas as pd
 
 from . import config
+from . import corridas
 from .db import crear_engine
 from .etiqueta import cortes, etiquetar
 from .panel import construir_panel, hash_panel, leer_vista
@@ -84,11 +85,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--hasta", help="último día con datos (YYYY-MM-DD); por defecto, el corte automático")
     hasta = parser.parse_args().hasta
-    registros = leer_vista(crear_engine())
-    secciones = []
-    for g in config.GRANULARIDADES:
-        panel, reporte = construir_panel(registros, g, hasta)
-        secciones.append(seccion(g, dispersion(panel, g), reporte["corte"], hash_panel(panel)))
+    secciones, hashes = [], {}
+    with corridas.registrar("DIAGNOSTICO", parametros={"hasta": hasta}) as c:
+        registros = leer_vista(crear_engine())
+        for g in config.GRANULARIDADES:
+            panel, reporte = construir_panel(registros, g, hasta)
+            hashes[g] = hash_panel(panel)
+            secciones.append(seccion(g, dispersion(panel, g), reporte["corte"], hashes[g]))
+        c.update(hash_dataset=hashes["dia"], corte=reporte["corte"], resultado={"hash_dataset_por_granularidad": hashes})
     config.REPORTES.mkdir(parents=True, exist_ok=True)
     ruta = config.REPORTES / "diagnostico_dispersion.md"
     ruta.write_text("# Diagnóstico de dispersión\n\nGenerado con `python -m pipeline.diagnostico`. Un apartado por granularidad.\n\n"
