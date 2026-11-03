@@ -17,9 +17,21 @@ VENTANA_BASELINE = {"dia": 28, "semana": 4}  # el baseline es la media móvil de
 KS = (10, 20, 50)  # colonias del ranking que se evalúan (D19)
 ENTRENAMIENTO = ("2020-01-01", "2024-12-31")  # protocolo de validación (D19)
 VALIDACION = ("2025-01-01", "2025-12-31")
-PRUEBA = ("2026-01-01", "2026-08-31")  # no se toca hasta la medición final
+PRUEBA_INICIO = "2026-01-01"  # la prueba va de aquí al corte de los datos (D23); no se toca hasta la medición final
 MESES_A_GANAR = 8  # de los 12 meses de validación, para que un candidato avance (D21)
+# Modelos directos (SC-008, D25): un modelo por grupo de pasos h (periodos entre el último dato y el periodo predicho). 70 días = 10 semanas.
+GRUPOS_HORIZONTE = {"dia": ((1, 1), (2, 7), (8, 14), (15, 28), (29, 70)), "semana": ((1, 1), (2, 3), (4, 6), (7, 10))}
+PASOS_MUESTRA = 2  # pasos de cada grupo con que se entrena y se evalúa (el mínimo y el máximo): apilarlos todos no cabe en memoria (D25)
+K_VECINOS = 5  # colonias más cercanas de cada colonia para las variables de vecindad (D26)
 K_TOP = 20  # colonias que se marcan `en_top_k` en cada predicción (D11)
+
+
+def protocolo(corte: str) -> dict[str, tuple[str, str]]:
+    """Ventanas del protocolo (D19) con el corte de los datos: solo el final de la prueba se mueve (D23); entrenamiento y validación,
+    y con ellos la regla D21, no cambian."""
+    if corte <= VALIDACION[1]:
+        raise ValueError(f"el corte {corte} cae en la validación o antes: la prueba (desde {PRUEBA_INICIO}) quedaría vacía")
+    return {"entrenamiento": ENTRENAMIENTO, "validacion": VALIDACION, "prueba": (PRUEBA_INICIO, corte)}
 
 
 def validar_granularidad(valor: str) -> Granularidad:

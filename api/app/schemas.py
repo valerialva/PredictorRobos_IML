@@ -186,6 +186,7 @@ class ColoniaRiesgo(BaseModel):
 
 class RankingSalida(BaseModel):
     granularidad: GranularidadRiesgo
+    pasos: int = 1  # periodos entre el último dato y el periodo predicho
     fecha_objetivo: date
     modelo: str
     version: str
@@ -204,6 +205,7 @@ class PuntoMapa(BaseModel):
 
 class MapaSalida(BaseModel):
     granularidad: GranularidadRiesgo
+    pasos: int = 1
     fecha_objetivo: date
     modelo: str
     version: str
@@ -212,6 +214,7 @@ class MapaSalida(BaseModel):
 
 class ColoniaRiesgoDetalle(ColoniaRiesgo):
     granularidad: GranularidadRiesgo
+    pasos: int = 1
     fecha_objetivo: date
     total_colonias: int
     cambio_indice: int | None  # contra la predicción anterior de la colonia; None si no hay anterior
@@ -237,6 +240,8 @@ class SerieSalida(BaseModel):
 
 class ModeloActivoSalida(BaseModel):
     granularidad: GranularidadRiesgo
+    pasos_desde: int = 1  # grupo de horizonte del modelo (un modelo directo por grupo, D25)
+    pasos_hasta: int = 1
     modelo: str
     version: str
     entrenado_en: datetime
@@ -250,6 +255,92 @@ class ModeloActivoSalida(BaseModel):
 
 class ModelosActivosSalida(BaseModel):
     modelos: list[ModeloActivoSalida]
+
+
+class RechazoCsv(BaseModel):
+    fila: int  # número de fila de datos (1 = la primera después del encabezado)
+    motivo: str
+
+
+class ImportacionSalida(BaseModel):
+    id_lote: int
+    nombre_archivo: str
+    leidas: int
+    insertadas: int
+    rechazadas: int
+    rechazos: list[RechazoCsv]  # los primeros; `rechazos_omitidos` cuenta el resto
+    rechazos_omitidos: int
+    columnas_ignoradas: list[str]  # columnas que no se leen (p. ej. calle: nunca se guarda)
+
+
+class LoteSalida(BaseModel):
+    id_lote: int
+    tipo_carga: str
+    nombre_archivo: str
+    fecha_corte: date | None
+    registros_leidos: int
+    registros_validos: int
+    registros_excluidos: int
+    estado: str
+    cargado_en: datetime
+    correo: str
+
+
+class LotesSalida(BaseModel):
+    lotes: list[LoteSalida]
+
+
+class ActivarEntrada(Entrada):
+    """Activar el juego de versiones de una corrida de `predecir` (SC-008 L7): ADMIN_DATOS, con motivo."""
+    id_corrida: int = Field(gt=0)
+    motivo: str = Field(min_length=10, max_length=500, description="Por qué se activa (mínimo 10 caracteres)")
+
+    @field_validator("motivo")
+    @classmethod
+    def _motivo_con_texto(cls, v: str) -> str:
+        if len(v.strip()) < 10:
+            raise ValueError("el motivo debe tener al menos 10 caracteres.")
+        return v.strip()
+
+
+class VersionJuego(BaseModel):
+    id_version_modelo: int
+    granularidad: GranularidadRiesgo
+    modelo: str
+    version: str
+    horizonte_min: int | None
+    horizonte_max: int | None
+    entrenado_en: datetime
+    fecha_corte_datos: date | None
+    es_activa: bool
+    metricas_prueba: dict[str, Any] | None
+
+
+class JuegoSalida(BaseModel):
+    id_corrida: int
+    corrida_en: datetime
+    corte: date | None
+    activo: bool  # todas sus versiones están activas
+    versiones_faltantes: list[int]
+    versiones: list[VersionJuego]
+
+
+class JuegosSalida(BaseModel):
+    juegos: list[JuegoSalida]
+
+
+class ActivacionSalida(BaseModel):
+    id_activacion: int
+    id_corrida: int
+    activada_en: datetime
+    correo: str
+    motivo: str
+    versiones_activadas: list[dict[str, Any]]
+    versiones_previas: list[dict[str, Any]]
+
+
+class ActivacionesSalida(BaseModel):
+    activaciones: list[ActivacionSalida]
 
 
 class LoginEntrada(Entrada):

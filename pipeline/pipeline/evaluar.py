@@ -14,6 +14,7 @@ from sklearn.metrics import average_precision_score
 
 from . import config
 from .baseline import agregar_baselines, aleatorio
+from . import corridas
 from .db import crear_engine
 from .etiqueta import etiquetar
 from .panel import construir_panel, hash_panel, leer_vista
@@ -21,20 +22,33 @@ from .variables import columnas_variables, construir_variables, descartar_sin_hi
 
 # Un candidato recibe (entrenamiento, evaluado) y devuelve el puntaje de cada fila evaluada (más alto = más riesgo).
 Candidato = Callable[[pd.DataFrame, pd.DataFrame], pd.Series]
-CONJUNTOS = {"entrenamiento": config.ENTRENAMIENTO, "validacion": config.VALIDACION, "prueba": config.PRUEBA}
 
 
-def particion(periodos: pd.Series, granularidad: str) -> pd.Series:
+def particion(periodos: pd.Series, granularidad: str, corte: str | None = None) -> pd.Series:
     """Conjunto de cada periodo según su fecha: el día, o el lunes de la semana (una semana pertenece al periodo en que cae su lunes).
 
     Cada periodo cae en un solo conjunto, así que no se traslapan. Una semana que cruza el límite entre dos
-    conjuntos cuenta completa en el de su lunes, aunque sus últimos días sean ya del siguiente.
+    conjuntos cuenta completa en el de su lunes, aunque sus últimos días sean ya del siguiente. La prueba llega hasta `corte` (D23) o, sin él, hasta el último periodo.
     """
     config.validar_granularidad(granularidad)
     etiquetas = pd.Series("descartado", index=periodos.index)  # solo lo anterior a 2020
-    for nombre, (inicio, fin) in CONJUNTOS.items():
+    fin_prueba = str(corte) if corte else periodos.max()
+    conjuntos = {"entrenamiento": config.ENTRENAMIENTO, "validacion": config.VALIDACION, "prueba": (config.PRUEBA_INICIO, fin_prueba)}
+    for nombre, (inicio, fin) in conjuntos.items():
         etiquetas[(periodos >= pd.Timestamp(inicio)) & (periodos <= pd.Timestamp(fin))] = nombre
     return etiquetas
+
+
+def colonias_conocidas(datos: pd.DataFrame, hasta: str) -> set[int]:
+    """R18 (D24): las colonias con al menos un robo hasta `hasta` (con `semana`, hasta el lunes de la semana). El universo de cada
+    medición es el que se conocía al terminar su entrenamiento: una colonia que aparece después no entra a la malla ni al ranking."""
+    visto = datos[(datos["periodo"] <= pd.Timestamp(hasta)) & (datos["robos"] > 0)]
+    return set(visto["id_colonia"])
+
+
+def en_universo(datos: pd.DataFrame, historia: pd.DataFrame, hasta: str) -> pd.DataFrame:
+    """Las filas de `datos` cuya colonia ya tenía robos en `historia` hasta `hasta`."""
+    return datos[datos["id_colonia"].isin(colonias_conocidas(historia, hasta))]
 
 
 def metricas_por_periodo(datos: pd.DataFrame, ks: tuple[int, ...] = config.KS) -> pd.DataFrame:
@@ -44,6 +58,8 @@ def metricas_por_periodo(datos: pd.DataFrame, ks: tuple[int, ...] = config.KS) -
     de m colonias con p positivas y quedan s lugares, se cuentan s*p/m aciertos. No depende del orden de las
     filas ni de la semilla.
     """
+    if "pasos" in datos.columns:  # filas apiladas de un grupo de horizonte (SC-008): cada paso se mide aparte y se promedia por periodo
+        return _promediar_pasos({h: metricas_por_periodo(d.drop(columns="pasos"), ks) for h, d in datos.groupby("pasos")})
     filas = {}
     for periodo, g in datos.groupby("periodo"):
         puntaje, etiqueta = g["puntaje"].to_numpy(), g["etiqueta"].to_numpy()
@@ -58,6 +74,11 @@ def metricas_por_periodo(datos: pd.DataFrame, ks: tuple[int, ...] = config.KS) -
             fila[f"precision_at_{k}"] = aciertos / k
         filas[periodo] = fila
     return pd.DataFrame.from_dict(filas, orient="index").rename_axis("periodo")
+
+
+def _promediar_pasos(por_paso: dict[int, pd.DataFrame]) -> pd.DataFrame:
+    """Un renglón por periodo: el promedio de las métricas de los pasos del grupo."""
+    return pd.concat(por_paso.values()).groupby(level=0).mean().rename_axis("periodo")
 
 
 def _columnas_metricas(por_periodo: pd.DataFrame) -> list[str]:
@@ -125,9 +146,12 @@ def ranking(datos: pd.DataFrame, granularidad: str) -> pd.DataFrame:
 
 
 def _resultado(datos: pd.DataFrame, umbral: float) -> dict:
-    por_periodo = metricas_por_periodo(datos)
+    """Con la columna `pasos` (grupo de horizonte) el resumen promedia los pasos y `por_pasos` trae el resumen de cada uno."""
+    por_paso = {int(h): metricas_por_periodo(d.drop(columns="pasos")) for h, d in datos.groupby("pasos")} if "pasos" in datos.columns else {}
+    por_periodo = _promediar_pasos(por_paso) if por_paso else metricas_por_periodo(datos)
+    extra = {"por_pasos": {h: resumir(m) for h, m in por_paso.items()}} if por_paso else {}
     return {"resumen": resumir(por_periodo), "por_periodo": por_periodo, "por_mes": resumir_por_mes(por_periodo),
-            "por_trimestre": resumir_por_trimestre(por_periodo), "umbral": umbral, "f1": f1_con_umbral(datos, umbral), "pr_auc": pr_auc(datos)}
+            "por_trimestre": resumir_por_trimestre(por_periodo), "umbral": umbral, "f1": f1_con_umbral(datos, umbral), "pr_auc": pr_auc(datos)} | extra
 
 
 def evaluar(variables: pd.DataFrame, granularidad: str, candidatos: dict[str, Candidato], conjunto: str = "validacion") -> dict[str, dict]:
@@ -137,11 +161,12 @@ def evaluar(variables: pd.DataFrame, granularidad: str, candidatos: dict[str, Ca
     if conjunto != "validacion":
         raise ValueError(f"conjunto desconocido: {conjunto!r}; solo se evalúa en validación")
     etiquetas = particion(variables["periodo"], granularidad)
-    entrenamiento = variables[etiquetas == "entrenamiento"].dropna(subset=columnas_variables(granularidad))
-    evaluado = variables[etiquetas == "validacion"]  # ninguna fila de la prueba llega a un candidato
+    conocidas = colonias_conocidas(variables, config.ENTRENAMIENTO[1])  # R18: solo las colonias conocidas al terminar el entrenamiento
+    entrenamiento = variables[(etiquetas == "entrenamiento") & variables["id_colonia"].isin(conocidas)].dropna(subset=columnas_variables(granularidad))
+    evaluado = variables[(etiquetas == "validacion") & variables["id_colonia"].isin(conocidas)]  # ninguna fila de la prueba llega a un candidato
     resultados = {}
     for nombre, candidato in candidatos.items():
-        datos = evaluado[["periodo", "id_colonia", "etiqueta"]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
+        datos = evaluado[["periodo", "id_colonia", "etiqueta", *(["pasos"] if "pasos" in evaluado else [])]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
         resultados[nombre] = _resultado(datos, elegir_umbral(datos))
     return resultados
 
@@ -153,11 +178,12 @@ def evaluar_prueba(variables: pd.DataFrame, granularidad: str, candidatos: dict[
     if not confirmado:
         raise ValueError("la prueba se mide una sola vez: pasa confirmado=True cuando el modelo y el umbral ya estén elegidos")
     etiquetas = particion(variables["periodo"], granularidad)
-    entrenamiento = variables[etiquetas.isin(["entrenamiento", "validacion"])].dropna(subset=columnas_variables(granularidad))
-    evaluado = variables[etiquetas == "prueba"]
+    conocidas = colonias_conocidas(variables, config.VALIDACION[1])  # R18: las conocidas al terminar el entrenamiento final
+    entrenamiento = variables[etiquetas.isin(["entrenamiento", "validacion"]) & variables["id_colonia"].isin(conocidas)].dropna(subset=columnas_variables(granularidad))
+    evaluado = variables[(etiquetas == "prueba") & variables["id_colonia"].isin(conocidas)]
     resultados = {}
     for nombre, candidato in candidatos.items():
-        datos = evaluado[["periodo", "id_colonia", "etiqueta"]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
+        datos = evaluado[["periodo", "id_colonia", "etiqueta", *(["pasos"] if "pasos" in evaluado else [])]].assign(puntaje=candidato(entrenamiento, evaluado).to_numpy())
         resultados[nombre] = _resultado(datos, umbrales[nombre])
     return resultados
 
@@ -201,10 +227,12 @@ def main() -> None:
     parser.add_argument("--hasta", help="último día con datos (YYYY-MM-DD); por defecto, el corte automático")
     args = parser.parse_args()
     g = args.granularidad
-    panel, reporte = construir_panel(leer_vista(crear_engine()), g, args.hasta)
-    etiquetado = etiquetar(panel, g)
-    variables, sin_historia = descartar_sin_historia(agregar_baselines(construir_variables(etiquetado, g), etiquetado, g), g)
-    resultados = evaluar(variables, g, candidatos_baseline(g))
+    with corridas.registrar("EVALUAR", g, parametros={"hasta": args.hasta}) as c:
+        panel, reporte = construir_panel(leer_vista(crear_engine()), g, args.hasta)
+        etiquetado = etiquetar(panel, g)
+        variables, sin_historia = descartar_sin_historia(agregar_baselines(construir_variables(etiquetado, g), etiquetado, g), g)
+        resultados = evaluar(variables, g, candidatos_baseline(g))
+        c.update(hash_dataset=hash_panel(panel), corte=reporte["corte"], resultado={"filas_sin_historia": sin_historia, "promedio_recall": {n: promedio_recall(r) for n, r in resultados.items()}})
     print(encabezado(g, reporte["corte"], hash_panel(panel), sin_historia))
     for nombre, r in resultados.items():
         print(f"\n{nombre}: umbral={r['umbral']:.4f} f1={r['f1']:.4f} pr_auc={r['pr_auc']:.4f} "

@@ -7,7 +7,7 @@ import json
 
 import pandas as pd
 
-from . import config
+from . import config, corridas
 from .baseline import agregar_baselines
 from .db import crear_engine
 from .etiqueta import etiquetar
@@ -69,13 +69,16 @@ def variables_de(registros: pd.DataFrame, granularidad: str) -> tuple[pd.DataFra
 
 
 def main() -> None:
-    registros = leer_vista(crear_engine())
-    secciones = {}
-    for g in config.GRANULARIDADES:
-        panel, reporte = construir_panel(registros, g)
-        etiquetado = etiquetar(panel, g)
-        variables, _ = descartar_sin_historia(agregar_baselines(construir_variables(etiquetado, g), etiquetado, g), g)
-        secciones[g] = seccion(g, evaluar(variables, g, candidatos_baseline(g)), reporte["corte"], hash_panel(panel))
+    secciones, hashes = {}, {}
+    with corridas.registrar("REPORTE") as c:
+        registros = leer_vista(crear_engine())
+        for g in config.GRANULARIDADES:
+            panel, reporte = construir_panel(registros, g)
+            etiquetado = etiquetar(panel, g)
+            variables, _ = descartar_sin_historia(agregar_baselines(construir_variables(etiquetado, g), etiquetado, g), g)
+            hashes[g] = hash_panel(panel)
+            secciones[g] = seccion(g, evaluar(variables, g, candidatos_baseline(g)), reporte["corte"], hashes[g])
+        c.update(hash_dataset=hashes["dia"], corte=reporte["corte"], resultado={"hash_dataset_por_granularidad": hashes})
     config.REPORTES.mkdir(parents=True, exist_ok=True)
     ruta = config.REPORTES / "reporte_baseline.md"
     ruta.write_text(documento(secciones), encoding="utf-8")
@@ -87,8 +90,23 @@ if __name__ == "__main__":
 
 
 # ---------- reporte de modelos ----------
+def titulo_grupo(granularidad: str, grupo: tuple[int, int] | None = None) -> str:
+    """El título de la granularidad; con un grupo de varios pasos (SC-008) agrega «grupo de a a b pasos»."""
+    titulo = TITULOS[config.validar_granularidad(granularidad)]
+    return titulo if grupo is None or grupo[0] == grupo[1] else f"{titulo} · grupo de {grupo[0]} a {grupo[1]} pasos"
+
+
+def tabla_por_pasos(resultados: dict[str, dict]) -> str:
+    """Promedio de Recall@K de cada modelo en cada paso del grupo (cuánto se degrada al alejarse del último dato)."""
+    con_pasos = {n: r["por_pasos"] for n, r in resultados.items() if "por_pasos" in r}
+    pasos = sorted(next(iter(con_pasos.values())))
+    medias = {n: {h: sum(p[h][f"recall_at_{k}"] for k in config.KS) / len(config.KS) for h in pasos} for n, p in con_pasos.items()}
+    filas = "\n".join(f"| {h} | " + " | ".join(f"{medias[n][h]:.3f}" for n in medias) + " |" for h in pasos)
+    return f"| Pasos | " + " | ".join(medias) + " |\n|" + "---|" * (len(medias) + 1) + f"\n{filas}\n"
+
+
 def seccion_modelos(granularidad: str, resultados: dict[str, dict], reglas: dict[str, dict], importancia: pd.DataFrame,
-                    mejor: str, busqueda: dict[str, pd.DataFrame], meta: dict | None = None) -> str:
+                    mejor: str, busqueda: dict[str, pd.DataFrame], meta: dict | None = None, grupo: tuple[int, int] | None = None) -> str:
     """Baselines y candidatos lado a lado (por K y por mes), regla D21, importancia de variables y búsqueda de hiperparámetros."""
     from .modelos import elegir_modelo  # modelos usa evaluar, no este módulo: se importa aquí para evitar un ciclo al correr main
     g = config.validar_granularidad(granularidad)
@@ -111,7 +129,7 @@ def seccion_modelos(granularidad: str, resultados: dict[str, dict], reglas: dict
         filas = "\n".join(f"| {json.dumps(f.parametros)} | {f.promedio_recall:.4f} | {f.tiempo_entrenamiento_s:.1f} |" for f in b.itertuples())
         tablas_busqueda.append(f"**{nombre}** ({len(b)} combinaciones, la mejor primero)\n\n| Parámetros | Promedio de Recall@K | Entrenamiento (s) |\n|---|---|---|\n{filas}\n")
     return "\n".join([
-        f"## {TITULOS[g]}\n",
+        f"## {titulo_grupo(g, grupo)}\n",
         f"Validación 2025; entrenamiento 2020 a 2024 sin las filas sin historia; la prueba de 2026 no se toca. Semilla {config.SEMILLA}."
         + (f" Corte de datos {meta['corte']}; hash del dataset `{meta['hash_dataset'][:12]}`." if meta else "") + "\n",
         "### Comparación por K\n",
@@ -119,6 +137,8 @@ def seccion_modelos(granularidad: str, resultados: dict[str, dict], reglas: dict
         "### Comparación por mes\n",
         "Promedio de Recall@10, @20 y @50 de cada mes (la medida de D21).\n",
         f"| Mes | " + " | ".join(mensual.columns) + " |\n|" + "---|" * (len(mensual.columns) + 1) + f"\n{por_mes}\n",
+        *(["### Degradación por paso\n", "Promedio de Recall@10, @20 y @50 en cada paso de muestra del grupo.\n", tabla_por_pasos(resultados)]
+          if grupo is not None and grupo[0] != grupo[1] else []),
         "### Regla de selección (D21)\n", regla + "\n", veredicto + "\n",
         "### Importancia de variables (permutación en validación)\n",
         f"Para `{mejor}`, el candidato de mayor promedio: caída del promedio de Recall@K al barajar cada variable (5 repeticiones).\n",
@@ -129,7 +149,7 @@ def seccion_modelos(granularidad: str, resultados: dict[str, dict], reglas: dict
 def documento_modelos(secciones: dict[str, str]) -> str:
     return ("# Reporte de modelos\n\nBaselines y candidatos (`POISSON`, `HGB` y `LOGISTICA`) en validación, con el protocolo de "
             "`protocolo_validacion.md`, la rejilla y las opciones de `plan_modelos.md` y la regla D21 de `decisiones.md`. "
-            "Generado con `python -m pipeline.modelos`; un apartado por granularidad.\n\n" + "\n".join(secciones[g] for g in config.GRANULARIDADES))
+            "Generado con `python -m pipeline.modelos`; un apartado por granularidad y por grupo de horizonte.\n\n" + "\n".join(secciones.values()))
 
 
 # ---------- reporte final ----------
@@ -137,7 +157,7 @@ def _promedio(fila: dict) -> float:
     return sum(fila[f"recall_at_{k}"] for k in config.KS) / len(config.KS)
 
 
-def seccion_final(granularidad: str, version: dict, excluidos_sin_colonia: int, registros_leidos: int) -> str:
+def seccion_final(granularidad: str, version: dict, excluidos_sin_colonia: int, registros_leidos: int, grupo: tuple[int, int] | None = None) -> str:
     """Resultados de una versión en la prueba (2026) contra el baseline y el azar, y las limitaciones. Sale de las métricas guardadas."""
     g = config.validar_granularidad(granularidad)
     prueba, validacion = version["metricas_prueba"], version["metricas_validacion"]
@@ -172,7 +192,7 @@ def seccion_final(granularidad: str, version: dict, excluidos_sin_colonia: int, 
     if g == "semana":
         limitaciones.append("- **Semanas de frontera (D20):** la semana del 2025-12-29 es de validación e incluye 4 días de enero de 2026; la del 2024-12-30, 5 días de enero de 2025.")
     return "\n".join([
-        f"## {TITULOS[g]}\n",
+        f"## {titulo_grupo(g, grupo)}\n",
         f"Versión `{version['version']}` (id {version['id_version_modelo']}, `{version['nombre_algoritmo']}`), `es_activa` = {str(version['es_activa']).lower()}. "
         f"Entrenada con 2020 a 2025; evaluada una vez en enero a agosto de 2026. Corte de datos {version['fecha_corte_datos']}; hash del dataset `{hash_dataset[:12]}` "
         f"(completo en `hiperparametros`). Parámetros: `{json.dumps(version['hiperparametros'].get('parametros', {}))}`.\n",
@@ -186,6 +206,6 @@ def seccion_final(granularidad: str, version: dict, excluidos_sin_colonia: int, 
         "### Limitaciones\n", "\n".join(limitaciones) + "\n"])
 
 
-def documento_final(secciones: dict[str, str]) -> str:
+def documento_final(secciones: dict) -> str:
     return ("# Reporte final\n\nResultado en la prueba (2026) del modelo oficial contra el baseline y el azar, tras reentrenarlo con 2020 a 2025. "
-            "Generado con `python -m pipeline.predecir`; un apartado por granularidad.\n\n" + "\n".join(secciones[g] for g in config.GRANULARIDADES if g in secciones))
+            "Generado con `python -m pipeline.predecir`; un apartado por granularidad y por grupo de horizonte.\n\n" + "\n".join(secciones.values()))

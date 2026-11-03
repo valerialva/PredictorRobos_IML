@@ -8,10 +8,10 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 |---|---|---|---|
 | SC-001 | Marca «requiere verificación» en accidentes | 2026-11-02 | Verificada (2026-11-02) |
 | SC-002 | Un accidente eliminado no se modifica; no se restaura con colonia o tipo inactivos (RN4) | 2026-11-02 | Verificada (2026-11-02) |
-| SC-004 | Activar una versión de modelo sin autenticación ni bitácora | 2026-11-02 | Registrada |
+| SC-004 | Activar una versión de modelo sin autenticación ni bitácora | 2026-11-02 | Implementada en el SC-008 L7 (2026-11-03); pendiente de verificar con el stack real completo |
 | SC-005 | El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo, no datos simulados | 2026-11-03 | Verificada con la base de prueba (2026-11-03) |
 | SC-007 | Saneamiento: arranque, seguridad de la API, aislamiento y reproducibilidad del pipeline (R9, R10, R12–R17, R19, R20) | 2026-11-03 | Verificada contra el stack real (2026-11-03) |
-| SC-008 | Reentrenar con los horizontes nuevos y los datos de septiembre; corregir el universo de colonias (R18) | 2026-11-03 | Registrada |
+| SC-008 | Reentrenar con los horizontes nuevos y los datos de septiembre; corregir el universo de colonias (R18) | 2026-11-03 | Implementada (2026-11-04); verificada con la base de prueba; falta correrla con los datos de septiembre en la base real |
 | SC-009 | Front: insignia de entrenamiento y estilo del botón «Volver al modelo predictivo» | 2026-11-03 | Registrada |
 
 ---
@@ -186,3 +186,45 @@ Cinco commits en `feat/sc-007-saneamiento`: alta, arranque, API, pruebas del pip
 
 - **SC-008:** R18 (universo de colonias) y reentrenar con los horizontes nuevos y los datos de septiembre.
 - **SC-009:** en el front, la insignia de entrenamiento (la advertencia «El modelo puede estar desactualizado: hubo altas, cambios…», `grep` en `web/`) y el botón «Volver al modelo predictivo» de `accidentes.html`, con el mismo estilo que el botón equivalente de la página principal. No se tocaron en el SC-007.
+
+---
+
+## SC-008 · Horizontes nuevos, corte dinámico, CSV, registro de corridas y gobierno de activar
+
+- **Fecha de registro:** 2026-11-03 · **Plan aprobado:** 2026-11-03 · **Estado:** Implementada (2026-11-04); verificada con la base de prueba. Evidencia por capa (pruebas en rojo y en verde) en `docs/sc008_evidencia.md`. Rama `feat/sc-008-multihorizonte`, un commit por capa.
+
+### Descripción
+
+Texto del cliente: «Reentrenar con los horizontes nuevos y los datos de septiembre; corregir el universo de colonias (R18)». El plan aprobado lo concreta en ocho capas.
+
+### Capas
+
+| Capa | Cambio | Decisión |
+|---|---|---|
+| L2 | Corte dinámico de la prueba; universo de colonias por entrenamiento (R18) | D23, D24 |
+| L3 | Modelos directos por grupo de horizonte: variables y baselines con origen t-h | D25 |
+| L4 | Variables de calendario y vecindad (opcionales) | D26 |
+| L5 | Evaluación por grupo con D21 intacta; 2 pasos de muestra y rejilla corta de HGB | D27 |
+| L6 | `corrida_pipeline` (migración `0008`), `v_colonia_vecindad`, hash completo y grupo en `version_modelo` | |
+| L7 | Gobierno de activar (migración `0009`): cierra el SC-004 | D28 |
+| L8 | `pasos` en la API de riesgo y `predecir` por grupo (migración `0010`) | D29 |
+| L1 | Importación de CSV con hash por archivo y `GET /v1/lotes` | |
+
+### Cambios respecto al plan aprobado
+
+- Tres migraciones (`0008`, `0009`, `0010`) en vez de una, y ninguna es la `0007` (ya existía): una por capa para no romper `pipeline.activar` ni la API entre capas.
+- CSV sin `python-multipart`: se recibe como cuerpo `text/csv`. El endpoint se llama `importar-csv`.
+- La prueba se mueve solo en su final (D23): entrenamiento, validación y D21 no cambian.
+- `PASOS_MUESTRA` pasó de 3 a 2 y la rejilla de HGB se acorta en los grupos de varios pasos (decisión del cliente, 2026-11-03).
+- No hay `version_modelo.id_corrida`: la corrida de `predecir` guarda en `resultado.versiones` el juego que se activa junto.
+
+### Fuera de alcance (siguen abiertos)
+
+- Pantallas del front: selector de horizonte, activar un modelo, importar CSV y ver lotes (SC nuevos; el front sigue usando el paso 1).
+- Correr `pipeline.modelos` en todos los grupos y `pipeline.predecir` por grupo contra la base real, y cargar los datos de septiembre: tardan horas (grupos de día) y escriben versiones y predicciones a 70 días.
+- Que un candidato use las variables ampliadas: falta la comparación con y sin ellas en el reporte de cada grupo (D26).
+- `PUT /accidentes/{id}`, cartografía validada, `scripts/prueba_api.sh` contra el stack real (necesita la contraseña de la base real).
+
+### Verificación
+
+`scripts/prueba_riesgo.sh` contra la base de prueba: 348 comprobaciones sin fallas (173 antes del SC-008). `pytest` del pipeline: 337 pasadas (212 antes). `alembic downgrade` y `upgrade` de `0008`, `0009` y `0010` en la base de prueba; las tres aplicadas en la base real, donde siguen activas las versiones 34 y 35.

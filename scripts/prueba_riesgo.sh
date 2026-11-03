@@ -21,6 +21,14 @@ llamar() {  # llamar ESPERADO DESCRIPCION METODO RUTA [JSON]
   if [ "$CODIGO" = "$esperado" ]; then echo "ok    $desc ($CODIGO)"
   else echo "FALLA $desc: esperado $esperado, obtenido $CODIGO"; cat "$TMP"; echo; fallos=$((fallos + 1)); fi
 }
+subir() {  # subir ESPERADO DESCRIPCION ARCHIVO [CONTENT_TYPE] [RUTA]: POST de un archivo crudo (importación CSV)
+  local esperado=$1 desc=$2 archivo=$3 tipo=${4:-text/csv} ruta=${5:-/accidentes/importar-csv?nombre_archivo=prueba.csv}
+  local opts=(-s -o "$TMP" -w '%{http_code}' -X POST "$BASE$ruta" -H "Content-Type: $tipo" --data-binary "@$archivo")
+  [ -n "$TOKEN" ] && opts+=(-H "Authorization: Bearer $TOKEN")
+  CODIGO=$(curl "${opts[@]}")
+  if [ "$CODIGO" = "$esperado" ]; then echo "ok    $desc ($CODIGO)"
+  else echo "FALLA $desc: esperado $esperado, obtenido $CODIGO"; cat "$TMP"; echo; fallos=$((fallos + 1)); fi
+}
 contiene() {  # la última respuesta debe incluir el texto
   if grep -qF -- "$1" "$TMP"; then echo "ok      contiene $1"; else echo "FALLA   falta $1 en:"; cat "$TMP"; echo; fallos=$((fallos + 1)); fi
 }
@@ -156,6 +164,175 @@ llamar 404 "mapa del día sin modelo de día" GET "/riesgo/mapa?granularidad=dia
 llamar 200 "ranking de la semana sí responde" GET "/riesgo/ranking?granularidad=semana"; contiene '"granularidad":"semana"'
 sql "UPDATE version_modelo SET es_activa = false" >/dev/null
 llamar 404 "sin ningún modelo activo, /modelos/activo" GET /modelos/activo; contiene "No hay un modelo activo"
+
+corrida() { sql "SELECT id_corrida FROM corrida_pipeline WHERE parametros->>'etiqueta' = '$1'"; }
+activas_ahora() { sql "SELECT string_agg(version, ',' ORDER BY version) FROM version_modelo WHERE es_activa"; }
+esperar_activas() {  # esperar_activas DESCRIPCION VERSIONES
+  local ahora; ahora=$(activas_ahora)
+  if [ "$ahora" = "$2" ]; then echo "ok      $1: activas $2"; else echo "FALLA   $1: activas '$ahora', esperado '$2'"; fallos=$((fallos + 1)); fi
+}
+
+echo "== SC-008 L7: gobierno de activar (solo ADMIN_DATOS, con motivo y bitácora)"
+C1=$(corrida C1_DIA); C2=$(corrida C2_SEMANA); C3=$(corrida C3_AMBOS); C4=$(corrida C4_FALTA); C5=$(corrida C5_SIN_PRUEBA); C6=$(corrida C6_PANEL)
+C7=$(corrida C7_ERROR); C8=$(corrida C8_HUECO); C9=$(corrida C9_TRASLAPE); C10=$(corrida C10_DIA_2); C11=$(corrida C11_VACIA)
+TOKEN_ADMIN=$(token_de admin@ejemplo.mx); TOKEN_MANDO=$(token_de mando@ejemplo.mx)
+MOTIVO='"motivo":"Nuevo entrenamiento aprobado por el comité"'
+echo "-- 401 sin sesión"
+TOKEN=""
+llamar 401 "GET /modelos sin token" GET /modelos
+llamar 401 "POST /modelos/activar sin token" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"
+llamar 401 "GET /modelos/activaciones sin token" GET /modelos/activaciones
+echo "-- 403 por rol"
+TOKEN=$TOKEN_MANDO
+llamar 403 "MANDO: GET /modelos" GET /modelos
+llamar 403 "MANDO: POST /modelos/activar" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"
+llamar 403 "MANDO: GET /modelos/activaciones" GET /modelos/activaciones
+TOKEN=$TOKEN_ANALISTA
+llamar 200 "ANALISTA: GET /modelos" GET /modelos; contiene '"id_corrida"'; contiene 'dia-prueba'; contiene '"metricas_prueba"'; no_contiene hiperparametros; no_contiene variables_usadas
+llamar 403 "ANALISTA: POST /modelos/activar" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"
+llamar 403 "ANALISTA: GET /modelos/activaciones" GET /modelos/activaciones
+esperar_activas "el rechazo no activó nada" ""
+TOKEN=$TOKEN_ADMIN
+echo "-- validaciones (ADMIN_DATOS): no cambian nada"
+llamar 422 "motivo corto" POST /modelos/activar "{\"id_corrida\":$C1,\"motivo\":\"corto\"}"
+llamar 422 "sin motivo" POST /modelos/activar "{\"id_corrida\":$C1}"
+llamar 422 "campo extra" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO,\"es_activa\":true}"
+llamar 404 "corrida inexistente" POST /modelos/activar "{\"id_corrida\":999999,$MOTIVO}"
+llamar 404 "una corrida que no es de predecir" POST /modelos/activar "{\"id_corrida\":$C6,$MOTIVO}"
+llamar 404 "una corrida con error" POST /modelos/activar "{\"id_corrida\":$C7,$MOTIVO}"
+llamar 409 "falta una versión del juego" POST /modelos/activar "{\"id_corrida\":$C4,$MOTIVO}"; contiene "999999"
+llamar 409 "una versión sin prueba medida" POST /modelos/activar "{\"id_corrida\":$C5,$MOTIVO}"; contiene "prueba"
+llamar 409 "grupos con hueco (1 y 3 a 5)" POST /modelos/activar "{\"id_corrida\":$C8,$MOTIVO}"; contiene "hueco"
+llamar 409 "grupos que se traslapan (1 y 1 a 3)" POST /modelos/activar "{\"id_corrida\":$C9,$MOTIVO}"; contiene "traslapan"
+llamar 409 "juego sin versiones" POST /modelos/activar "{\"id_corrida\":$C11,$MOTIVO}"
+esperar_activas "ninguna validación activó nada" ""
+llamar 200 "sin activaciones todavía" GET /modelos/activaciones; contiene '"activaciones":[]'
+echo "-- activar de verdad"
+llamar 200 "ADMIN_DATOS activa el juego de día" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"; contiene dia-prueba; contiene '"activo":true'
+esperar_activas "juego C1" "dia-prueba"
+llamar 200 "/modelos/activo ya trae el modelo de día" GET /modelos/activo; contiene '"version":"dia-prueba"'
+llamar 200 "GET /modelos marca la corrida activa" GET /modelos; contiene '"activo":true'
+[ "$(sql "SELECT count(*) FROM activacion_modelo WHERE id_corrida = $C1 AND length(motivo) >= 10 AND id_usuario = (SELECT id_usuario FROM usuario WHERE correo = 'admin@ejemplo.mx')")" = 1 ] \
+  && echo "ok      activacion_modelo guarda quién y por qué" || { echo "FALLA   activacion_modelo no guardó la activación"; fallos=$((fallos + 1)); }
+[ "$(sql "SELECT count(*) FROM bitacora_auditoria WHERE accion = 'ACTIVAR_MODELO' AND codigo_respuesta = 200")" = 1 ] \
+  && echo "ok      la bitácora de auditoría anotó ACTIVAR_MODELO" || { echo "FALLA   falta ACTIVAR_MODELO en la bitácora"; fallos=$((fallos + 1)); }
+llamar 409 "activar otra vez el mismo juego" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"; contiene "ya es el modelo activo"
+llamar 200 "activar el juego de día y semana" POST /modelos/activar "{\"id_corrida\":$C3,$MOTIVO}"
+esperar_activas "juego C3" "dia-prueba,semana-prueba"
+llamar 409 "el juego de semana ya está activo" POST /modelos/activar "{\"id_corrida\":$C2,$MOTIVO}"
+llamar 200 "otro juego de día reemplaza al anterior y deja la semana" POST /modelos/activar "{\"id_corrida\":$C10,$MOTIVO}"
+esperar_activas "juego C10" "dia-prueba-2,semana-prueba"
+[ "$(sql "SELECT versiones_previas::text FROM activacion_modelo WHERE id_corrida = $C10")" != "" ] && echo "ok      se guardaron las versiones previas" || { echo "FALLA   sin versiones previas"; fallos=$((fallos + 1)); }
+llamar 200 "volver al juego de día anterior" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"
+esperar_activas "vuelta a C1" "dia-prueba,semana-prueba"
+llamar 200 "GET /modelos/activaciones lista las activaciones, la más reciente primero" GET /modelos/activaciones; veces '"id_activacion"' 4; contiene admin@ejemplo.mx
+[ "$(sql "SELECT count(*) FROM bitacora_auditoria WHERE accion = 'ACTIVAR_MODELO'")" = 4 ] && echo "ok      4 activaciones en la bitácora" || { echo "FALLA   bitácora de activaciones"; fallos=$((fallos + 1)); }
+sql "UPDATE version_modelo SET es_activa = false" >/dev/null
+TOKEN=$TOKEN_ANALISTA
+
+echo "== SC-008 L8: pasos (horizonte) en el riesgo y modelos activos por grupo"
+C12=$(corrida C12_GRUPOS)
+TOKEN=$TOKEN_ADMIN
+llamar 200 "activar el juego de día con dos grupos contiguos (paso 1 y pasos 2 a 7)" POST /modelos/activar "{\"id_corrida\":$C12,$MOTIVO}"; contiene dia-g27; contiene dia-prueba
+esperar_activas "juego C12" "dia-g27,dia-prueba"
+TOKEN=$TOKEN_ANALISTA
+llamar 200 "/modelos/activo trae un modelo por grupo" GET /modelos/activo; veces '"granularidad":"dia"' 2; contiene '"pasos_desde":1'; contiene '"pasos_hasta":1'; contiene '"pasos_desde":2'; contiene '"pasos_hasta":7'
+llamar 200 "ranking sin pasos: el paso 1 de siempre" GET "/riesgo/ranking?granularidad=dia"; contiene '"pasos":1'; contiene '"fecha_objetivo":"2026-02-05"'; veces '"id_colonia"' 6
+llamar 200 "ranking del paso 2" GET "/riesgo/ranking?granularidad=dia&pasos=2"; contiene '"pasos":2'; contiene '"fecha_objetivo":"2026-02-07"'; contiene '"colonia":"Colonia Prueba A"'; contiene '"total":5'; contiene '"score_riesgo":95'
+llamar 200 "ranking del paso 3" GET "/riesgo/ranking?granularidad=dia&pasos=3"; contiene '"fecha_objetivo":"2026-02-08"'
+llamar 200 "ranking del paso 2 con su fecha" GET "/riesgo/ranking?granularidad=dia&pasos=2&fecha_objetivo=2026-02-07"; contiene '"pasos":2'
+llamar 404 "la fecha del paso 3 no es del paso 2" GET "/riesgo/ranking?granularidad=dia&pasos=2&fecha_objetivo=2026-02-08"; contiene "2026-02-07"
+llamar 404 "paso dentro del grupo activo pero sin predicciones" GET "/riesgo/ranking?granularidad=dia&pasos=5"; contiene "5 paso"
+llamar 404 "paso que ningún modelo activo cubre" GET "/riesgo/ranking?granularidad=dia&pasos=8"; contiene "8 paso"
+llamar 422 "pasos = 0" GET "/riesgo/ranking?granularidad=dia&pasos=0"
+llamar 422 "pasos de día más allá de 70" GET "/riesgo/ranking?granularidad=dia&pasos=71"
+llamar 422 "pasos de semana más allá de 10" GET "/riesgo/ranking?granularidad=semana&pasos=11"; contiene "10"
+llamar 422 "pasos no numérico" GET "/riesgo/ranking?granularidad=dia&pasos=dos"
+llamar 200 "mapa del paso 2" GET "/riesgo/mapa?granularidad=dia&pasos=2"; contiene '"pasos":2'; veces '"id_colonia"' 5
+llamar 200 "mapa sin pasos" GET "/riesgo/mapa?granularidad=dia"; contiene '"pasos":1'
+llamar 200 "colonia A en el paso 2" GET "/riesgo/colonias/$A?granularidad=dia&pasos=2"; contiene '"pasos":2'; contiene '"score_riesgo":95'; contiene '"cambio_indice":null'
+llamar 200 "colonia A sin pasos: sube como siempre" GET "/riesgo/colonias/$A?granularidad=dia"; contiene '"pasos":1'; contiene '"cambio_indice":10'
+llamar 404 "colonia sin predicción en ese paso (F)" GET "/riesgo/colonias/$(sql "SELECT id_colonia FROM colonia WHERE nombre_oficial = 'Colonia Prueba F'")?granularidad=dia&pasos=2"
+if sql "INSERT INTO prediccion_riesgo (id_version_modelo, id_colonia, fecha_objetivo, horizonte, pasos, score_riesgo, nivel_prioridad, posicion_ranking, en_top_k)
+        SELECT id_version_modelo, $A, '2026-02-07', 'DIA', 2, 1, 'BAJO', 1, false FROM version_modelo WHERE version = 'dia-g27'" >/dev/null; then
+  echo "FALLA la base aceptó una predicción repetida del mismo paso"; fallos=$((fallos + 1)); else echo "ok    la base rechaza una predicción repetida del mismo paso"; fi
+if sql "INSERT INTO prediccion_riesgo (id_version_modelo, id_colonia, fecha_objetivo, horizonte, pasos, score_riesgo, nivel_prioridad, posicion_ranking, en_top_k)
+        SELECT id_version_modelo, $A, '2026-02-07', 'DIA', 0, 1, 'BAJO', 1, false FROM version_modelo WHERE version = 'dia-g27'" >/dev/null; then
+  echo "FALLA pasos = 0"; fallos=$((fallos + 1)); else echo "ok    la base rechaza pasos = 0"; fi
+no_contiene_hiperparametros() { llamar 200 "/modelos/activo sin hiperparámetros" GET /modelos/activo; no_contiene hiperparametros; no_contiene variables_usadas; }
+no_contiene_hiperparametros
+sql "UPDATE version_modelo SET es_activa = false" >/dev/null
+llamar 404 "sin modelos activos, el ranking del paso 2" GET "/riesgo/ranking?granularidad=dia&pasos=2"
+
+echo "== SC-008 L1: importación de CSV con hash por archivo"
+D=$(mktemp -d)
+CAB="fecha_hecho,tipo_robo,colonia,forma_accion"
+printf '%s\n' "$CAB,calle" \
+  "2026-02-10,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA,Calle Secreta 123" \
+  "2026-02-10,negocio,colonia prueba b,con violencia,Calle Oculta 9" \
+  "2026-02-11,TRANSEUNTE,Colonia Prueba C,CON_VIOLENCIA,Av. Privada 5" \
+  "2026-02-12,VEHICULO,Colonia Prueba D,SIN_VIOLENCIA,Otra Calle 1" > "$D/valido.csv"
+printf '\xef\xbb\xbf%s\r\n%s\r\n' "$CAB" "2026-02-13,DIVERSOS,Colonia Prueba E,SIN_VIOLENCIA" > "$D/bom_crlf.csv"
+printf '%s\n' "$CAB" \
+  "2026-02-14,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA" \
+  "2099-01-01,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA" \
+  "2026-02-14,ROBO_INVENTADO,Colonia Prueba A,SIN_VIOLENCIA" \
+  "2026-02-14,CASA_HABITACION,Colonia Que No Existe,SIN_VIOLENCIA" \
+  "2026-02-14,CASA_HABITACION,Colonia Prueba A,A_MEDIAS" \
+  "14/02/2026,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA" \
+  "2026-02-14,CASA_HABITACION" \
+  "2026-02-15,AUTOPARTES,Colonia Prueba B,SIN_VIOLENCIA" > "$D/mezcla.csv"
+printf '%s\n' "$CAB" "2099-01-01,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA" "2026-02-14,XX,Colonia Prueba A,SIN_VIOLENCIA" > "$D/todo_malo.csv"
+printf '%s\n' "fecha_hecho,tipo_robo,colonia" "2026-02-10,CASA_HABITACION,Colonia Prueba A" > "$D/falta_columna.csv"
+printf '%s\n' "$CAB" > "$D/solo_encabezado.csv"
+python3 -c "print('$CAB'); [print('2026-02-10,CASA_HABITACION,Colonia Prueba A,SIN_VIOLENCIA') for _ in range(30000)]" > "$D/grande.csv"
+lotes() { sql "SELECT count(*) FROM lote_carga WHERE tipo_carga = 'CSV'"; }
+robos_csv() { sql "SELECT count(*) FROM robo_reportado WHERE origen = 'CSV'"; }
+TOKEN=""
+subir 401 "sin sesión" "$D/valido.csv"
+llamar 401 "GET /lotes sin sesión" GET /lotes
+TOKEN=$TOKEN_MANDO
+subir 403 "MANDO no importa" "$D/valido.csv"
+llamar 403 "MANDO no ve los lotes" GET /lotes
+TOKEN=$TOKEN_ANALISTA
+[ "$(lotes)" = 0 ] && echo "ok      sin lotes CSV al empezar" || { echo "FALLA   ya había lotes CSV"; fallos=$((fallos + 1)); }
+echo "-- rechazos del archivo completo: no crean lote ni registros"
+subir 415 "Content-Type distinto de text/csv" "$D/valido.csv" application/json
+subir 413 "archivo de más de 1 MB" "$D/grande.csv"; contiene "1 MB"
+subir 422 "falta una columna" "$D/falta_columna.csv"; contiene forma_accion
+subir 422 "solo encabezado" "$D/solo_encabezado.csv"; contiene "filas de datos"
+subir 422 "ninguna fila válida" "$D/todo_malo.csv"; contiene "fila 1"
+subir 422 "ninguna fila válida, otra vez: el hash no se quemó" "$D/todo_malo.csv"
+[ "$(lotes)" = 0 ] && [ "$(robos_csv)" = 0 ] && echo "ok      nada se guardó" || { echo "FALLA   los rechazos guardaron algo"; fallos=$((fallos + 1)); }
+echo "-- importar"
+subir 201 "archivo válido (4 filas, con columna calle)" "$D/valido.csv" text/csv "/accidentes/importar-csv?nombre_archivo=valido.csv"
+contiene '"insertadas":4'; contiene '"rechazadas":0'; contiene '"leidas":4'; contiene '"id_lote"'; contiene '"columnas_ignoradas":["calle"]'; no_contiene Secreta
+subir 409 "el mismo archivo otra vez" "$D/valido.csv"; contiene "ya se importó"; contiene "lote"
+subir 201 "con BOM y CRLF" "$D/bom_crlf.csv" text/csv "/accidentes/importar-csv?nombre_archivo=bom_crlf.csv"; contiene '"insertadas":1'
+subir 201 "archivo con rechazos por fila" "$D/mezcla.csv" text/csv "/accidentes/importar-csv?nombre_archivo=mezcla.csv"
+contiene '"insertadas":2'; contiene '"rechazadas":6'; contiene '"leidas":8'
+contiene "fecha futura"; contiene "tipo de robo desconocido"; contiene "colonia no encontrada"; contiene "forma de acción"; contiene "fecha inválida"; contiene "incompleta"
+contiene '"fila":2'; contiene '"fila":7'
+[ "$(lotes)" = 3 ] && echo "ok      3 lotes CSV" || { echo "FALLA   lotes CSV: $(lotes)"; fallos=$((fallos + 1)); }
+[ "$(robos_csv)" = 7 ] && echo "ok      7 registros con origen CSV" || { echo "FALLA   registros CSV: $(robos_csv)"; fallos=$((fallos + 1)); }
+[ "$(sql "SELECT count(*) FROM robo_reportado r JOIN lote_carga l USING (id_lote) WHERE r.origen = 'CSV' AND l.tipo_carga = 'CSV' AND r.fila_origen IS NOT NULL AND r.estado_colonia = 'VALIDADA' AND NOT r.requiere_verificacion AND r.forma_accion IS NOT NULL")" = 7 ] \
+  && echo "ok      cada registro con su lote, su fila de origen y su forma de acción" || { echo "FALLA   registros CSV mal formados"; fallos=$((fallos + 1)); }
+[ "$(sql "SELECT registros_leidos || '/' || registros_validos || '/' || registros_excluidos FROM lote_carga WHERE nombre_archivo = 'mezcla.csv'")" = "8/2/6" ] && echo "ok      el lote anota leídas, válidas y excluidas" || { echo "FALLA   conteos del lote"; fallos=$((fallos + 1)); }
+[ "$(sql "SELECT count(*) FROM historial_robo h JOIN robo_reportado r USING (id_robo) WHERE r.origen = 'CSV' AND h.accion = 'CREAR' AND h.id_usuario = (SELECT id_usuario FROM usuario WHERE correo = 'analista@ejemplo.mx')")" = 7 ] \
+  && echo "ok      el historial anotó 7 altas del analista" || { echo "FALLA   historial de la importación"; fallos=$((fallos + 1)); }
+[ "$(sql "SELECT count(*) FROM bitacora_auditoria WHERE accion = 'IMPORTAR_CSV' AND codigo_respuesta = 201")" = 3 ] && echo "ok      la bitácora anotó 3 importaciones" || { echo "FALLA   bitácora de importaciones"; fallos=$((fallos + 1)); }
+echo "-- lo importado se ve y no trae calle"
+llamar 200 "listado de origen CSV" GET "/accidentes?origen=CSV&page_size=50"; contiene '"total":7'; contiene '"origen":"CSV"'; no_contiene Secreta; no_contiene calle
+llamar 200 "GET /lotes (ANALISTA)" GET /lotes; contiene valido; contiene mezcla.csv; contiene bom_crlf; contiene '"registros_validos":2'; contiene analista@ejemplo.mx; no_contiene hash
+TOKEN=$TOKEN_ADMIN; llamar 200 "GET /lotes (ADMIN_DATOS)" GET /lotes; TOKEN=$TOKEN_ANALISTA
+echo "-- una importación marca los modelos como desactualizados"
+sql "UPDATE version_modelo SET es_activa = true WHERE version = 'dia-prueba'" >/dev/null
+reiniciar_entrenamiento; llamar 200 "antes de importar" GET /modelos/activo; contiene '"datos_modificados_desde_entrenamiento":false'
+printf '%s\n' "$CAB" "2026-02-20,MOTOCICLETA,Colonia Prueba A,SIN_VIOLENCIA" > "$D/nuevo.csv"
+subir 201 "importar un archivo nuevo" "$D/nuevo.csv"
+llamar 200 "después de importar" GET /modelos/activo; contiene '"datos_modificados_desde_entrenamiento":true'
+sql "UPDATE version_modelo SET es_activa = false" >/dev/null
+rm -rf "$D"
 
 echo
 [ "$fallos" = 0 ] && echo "TODO OK" || { echo "$fallos FALLAS"; exit 1; }

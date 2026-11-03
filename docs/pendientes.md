@@ -37,7 +37,7 @@ Contenido: [1. Riesgos](#1-riesgos-detectados) · [2. Errores](#2-errores-que-no
 | R15 | ~~Pruebas del pipeline contra la BD real: 3 fallan~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
 | R16 | ~~El hash del dataset no coincide entre módulos~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
 | R17 | ~~La prueba (2026) se mide una vez por versión, no globalmente~~ | ~~Media~~ | **Resuelto el 2026-11-03** (SC-007) |
-| R18 | El universo de colonias usa todo el historial, incluida la prueba | Baja | Razonado; documentado en D8, se corrige en el SC-008 |
+| R18 | El universo de colonias usa todo el historial, incluida la prueba | Baja | Corregido en el SC-008 (L2, D24); falta la verificación contra el stack real con datos de septiembre |
 | R19 | ~~Semilla y hash no quedan en todos los resultados del pipeline~~ | ~~Baja~~ | **Resuelto el 2026-11-03** (SC-007) |
 | R20 | Menores del pipeline (SQL con f-string y permisos resueltos el 2026-11-03; quedan el texto fijo del reporte, el F1 optimista, el frame de `evaluar` y la validación de `config`) | Baja | Parcial |
 
@@ -315,13 +315,14 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 - [x] Autenticación `/auth/login` y `/auth/me` con JWT, roles y permisos; cerrar los `TODO(JWT)` (R1). **Resuelto el 2026-11-02**, ver R1.
 - [x] Límite de intentos de login (5 por minuto, 429) y `bitacora_auditoria` para login (R12). **Resuelto el 2026-11-03.** Siguen pendientes la bitácora de escrituras y el límite de escrituras por usuario de A5.
 - [x] Revocación de tokens, cambio de contraseña y contraseñas de ejemplo por entorno (R13, R14). **Resuelto el 2026-11-03**; queda la cookie `HttpOnly` (límite documentado).
-- [ ] Importación CSV (`POST /accidentes/importaciones`) con validación fila por fila y reporte de insertadas y rechazadas. Falta también `PUT /accidentes/{id}` (solo existe `PATCH`).
+- [x] Importación CSV con validación fila por fila y reporte de insertadas y rechazadas. **Resuelto el 2026-11-03** (SC-008 L1: `POST /v1/accidentes/importar-csv` y `GET /v1/lotes`; sin pantalla en el front todavía).
+- [ ] `PUT /accidentes/{id}` (solo existe `PATCH`).
 - [x] Endpoints de riesgo real que reemplacen los simulados: `/riesgo/ranking`, `/riesgo/mapa`, `/riesgo/colonias/{id}`, `/incidencia/series`, `/modelos/activo`. **Resuelto el 2026-11-03** (SC-005).
 - [x] Crear la vista `v_ranking_activo` en una migración Alembic (R5). **Resuelto el 2026-11-03** (`0006`).
 - [x] Activar un modelo en la base real: las versiones 34 (`DIA`) y 35 (`SEMANA`, ambas `BASELINE_PROMEDIO`) están activas (consultado el 2026-11-02) y el dashboard muestra su ficha.
-- [ ] Control de quién activa un modelo: `pipeline.activar` no tiene autenticación ni bitácora (SC-004); activar cambia lo que ve el mando.
+- [x] Control de quién activa un modelo (SC-004). **Resuelto el 2026-11-03** en el SC-008 L7: `POST /v1/modelos/activar` (solo `ADMIN_DATOS`, con motivo, en `activacion_modelo` y `bitacora_auditoria`); `pipeline_ml` ya no actualiza `es_activa` y `pipeline.activar` se eliminó (migración `0009`).
 - [ ] Un modelo que supere al baseline: ningún candidato cumplió D21, así que los activos son la media móvil.
-- [ ] Ampliar `version_modelo.version_dataset` a 64 caracteres: hoy guarda los primeros 30 del hash; el completo está en `hiperparametros.hash_dataset`.
+- [x] Ampliar `version_modelo.version_dataset` a 64 caracteres. **Resuelto el 2026-11-03** (migración `0008`, SC-008 L6); las versiones 34 y 35 conservan sus 30 caracteres.
 - [ ] Solicitudes de cambio que salen de la comparación con los prototipos ([pruebas.md](pruebas.md)):
   - Macrozonas por colonia.
   - Variación entre periodos y series históricas por colonia.
