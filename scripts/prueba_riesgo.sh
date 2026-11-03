@@ -157,5 +157,70 @@ llamar 200 "ranking de la semana sí responde" GET "/riesgo/ranking?granularidad
 sql "UPDATE version_modelo SET es_activa = false" >/dev/null
 llamar 404 "sin ningún modelo activo, /modelos/activo" GET /modelos/activo; contiene "No hay un modelo activo"
 
+corrida() { sql "SELECT id_corrida FROM corrida_pipeline WHERE parametros->>'etiqueta' = '$1'"; }
+activas_ahora() { sql "SELECT string_agg(version, ',' ORDER BY version) FROM version_modelo WHERE es_activa"; }
+esperar_activas() {  # esperar_activas DESCRIPCION VERSIONES
+  local ahora; ahora=$(activas_ahora)
+  if [ "$ahora" = "$2" ]; then echo "ok      $1: activas $2"; else echo "FALLA   $1: activas '$ahora', esperado '$2'"; fallos=$((fallos + 1)); fi
+}
+
+echo "== SC-008 L7: gobierno de activar (solo ADMIN_DATOS, con motivo y bitácora)"
+C1=$(corrida C1_DIA); C2=$(corrida C2_SEMANA); C3=$(corrida C3_AMBOS); C4=$(corrida C4_FALTA); C5=$(corrida C5_SIN_PRUEBA); C6=$(corrida C6_PANEL)
+C7=$(corrida C7_ERROR); C8=$(corrida C8_HUECO); C9=$(corrida C9_TRASLAPE); C10=$(corrida C10_DIA_2); C11=$(corrida C11_VACIA)
+TOKEN_ADMIN=$(token_de admin@ejemplo.mx); TOKEN_MANDO=$(token_de mando@ejemplo.mx)
+MOTIVO='"motivo":"Nuevo entrenamiento aprobado por el comité"'
+echo "-- 401 sin sesión"
+TOKEN=""
+llamar 401 "GET /modelos sin token" GET /modelos
+llamar 401 "POST /modelos/activar sin token" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"
+llamar 401 "GET /modelos/activaciones sin token" GET /modelos/activaciones
+echo "-- 403 por rol"
+TOKEN=$TOKEN_MANDO
+llamar 403 "MANDO: GET /modelos" GET /modelos
+llamar 403 "MANDO: POST /modelos/activar" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"
+llamar 403 "MANDO: GET /modelos/activaciones" GET /modelos/activaciones
+TOKEN=$TOKEN_ANALISTA
+llamar 200 "ANALISTA: GET /modelos" GET /modelos; contiene '"id_corrida"'; contiene 'dia-prueba'; contiene '"metricas_prueba"'; no_contiene hiperparametros; no_contiene variables_usadas
+llamar 403 "ANALISTA: POST /modelos/activar" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"
+llamar 403 "ANALISTA: GET /modelos/activaciones" GET /modelos/activaciones
+esperar_activas "el rechazo no activó nada" ""
+TOKEN=$TOKEN_ADMIN
+echo "-- validaciones (ADMIN_DATOS): no cambian nada"
+llamar 422 "motivo corto" POST /modelos/activar "{\"id_corrida\":$C1,\"motivo\":\"corto\"}"
+llamar 422 "sin motivo" POST /modelos/activar "{\"id_corrida\":$C1}"
+llamar 422 "campo extra" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO,\"es_activa\":true}"
+llamar 404 "corrida inexistente" POST /modelos/activar "{\"id_corrida\":999999,$MOTIVO}"
+llamar 404 "una corrida que no es de predecir" POST /modelos/activar "{\"id_corrida\":$C6,$MOTIVO}"
+llamar 404 "una corrida con error" POST /modelos/activar "{\"id_corrida\":$C7,$MOTIVO}"
+llamar 409 "falta una versión del juego" POST /modelos/activar "{\"id_corrida\":$C4,$MOTIVO}"; contiene "999999"
+llamar 409 "una versión sin prueba medida" POST /modelos/activar "{\"id_corrida\":$C5,$MOTIVO}"; contiene "prueba"
+llamar 409 "grupos con hueco (1 y 3 a 5)" POST /modelos/activar "{\"id_corrida\":$C8,$MOTIVO}"; contiene "hueco"
+llamar 409 "grupos que se traslapan (1 y 1 a 3)" POST /modelos/activar "{\"id_corrida\":$C9,$MOTIVO}"; contiene "traslapan"
+llamar 409 "juego sin versiones" POST /modelos/activar "{\"id_corrida\":$C11,$MOTIVO}"
+esperar_activas "ninguna validación activó nada" ""
+llamar 200 "sin activaciones todavía" GET /modelos/activaciones; contiene '"activaciones":[]'
+echo "-- activar de verdad"
+llamar 200 "ADMIN_DATOS activa el juego de día" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"; contiene dia-prueba; contiene '"activo":true'
+esperar_activas "juego C1" "dia-prueba"
+llamar 200 "/modelos/activo ya trae el modelo de día" GET /modelos/activo; contiene '"version":"dia-prueba"'
+llamar 200 "GET /modelos marca la corrida activa" GET /modelos; contiene '"activo":true'
+[ "$(sql "SELECT count(*) FROM activacion_modelo WHERE id_corrida = $C1 AND length(motivo) >= 10 AND id_usuario = (SELECT id_usuario FROM usuario WHERE correo = 'admin@ejemplo.mx')")" = 1 ] \
+  && echo "ok      activacion_modelo guarda quién y por qué" || { echo "FALLA   activacion_modelo no guardó la activación"; fallos=$((fallos + 1)); }
+[ "$(sql "SELECT count(*) FROM bitacora_auditoria WHERE accion = 'ACTIVAR_MODELO' AND codigo_respuesta = 200")" = 1 ] \
+  && echo "ok      la bitácora de auditoría anotó ACTIVAR_MODELO" || { echo "FALLA   falta ACTIVAR_MODELO en la bitácora"; fallos=$((fallos + 1)); }
+llamar 409 "activar otra vez el mismo juego" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"; contiene "ya es el modelo activo"
+llamar 200 "activar el juego de día y semana" POST /modelos/activar "{\"id_corrida\":$C3,$MOTIVO}"
+esperar_activas "juego C3" "dia-prueba,semana-prueba"
+llamar 409 "el juego de semana ya está activo" POST /modelos/activar "{\"id_corrida\":$C2,$MOTIVO}"
+llamar 200 "otro juego de día reemplaza al anterior y deja la semana" POST /modelos/activar "{\"id_corrida\":$C10,$MOTIVO}"
+esperar_activas "juego C10" "dia-prueba-2,semana-prueba"
+[ "$(sql "SELECT versiones_previas::text FROM activacion_modelo WHERE id_corrida = $C10")" != "" ] && echo "ok      se guardaron las versiones previas" || { echo "FALLA   sin versiones previas"; fallos=$((fallos + 1)); }
+llamar 200 "volver al juego de día anterior" POST /modelos/activar "{\"id_corrida\":$C1,$MOTIVO}"
+esperar_activas "vuelta a C1" "dia-prueba,semana-prueba"
+llamar 200 "GET /modelos/activaciones lista las activaciones, la más reciente primero" GET /modelos/activaciones; veces '"id_activacion"' 4; contiene admin@ejemplo.mx
+[ "$(sql "SELECT count(*) FROM bitacora_auditoria WHERE accion = 'ACTIVAR_MODELO'")" = 4 ] && echo "ok      4 activaciones en la bitácora" || { echo "FALLA   bitácora de activaciones"; fallos=$((fallos + 1)); }
+sql "UPDATE version_modelo SET es_activa = false" >/dev/null
+TOKEN=$TOKEN_ANALISTA
+
 echo
 [ "$fallos" = 0 ] && echo "TODO OK" || { echo "$fallos FALLAS"; exit 1; }

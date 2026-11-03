@@ -252,6 +252,59 @@ class ModelosActivosSalida(BaseModel):
     modelos: list[ModeloActivoSalida]
 
 
+class ActivarEntrada(Entrada):
+    """Activar el juego de versiones de una corrida de `predecir` (SC-008 L7): ADMIN_DATOS, con motivo."""
+    id_corrida: int = Field(gt=0)
+    motivo: str = Field(min_length=10, max_length=500, description="Por qué se activa (mínimo 10 caracteres)")
+
+    @field_validator("motivo")
+    @classmethod
+    def _motivo_con_texto(cls, v: str) -> str:
+        if len(v.strip()) < 10:
+            raise ValueError("el motivo debe tener al menos 10 caracteres.")
+        return v.strip()
+
+
+class VersionJuego(BaseModel):
+    id_version_modelo: int
+    granularidad: GranularidadRiesgo
+    modelo: str
+    version: str
+    horizonte_min: int | None
+    horizonte_max: int | None
+    entrenado_en: datetime
+    fecha_corte_datos: date | None
+    es_activa: bool
+    metricas_prueba: dict[str, Any] | None
+
+
+class JuegoSalida(BaseModel):
+    id_corrida: int
+    corrida_en: datetime
+    corte: date | None
+    activo: bool  # todas sus versiones están activas
+    versiones_faltantes: list[int]
+    versiones: list[VersionJuego]
+
+
+class JuegosSalida(BaseModel):
+    juegos: list[JuegoSalida]
+
+
+class ActivacionSalida(BaseModel):
+    id_activacion: int
+    id_corrida: int
+    activada_en: datetime
+    correo: str
+    motivo: str
+    versiones_activadas: list[dict[str, Any]]
+    versiones_previas: list[dict[str, Any]]
+
+
+class ActivacionesSalida(BaseModel):
+    activaciones: list[ActivacionSalida]
+
+
 class LoginEntrada(Entrada):
     correo: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)

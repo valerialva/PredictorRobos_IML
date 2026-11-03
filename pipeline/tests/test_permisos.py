@@ -21,11 +21,26 @@ def test_pipeline_ml_no_puede_reescribir_las_metricas_de_una_version(conexion) -
     _debe_fallar_por_permiso(conexion, "DELETE FROM version_modelo")
 
 
-def test_pipeline_ml_si_puede_activar_una_version(conexion) -> None:
+def test_pipeline_ml_ya_no_puede_activar_una_version(conexion) -> None:
+    """SC-008 L7 (migración 0009, cierra SC-004): activar una versión es de la API (ADMIN_DATOS, con motivo y bitácora), no del pipeline (D9)."""
     id_version, _ = pr.registrar_version(conexion, fila_de_version("dia-permisos-2"))
-    conexion.execute(text("UPDATE version_modelo SET es_activa = false WHERE es_activa AND granularidad = 'DIA'"))
-    conexion.execute(text("UPDATE version_modelo SET es_activa = true WHERE id_version_modelo = :i"), {"i": id_version})
-    assert conexion.execute(text("SELECT es_activa FROM version_modelo WHERE id_version_modelo = :i"), {"i": id_version}).scalar() is True
+    _debe_fallar_por_permiso(conexion, f"UPDATE version_modelo SET es_activa = true WHERE id_version_modelo = {id_version}")
+    _debe_fallar_por_permiso(conexion, "UPDATE version_modelo SET es_activa = false WHERE es_activa")
+
+
+def test_el_comando_pipeline_activar_ya_no_existe() -> None:
+    with pytest.raises(ImportError):
+        from pipeline import activar  # noqa: F401
+
+
+def test_pipeline_ml_no_puede_leer_la_activacion_ni_la_bitacora(conexion) -> None:
+    _debe_fallar_por_permiso(conexion, "SELECT * FROM activacion_modelo")
+    _debe_fallar_por_permiso(conexion, "INSERT INTO activacion_modelo (id_corrida, id_usuario, motivo, versiones_activadas, versiones_previas) VALUES (1, 1, 'x', '[]', '[]')")
+
+
+def test_el_resumen_de_la_corrida_de_predecir_lista_las_versiones_que_se_pueden_activar() -> None:
+    r = {"id_version_modelo": 7, "version": "dia-x", "nombre_algoritmo": "BASELINE_PROMEDIO", "creada": True, "filas": 10, "hash_dataset": "h" * 64}
+    assert pr.resumen_corrida(r) == {"versiones": [7], "version": "dia-x", "nombre_algoritmo": "BASELINE_PROMEDIO", "creada": True, "filas": 10}
 
 
 @pytest.mark.parametrize("llave", ["recall_at_k) VALUES (1); DROP TABLE version_modelo; --", "id_version_modelo", "es_activa", "registrada_en"])

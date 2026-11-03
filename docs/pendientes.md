@@ -319,7 +319,7 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 - [x] Endpoints de riesgo real que reemplacen los simulados: `/riesgo/ranking`, `/riesgo/mapa`, `/riesgo/colonias/{id}`, `/incidencia/series`, `/modelos/activo`. **Resuelto el 2026-11-03** (SC-005).
 - [x] Crear la vista `v_ranking_activo` en una migración Alembic (R5). **Resuelto el 2026-11-03** (`0006`).
 - [x] Activar un modelo en la base real: las versiones 34 (`DIA`) y 35 (`SEMANA`, ambas `BASELINE_PROMEDIO`) están activas (consultado el 2026-11-02) y el dashboard muestra su ficha.
-- [ ] Control de quién activa un modelo: `pipeline.activar` no tiene autenticación ni bitácora (SC-004); activar cambia lo que ve el mando.
+- [x] Control de quién activa un modelo (SC-004). **Resuelto el 2026-11-03** en el SC-008 L7: `POST /v1/modelos/activar` (solo `ADMIN_DATOS`, con motivo, en `activacion_modelo` y `bitacora_auditoria`); `pipeline_ml` ya no actualiza `es_activa` y `pipeline.activar` se eliminó (migración `0009`).
 - [ ] Un modelo que supere al baseline: ningún candidato cumplió D21, así que los activos son la media móvil.
 - [x] Ampliar `version_modelo.version_dataset` a 64 caracteres. **Resuelto el 2026-11-03** (migración `0008`, SC-008 L6); las versiones 34 y 35 conservan sus 30 caracteres.
 - [ ] Solicitudes de cambio que salen de la comparación con los prototipos ([pruebas.md](pruebas.md)):

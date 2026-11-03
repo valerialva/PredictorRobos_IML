@@ -57,3 +57,30 @@ FROM generate_series(1, 40) AS n;
 INSERT INTO robo_reportado (id_tipo_robo, id_colonia, fecha_hecho, forma_accion, estado_colonia, origen)
 SELECT (SELECT id_tipo_robo FROM tipo_robo ORDER BY id_tipo_robo LIMIT 1), c.id_colonia, '2020-01-02', 'SIN_VIOLENCIA', 'VALIDADA', 'ENCUESTA'
 FROM colonia c WHERE c.nombre_oficial LIKE 'Colonia Relleno %';
+
+-- SC-008 L7 (gobierno de activar): versiones de más y corridas de `predecir` para probar POST /modelos/activar. Ninguna está activa.
+INSERT INTO version_modelo (nombre_algoritmo, version, version_dataset, variables_usadas, hiperparametros, periodo_eval_inicio, periodo_eval_fin,
+                            k_evaluacion, fecha_corte_datos, metricas_validacion, metricas_prueba, granularidad, horizonte_min, horizonte_max)
+SELECT 'BASELINE_PROMEDIO', v.version, 'hashdeprueba', '["rezago_1"]', '{"parametros": {}}', '2026-01-01', '2026-01-31', 20, '2026-01-31', '{}',
+       CASE WHEN v.version = 'dia-sin-prueba' THEN NULL ELSE '{"modelo": "MEDIA_MOVIL", "resultados": {"MEDIA_MOVIL": {"resumen": {"recall_at_20": 0.115}}}}'::jsonb END,
+       'DIA', v.hmin, v.hmax
+FROM (VALUES ('dia-prueba-2', NULL::smallint, NULL::smallint), ('dia-sin-prueba', NULL, NULL), ('dia-g1', 1, 1), ('dia-g13', 1, 3), ('dia-g35', 3, 5)) AS v(version, hmin, hmax);
+
+-- Una corrida por caso. `parametros.etiqueta` la identifica en el script; `resultado.versiones` son las versiones que creó.
+INSERT INTO corrida_pipeline (modulo, granularidad, parametros, resultado, estado, error, corte)
+SELECT e.modulo, NULL, jsonb_build_object('etiqueta', e.etiqueta),
+       jsonb_build_object('versiones', (SELECT coalesce(jsonb_agg(id_version_modelo ORDER BY id_version_modelo), '[]') FROM version_modelo WHERE version = ANY(e.nombres)) || e.extra),
+       e.estado, CASE WHEN e.estado = 'ERROR' THEN 'ValueError: prueba' END, '2026-01-31'
+FROM (VALUES
+  ('C1_DIA',        'PREDECIR', 'OK',    ARRAY['dia-prueba'],                    '[]'::jsonb),
+  ('C2_SEMANA',     'PREDECIR', 'OK',    ARRAY['semana-prueba'],                 '[]'),
+  ('C3_AMBOS',      'PREDECIR', 'OK',    ARRAY['dia-prueba', 'semana-prueba'],   '[]'),
+  ('C4_FALTA',      'PREDECIR', 'OK',    ARRAY['dia-prueba'],                    '[999999]'),
+  ('C5_SIN_PRUEBA', 'PREDECIR', 'OK',    ARRAY['dia-sin-prueba'],                '[]'),
+  ('C6_PANEL',      'PANEL',    'OK',    ARRAY['dia-prueba'],                    '[]'),
+  ('C7_ERROR',      'PREDECIR', 'ERROR', ARRAY['dia-prueba'],                    '[]'),
+  ('C8_HUECO',      'PREDECIR', 'OK',    ARRAY['dia-g1', 'dia-g35'],             '[]'),
+  ('C9_TRASLAPE',   'PREDECIR', 'OK',    ARRAY['dia-g1', 'dia-g13'],             '[]'),
+  ('C10_DIA_2',     'PREDECIR', 'OK',    ARRAY['dia-prueba-2'],                  '[]'),
+  ('C11_VACIA',     'PREDECIR', 'OK',    ARRAY[]::text[],                        '[]')
+) AS e(etiqueta, modulo, estado, nombres, extra);

@@ -84,7 +84,7 @@ docker compose run --rm pipeline python -m pipeline.diagnostico                #
 docker compose run --rm pipeline python -m pipeline.reporte                    # 2. baselines en validación -> docs/ml/reporte_baseline.md
 docker compose run --rm pipeline python -m pipeline.modelos                    # 3. rejilla de candidatos en validación -> docs/ml/reporte_modelos.md y artefactos/oficial_<granularidad>.json
 docker compose run --rm pipeline python -m pipeline.predecir                   # 4. reentrena el oficial, mide la prueba una vez, registra la versión (inactiva) y las predicciones -> docs/ml/reporte_final.md
-docker compose run --rm pipeline python -m pipeline.activar --version <id>     # 5. activa esa versión (solo las de su horizonte; SC-004: sin autenticación)
+# 5. activar ya no es del pipeline (SC-008 L7): POST /api/v1/modelos/activar {id_corrida, motivo} (solo ADMIN_DATOS); GET /api/v1/modelos lista los juegos
 ```
 
 `predecir` sin `--modelo` lee `artefactos/oficial_<granularidad>.json`, que escribe `pipeline.modelos`: corre el paso 3 antes. `evaluar --granularidad` imprime las métricas de baselines en validación sin escribir nada.

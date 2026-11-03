@@ -8,7 +8,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 |---|---|---|---|
 | SC-001 | Marca «requiere verificación» en accidentes | 2026-11-02 | Verificada (2026-11-02) |
 | SC-002 | Un accidente eliminado no se modifica; no se restaura con colonia o tipo inactivos (RN4) | 2026-11-02 | Verificada (2026-11-02) |
-| SC-004 | Activar una versión de modelo sin autenticación ni bitácora | 2026-11-02 | Registrada |
+| SC-004 | Activar una versión de modelo sin autenticación ni bitácora | 2026-11-02 | Implementada en el SC-008 L7 (2026-11-03); pendiente de verificar con el stack real completo |
 | SC-005 | El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo, no datos simulados | 2026-11-03 | Verificada con la base de prueba (2026-11-03) |
 | SC-007 | Saneamiento: arranque, seguridad de la API, aislamiento y reproducibilidad del pipeline (R9, R10, R12–R17, R19, R20) | 2026-11-03 | Verificada contra el stack real (2026-11-03) |
 | SC-008 | Reentrenar con los horizontes nuevos y los datos de septiembre; corregir el universo de colonias (R18) | 2026-11-03 | Registrada |

@@ -1,8 +1,8 @@
 """Predicciones: índice de riesgo 0 a 100, niveles, registro de la versión del modelo y escritura en prediccion_riesgo (D22).
 
 Recibe `granularidad` (dia | semana ISO; config.GRANULARIDADES). Lee solo de v_accidentes_activos y escribe solo en
-version_modelo y prediccion_riesgo (rol pipeline_ml). La versión queda con es_activa en falso: se activa con `pipeline.activar`.
-Uso: docker compose run --rm pipeline python -m pipeline.predecir --granularidad dia
+version_modelo y prediccion_riesgo (rol pipeline_ml). La versión queda con es_activa en falso: la activa un ADMIN_DATOS por la API (SC-008 L7).
+Uso: docker compose run --rm pipeline python -m pipeline.predecir --granularidad dia  (se activa con POST /v1/modelos/activar)
 """
 import argparse
 import hashlib
@@ -230,6 +230,11 @@ def ejecutar(conexion: Connection, panel: pd.DataFrame, granularidad: str, ofici
     return {"id_version_modelo": id_version, "version": version, "nombre_algoritmo": algoritmo, "creada": creada, "filas": len(tabla), "hash_dataset": hash_dataset}
 
 
+def resumen_corrida(r: dict) -> dict:
+    """Lo que `corrida_pipeline.resultado` guarda de una corrida de `predecir`: `versiones` son las que `POST /v1/modelos/activar` activa juntas."""
+    return {"versiones": [r["id_version_modelo"]], **{k: r[k] for k in ("version", "nombre_algoritmo", "creada", "filas")}}
+
+
 def main() -> None:
     from . import reporte  # reporte usa `elegir_modelo` de modelos: se importa aquí para no mezclar las dependencias al cargar el módulo
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -254,7 +259,7 @@ def main() -> None:
                 r = ejecutar(conexion, etiquetar(panel, g), g, oficial, rep["corte"], config.ARTEFACTOS, decidido)
                 version = leer_version(conexion, r["nombre_algoritmo"], r["version"])
             c.update(hash_dataset=r["hash_dataset"], hash_algoritmo=HASH_ALGORITMO, corte=rep["corte"],
-                     resultado={k: r[k] for k in ("id_version_modelo", "version", "nombre_algoritmo", "creada", "filas")})
+                     resultado=resumen_corrida(r))
         secciones[g] = reporte.seccion_final(g, version, rep["excluidos_sin_colonia"], rep["registros_leidos"])
         print(f"{g}: {oficial['modelo']} -> versión {r['version']} (id {r['id_version_modelo']}, {'nueva' if r['creada'] else 'reutilizada'}); "
               f"{r['filas']} predicciones; es_activa en falso", flush=True)

@@ -110,3 +110,23 @@ Ningún candidato cumple D21: el baseline sigue como oficial en ese grupo. Degra
 | `python -m pipeline.panel --granularidad dia` (real) | fila 1 de `corrida_pipeline`: `PANEL`, `DIA`, `OK`, hash `6a6e28af6d82`, `hash_algoritmo` 2, semilla 42, corte 2026-08-31, 39,874 registros en el panel |
 
 **Observación:** la base real sigue con datos hasta 2026-08-31 (el corte automático); aún no están cargados los de septiembre que menciona el SC-008.
+
+## L7 · Gobierno de activar (SC-004, D28) · migración 0009
+
+**Comandos:** `scripts/prueba_riesgo.sh` (base de prueba; ahora con la sección «SC-008 L7») y `docker compose run --rm pipeline python -m pytest tests/test_permisos.py -q`.
+
+| | Resultado |
+|---|---|
+| Antes (rojo) | `scripts/prueba_riesgo.sh`: `49 FALLAS`, 181 correctas (`/modelos`, `/modelos/activar` y `/modelos/activaciones` respondían 404). `pytest tests/test_permisos.py`: `4 failed` (pipeline_ml podía activar, `pipeline.activar` existía, sin `activacion_modelo`, sin `resumen_corrida`). |
+| Después (verde) | `scripts/prueba_riesgo.sh`: `TODO OK`, 230 correctas (173 de antes + 57 nuevas); `pytest` del pipeline `321 passed`. |
+
+**Cambios:**
+- `0009`: tabla `activacion_modelo` (corrida, usuario, motivo de al menos 10 caracteres, versiones activadas y previas); el índice único de activa pasa a `(granularidad, grupo de horizonte)`; `pipeline_ml` pierde `UPDATE (es_activa)`. `downgrade` completo (probado). Se elimina `pipeline/pipeline/activar.py` y `tests/test_activar.py` (su cobertura pasa a la API).
+- API (`api/app/routers/modelos.py`): `GET /v1/modelos` (`ANALISTA` y `ADMIN_DATOS`: juegos con versiones y métricas, sin hiperparámetros), `POST /v1/modelos/activar` (`ADMIN_DATOS`) y `GET /v1/modelos/activaciones` (`ADMIN_DATOS`).
+- `predecir` anota `resultado.versiones` en su corrida (`resumen_corrida`); los datos de prueba (`scripts/datos_prueba_riesgo.sql`) traen once corridas y cinco versiones de más para los casos.
+
+**Casos que cubre el script (todos sin cambiar lo activo, salvo los que activan):** 401 sin sesión; 403 para `MANDO` y `ANALISTA` en activar y en activaciones; 422 con motivo corto, sin motivo o campo extra; 404 con corrida inexistente, que no es de `predecir` o con error; 409 con versión faltante (nombra la 999999), versión sin prueba medida, grupos con hueco, grupos que se traslapan, juego sin versiones, juego ya activo; activar el juego de día; activar día y semana; otro juego de día reemplaza al anterior y deja la semana; volver al anterior. Después de cuatro activaciones: `activacion_modelo` guarda quién y por qué, las versiones previas, y la bitácora tiene cuatro `ACTIVAR_MODELO`.
+
+**Contra el stack real:** `0009` aplicada en la base real; las versiones 34 (DIA) y 35 (SEMANA) siguen activas; `has_column_privilege('pipeline_ml', 'version_modelo', 'es_activa', 'UPDATE')` da `f`; el índice quedó `(granularidad, COALESCE(horizonte_min, 1)) WHERE es_activa`; `activacion_modelo` está vacía; `GET /api/v1/modelos` sin token por nginx da 401.
+
+**Límites:** no se ejecutó una activación en la base real (cambiaría lo que ve el mando) ni `scripts/prueba_api.sh` (necesita la contraseña de los usuarios de la base real, que no está en esta sesión). Las pruebas de activación con grupos contiguos válidos esperan a L8, que es cuando las predicciones por paso permiten activar varios grupos de una granularidad.
