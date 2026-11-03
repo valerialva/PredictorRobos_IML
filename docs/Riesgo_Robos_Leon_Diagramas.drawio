@@ -1,0 +1,78 @@
+<mxfile host="app.diagrams.net"><diagram id="d0" name="A1 Contexto"><mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" page="1" pageWidth="1654" pageHeight="1169"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="n3" value="Riesgo Robos en León
+(web + API + BD + pipeline ML)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;fontSize=16;" vertex="1" parent="1"><mxGeometry x="520" y="300" width="320" height="120" as="geometry"/></mxCell><mxCell id="n4" value="Mando" style="shape=mxgraph.flowchart.terminator;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="100" y="100" width="180" height="70" as="geometry"/></mxCell><mxCell id="e5" value="consulta riesgo" style="endArrow=classic;html=1;" edge="1" parent="1" source="n4" target="n3"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="n6" value="Analista" style="shape=mxgraph.flowchart.terminator;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="100" y="300" width="180" height="70" as="geometry"/></mxCell><mxCell id="e7" value="captura/edita accidentes" style="endArrow=classic;html=1;" edge="1" parent="1" source="n6" target="n3"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="n8" value="Admin de datos" style="shape=mxgraph.flowchart.terminator;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="100" y="500" width="180" height="70" as="geometry"/></mxCell><mxCell id="e9" value="elimina, restaura, activa modelo, importa CSV" style="endArrow=classic;html=1;" edge="1" parent="1" source="n8" target="n3"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="n10" value="Fiscalía (CSV)" style="shape=mxgraph.flowchart.terminator;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="1100" y="300" width="180" height="70" as="geometry"/></mxCell><mxCell id="e11" value="datos históricos" style="endArrow=classic;html=1;" edge="1" parent="1" source="n10" target="n3"><mxGeometry relative="1" as="geometry"/></mxCell></root></mxGraphModel></diagram><diagram id="d1" name="A2 DAR (flujo de datos)"><mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" page="1" pageWidth="1654" pageHeight="1169"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="n3" value="Fiscalía" style="shape=mxgraph.flowchart.terminator;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="40" y="60" width="160" height="60" as="geometry"/></mxCell><mxCell id="n4" value="Analista / Admin" style="shape=mxgraph.flowchart.terminator;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="40" y="260" width="160" height="60" as="geometry"/></mxCell><mxCell id="n5" value="Mando" style="shape=mxgraph.flowchart.terminator;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1"><mxGeometry x="40" y="460" width="160" height="60" as="geometry"/></mxCell><mxCell id="n6" value="ETL (api/app/etl)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="300" y="60" width="170" height="60" as="geometry"/></mxCell><mxCell id="n7" value="API FastAPI /v1
+(JWT, roles)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="300" y="260" width="170" height="80" as="geometry"/></mxCell><mxCell id="n8" value="Front estático (nginx)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="300" y="460" width="170" height="60" as="geometry"/></mxCell><mxCell id="n9" value="Pipeline ML por lotes
+(rol pipeline_ml)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1"><mxGeometry x="800" y="260" width="190" height="80" as="geometry"/></mxCell><mxCell id="n10" value="robo_reportado
+historial_robo
+lote_carga" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="560" y="40" width="170" height="100" as="geometry"/></mxCell><mxCell id="n11" value="v_accidentes_activos" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="560" y="200" width="170" height="60" as="geometry"/></mxCell><mxCell id="n12" value="version_modelo
+prediccion_riesgo
+corrida_pipeline" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="800" y="440" width="190" height="100" as="geometry"/></mxCell><mxCell id="n13" value="v_ranking_activo
+(solo es_activa)" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="560" y="460" width="170" height="60" as="geometry"/></mxCell><mxCell id="n14" value="bitacora_auditoria
+activacion_modelo" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1"><mxGeometry x="1060" y="100" width="170" height="80" as="geometry"/></mxCell><mxCell id="e15" value="20XX.csv" style="endArrow=classic;html=1;" edge="1" parent="1" source="n3" target="n6"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e16" value="inserta, sin calle" style="endArrow=classic;html=1;" edge="1" parent="1" source="n6" target="n10"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e17" value="alta/edición/baja lógica" style="endArrow=classic;html=1;" edge="1" parent="1" source="n4" target="n7"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e18" value="escribe + historial" style="endArrow=classic;html=1;" edge="1" parent="1" source="n7" target="n10"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e19" value="" style="endArrow=classic;html=1;" edge="1" parent="1" source="n10" target="n11"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e20" value="lee" style="endArrow=classic;html=1;" edge="1" parent="1" source="n11" target="n9"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e21" value="INSERT predicciones" style="endArrow=classic;html=1;" edge="1" parent="1" source="n9" target="n12"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e22" value="" style="endArrow=classic;html=1;" edge="1" parent="1" source="n12" target="n13"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e23" value="lee riesgo" style="endArrow=classic;html=1;" edge="1" parent="1" source="n13" target="n7"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e24" value="JSON" style="endArrow=classic;html=1;" edge="1" parent="1" source="n7" target="n8"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e25" value="mapa, ranking" style="endArrow=classic;html=1;" edge="1" parent="1" source="n8" target="n5"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e26" value="auditoría, activar" style="endArrow=classic;html=1;" edge="1" parent="1" source="n7" target="n14"><mxGeometry relative="1" as="geometry"/></mxCell></root></mxGraphModel></diagram><diagram id="d2" name="A3 DER (migraciones 0001-0010)"><mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" page="1" pageWidth="1654" pageHeight="1169"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="n3" value="rol
+PK id_rol
+nombre (3 roles)
+descripcion" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="40" y="40" width="230" height="94" as="geometry"/></mxCell><mxCell id="n4" value="usuario
+PK id_usuario
+FK id_rol
+correo
+nombre_completo
+hash_password
+activo" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="40" y="200" width="230" height="148" as="geometry"/></mxCell><mxCell id="n5" value="bitacora_auditoria
+PK id_bitacora
+FK id_usuario (NULL login fallido)
+accion, endpoint, ip_origen
+ocurrido_en" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="40" y="420" width="230" height="112" as="geometry"/></mxCell><mxCell id="n6" value="colonia
+PK id_colonia
+nombre_oficial
+nombre_normalizado
+latitud, longitud
+clave_cartografica
+cartografia_validada
+activa" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="340" y="40" width="230" height="166" as="geometry"/></mxCell><mxCell id="n7" value="colonia_alias
+PK id_alias
+FK id_colonia
+alias_normalizado
+origen" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="340" y="260" width="230" height="112" as="geometry"/></mxCell><mxCell id="n8" value="tipo_robo
+PK id_tipo_robo
+clave (7)
+nombre
+activo" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="340" y="420" width="230" height="112" as="geometry"/></mxCell><mxCell id="n9" value="lote_carga
+PK id_lote
+FK id_usuario
+tipo_carga, nombre_archivo
+hash_archivo (UNIQUE)
+registros leidos/validos/excluidos
+estado, fecha_corte" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="640" y="40" width="230" height="148" as="geometry"/></mxCell><mxCell id="n10" value="robo_reportado
+PK id_robo
+fecha_hecho (sin hora)
+FK id_tipo_robo
+FK id_colonia (NULL=SIN_COLONIA)
+FK id_lote (NULL=ENCUESTA)
+forma_accion, origen
+eliminado, requiere_verificacion" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="640" y="230" width="230" height="166" as="geometry"/></mxCell><mxCell id="n11" value="historial_robo
+PK id_historial
+FK id_robo
+FK id_usuario
+accion, motivo
+valores_anteriores/nuevos JSONB" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="640" y="470" width="230" height="130" as="geometry"/></mxCell><mxCell id="n12" value="corrida_pipeline
+PK id_corrida
+modulo, granularidad, grupo_horizonte
+hash_dataset, semilla, corte
+estado, resultado JSONB" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="960" y="40" width="230" height="112" as="geometry"/></mxCell><mxCell id="n13" value="version_modelo
+PK id_version_modelo
+nombre_algoritmo, version
+granularidad, horizonte_min/max
+fecha_corte_datos, entrenado_en
+metricas_validacion/prueba
+supera_baseline
+es_activa (única por horizonte)" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="960" y="230" width="230" height="166" as="geometry"/></mxCell><mxCell id="n14" value="prediccion_riesgo
+PK id_prediccion
+FK id_version_modelo
+FK id_colonia
+fecha_objetivo, horizonte, pasos
+score_riesgo, puntaje
+nivel_prioridad" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="960" y="450" width="230" height="148" as="geometry"/></mxCell><mxCell id="n15" value="activacion_modelo
+PK id_activacion
+FK id_corrida
+FK id_usuario
+motivo (&gt;=10)
+versiones_activadas/previas JSONB" style="shape=table;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fillColor=#f5f5f5;strokeColor=#666666;fontSize=11;" vertex="1" parent="1"><mxGeometry x="1260" y="40" width="230" height="130" as="geometry"/></mxCell><mxCell id="e16" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n4" target="n3"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e17" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n5" target="n4"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e18" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n7" target="n6"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e19" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n9" target="n4"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e20" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n10" target="n8"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e21" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n10" target="n6"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e22" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n10" target="n9"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e23" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n11" target="n10"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e24" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n11" target="n4"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e25" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n14" target="n13"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e26" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n14" target="n6"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e27" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n15" target="n12"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e28" value="N:1" style="endArrow=ERmany;startArrow=ERone;html=1;" edge="1" parent="1" source="n15" target="n4"><mxGeometry relative="1" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>
