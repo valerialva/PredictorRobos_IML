@@ -146,9 +146,9 @@ class HistorialSalida(Salida):
 
 
 # ---------- Riesgo del modelo activo (SC-005) ----------
-HorizonteRiesgo = Literal["DIA", "SEMANA"]
+GranularidadRiesgo = Literal["dia", "semana"]  # la base guarda DIA y SEMANA
 TendenciaRiesgo = Literal["SUBE", "BAJA", "IGUAL"]
-GranularidadSerie = Literal["DIA", "SEMANA", "MES"]
+GranularidadSerie = Literal["dia", "semana", "mes"]
 
 
 class VariableInfluyente(BaseModel):
@@ -171,7 +171,7 @@ class ColoniaRiesgo(BaseModel):
 
 
 class RankingSalida(BaseModel):
-    horizonte: HorizonteRiesgo
+    granularidad: GranularidadRiesgo
     fecha_objetivo: date
     modelo: str
     version: str
@@ -189,7 +189,7 @@ class PuntoMapa(BaseModel):
 
 
 class MapaSalida(BaseModel):
-    horizonte: HorizonteRiesgo
+    granularidad: GranularidadRiesgo
     fecha_objetivo: date
     modelo: str
     version: str
@@ -197,7 +197,7 @@ class MapaSalida(BaseModel):
 
 
 class ColoniaRiesgoDetalle(ColoniaRiesgo):
-    horizonte: HorizonteRiesgo
+    granularidad: GranularidadRiesgo
     fecha_objetivo: date
     total_colonias: int
     cambio_indice: int | None  # contra la predicción anterior de la colonia; None si no hay anterior
@@ -222,7 +222,7 @@ class SerieSalida(BaseModel):
 
 
 class ModeloActivoSalida(BaseModel):
-    horizonte: HorizonteRiesgo
+    granularidad: GranularidadRiesgo
     modelo: str
     version: str
     entrenado_en: datetime
