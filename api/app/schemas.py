@@ -186,6 +186,7 @@ class ColoniaRiesgo(BaseModel):
 
 class RankingSalida(BaseModel):
     granularidad: GranularidadRiesgo
+    pasos: int = 1  # periodos entre el último dato y el periodo predicho
     fecha_objetivo: date
     modelo: str
     version: str
@@ -204,6 +205,7 @@ class PuntoMapa(BaseModel):
 
 class MapaSalida(BaseModel):
     granularidad: GranularidadRiesgo
+    pasos: int = 1
     fecha_objetivo: date
     modelo: str
     version: str
@@ -212,6 +214,7 @@ class MapaSalida(BaseModel):
 
 class ColoniaRiesgoDetalle(ColoniaRiesgo):
     granularidad: GranularidadRiesgo
+    pasos: int = 1
     fecha_objetivo: date
     total_colonias: int
     cambio_indice: int | None  # contra la predicción anterior de la colonia; None si no hay anterior
@@ -237,6 +240,8 @@ class SerieSalida(BaseModel):
 
 class ModeloActivoSalida(BaseModel):
     granularidad: GranularidadRiesgo
+    pasos_desde: int = 1  # grupo de horizonte del modelo (un modelo directo por grupo, D25)
+    pasos_hasta: int = 1
     modelo: str
     version: str
     entrenado_en: datetime

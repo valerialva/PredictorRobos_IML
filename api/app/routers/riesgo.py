@@ -20,6 +20,8 @@ from ..schemas import (
 router = APIRouter(dependencies=[Depends(usuario_actual)])
 Sesion = Annotated[Session, Depends(get_db)]
 GranularidadParam = Annotated[GranularidadRiesgo, Query(description="Granularidad del modelo activo: dia o semana")]
+PasosParam = Annotated[int, Query(ge=1, description="Horizonte: periodos entre el último dato y el periodo predicho (1 a 70 en día, 1 a 10 en semana)")]
+MAX_PASOS = {"dia": 70, "semana": 10}  # 70 días = 10 semanas (D25)
 FechaParam = Annotated[date | None, Query(description="Por defecto, la fecha más reciente con predicciones")]
 
 MAX_PUNTOS_SERIE = 2000
@@ -35,63 +37,74 @@ def _sin_modelo(granularidad: str | None = None) -> ErrorNegocio:
     return ErrorNegocio(404, "No hay un modelo activo." if granularidad is None else f"No hay un modelo activo para la granularidad {granularidad}.")
 
 
-def _fecha_con_predicciones(db: Session, granularidad: str, fecha: date | None) -> tuple[date, dict[str, Any]]:
-    """La fecha pedida (o la más reciente) y los datos del modelo activo; 404 si no hay modelo o no hay predicciones ese día."""
+def _validar_pasos(granularidad: str, pasos: int) -> None:
+    if pasos > MAX_PASOS[granularidad]:
+        raise ErrorNegocio(422, f"pasos: como máximo {MAX_PASOS[granularidad]} en la granularidad {granularidad}.")
+
+
+def _fecha_con_predicciones(db: Session, granularidad: str, fecha: date | None, pasos: int = 1) -> tuple[date, dict[str, Any]]:
+    """La fecha pedida (o la más reciente) y los datos del modelo activo para esos `pasos`; 404 si no hay modelo, o no hay predicciones ese día."""
+    _validar_pasos(granularidad, pasos)
     horizonte = granularidad.upper()  # en la base: DIA y SEMANA
     modelo = db.execute(text("SELECT min(fecha_objetivo) AS desde, max(fecha_objetivo) AS hasta, min(modelo) AS modelo, min(version_modelo) AS version "
-                             "FROM v_ranking_activo WHERE horizonte = :h"), {"h": horizonte}).mappings().one()
+                             "FROM v_ranking_activo WHERE horizonte = :h AND pasos = :p"), {"h": horizonte, "p": pasos}).mappings().one()
     if modelo["hasta"] is None:
-        raise _sin_modelo(granularidad)
+        if db.execute(text("SELECT 1 FROM v_ranking_activo WHERE horizonte = :h LIMIT 1"), {"h": horizonte}).first() is None:
+            raise _sin_modelo(granularidad)
+        raise ErrorNegocio(404, f"No hay predicciones del modelo activo para {pasos} paso(s) en la granularidad {granularidad}.")
     if fecha is None:
         return modelo["hasta"], dict(modelo)
-    if db.execute(text("SELECT 1 FROM v_ranking_activo WHERE horizonte = :h AND fecha_objetivo = :f LIMIT 1"), {"h": horizonte, "f": fecha}).first() is None:
-        raise ErrorNegocio(404, f"No hay predicciones para {fecha} en la granularidad {granularidad}; hay del {modelo['desde']} al {modelo['hasta']}.")
+    if db.execute(text("SELECT 1 FROM v_ranking_activo WHERE horizonte = :h AND pasos = :p AND fecha_objetivo = :f LIMIT 1"),
+                  {"h": horizonte, "p": pasos, "f": fecha}).first() is None:
+        raise ErrorNegocio(404, f"No hay predicciones para {fecha} en la granularidad {granularidad} a {pasos} paso(s); hay del {modelo['desde']} al {modelo['hasta']}.")
     return fecha, dict(modelo)
 
 
 # ---------- riesgo ----------
 @router.get("/riesgo/ranking", response_model=RankingSalida, tags=["Riesgo"], summary="Ranking de colonias del modelo activo")
-def ranking(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: FechaParam = None,
+def ranking(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: FechaParam = None, pasos: PasosParam = 1,
             top_k: Annotated[int, Query(ge=1, le=1000, description="Cuántas colonias, de mayor a menor riesgo")] = 20) -> RankingSalida:
-    fecha, modelo = _fecha_con_predicciones(db, granularidad, fecha_objetivo)
+    fecha, modelo = _fecha_con_predicciones(db, granularidad, fecha_objetivo, pasos)
     horizonte = granularidad.upper()
     filas = db.execute(text("SELECT id_colonia, colonia, score_riesgo::float AS score_riesgo, nivel_prioridad, posicion_ranking, en_top_k FROM v_ranking_activo "
-                            "WHERE horizonte = :h AND fecha_objetivo = :f ORDER BY posicion_ranking LIMIT :k"),
-                       {"h": horizonte, "f": fecha, "k": top_k}).mappings().all()
-    total = db.execute(text("SELECT count(*) FROM v_ranking_activo WHERE horizonte = :h AND fecha_objetivo = :f"), {"h": horizonte, "f": fecha}).scalar_one()
-    return RankingSalida(granularidad=granularidad, fecha_objetivo=fecha, modelo=modelo["modelo"], version=modelo["version"], total=total,
+                            "WHERE horizonte = :h AND pasos = :p AND fecha_objetivo = :f ORDER BY posicion_ranking LIMIT :k"),
+                       {"h": horizonte, "p": pasos, "f": fecha, "k": top_k}).mappings().all()
+    total = db.execute(text("SELECT count(*) FROM v_ranking_activo WHERE horizonte = :h AND pasos = :p AND fecha_objetivo = :f"),
+                       {"h": horizonte, "p": pasos, "f": fecha}).scalar_one()
+    return RankingSalida(granularidad=granularidad, pasos=pasos, fecha_objetivo=fecha, modelo=modelo["modelo"], version=modelo["version"], total=total,
                          colonias=[ColoniaRiesgo(**f) for f in filas])
 
 
 @router.get("/riesgo/mapa", response_model=MapaSalida, tags=["Riesgo"], summary="Un punto por colonia con su riesgo")
-def mapa(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: FechaParam = None) -> MapaSalida:
-    fecha, modelo = _fecha_con_predicciones(db, granularidad, fecha_objetivo)
+def mapa(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: FechaParam = None, pasos: PasosParam = 1) -> MapaSalida:
+    fecha, modelo = _fecha_con_predicciones(db, granularidad, fecha_objetivo, pasos)
     horizonte = granularidad.upper()
     filas = db.execute(text("SELECT id_colonia, colonia, latitud, longitud, score_riesgo::float AS score_riesgo, nivel_prioridad FROM v_ranking_activo "
-                            "WHERE horizonte = :h AND fecha_objetivo = :f AND latitud IS NOT NULL AND longitud IS NOT NULL ORDER BY posicion_ranking"),
-                       {"h": horizonte, "f": fecha}).mappings().all()  # las colonias sin coordenadas no tienen punto
-    return MapaSalida(granularidad=granularidad, fecha_objetivo=fecha, modelo=modelo["modelo"], version=modelo["version"], puntos=[PuntoMapa(**f) for f in filas])
+                            "WHERE horizonte = :h AND pasos = :p AND fecha_objetivo = :f AND latitud IS NOT NULL AND longitud IS NOT NULL ORDER BY posicion_ranking"),
+                       {"h": horizonte, "p": pasos, "f": fecha}).mappings().all()  # las colonias sin coordenadas no tienen punto
+    return MapaSalida(granularidad=granularidad, pasos=pasos, fecha_objetivo=fecha, modelo=modelo["modelo"], version=modelo["version"], puntos=[PuntoMapa(**f) for f in filas])
 
 
 @router.get("/riesgo/colonias/{id_colonia}", response_model=ColoniaRiesgoDetalle, tags=["Riesgo"], summary="Riesgo de una colonia")
-def riesgo_colonia(id_colonia: int, db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: FechaParam = None) -> ColoniaRiesgoDetalle:
+def riesgo_colonia(id_colonia: int, db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: FechaParam = None,
+                   pasos: PasosParam = 1) -> ColoniaRiesgoDetalle:
     if db.execute(text("SELECT 1 FROM colonia WHERE id_colonia = :i"), {"i": id_colonia}).first() is None:
         raise ErrorNegocio(404, f"No existe la colonia {id_colonia}.")
-    fecha, modelo = _fecha_con_predicciones(db, granularidad, fecha_objetivo)
+    fecha, modelo = _fecha_con_predicciones(db, granularidad, fecha_objetivo, pasos)
     horizonte = granularidad.upper()
     fila = db.execute(text("SELECT id_colonia, colonia, score_riesgo::float AS score_riesgo, nivel_prioridad, posicion_ranking, en_top_k, variables_influyentes, "
-                           "(SELECT count(*) FROM v_ranking_activo WHERE horizonte = :h AND fecha_objetivo = :f) AS total_colonias "
-                           "FROM v_ranking_activo WHERE horizonte = :h AND fecha_objetivo = :f AND id_colonia = :i"),
-                      {"h": horizonte, "f": fecha, "i": id_colonia}).mappings().first()
+                           "(SELECT count(*) FROM v_ranking_activo WHERE horizonte = :h AND pasos = :p AND fecha_objetivo = :f) AS total_colonias "
+                           "FROM v_ranking_activo WHERE horizonte = :h AND pasos = :p AND fecha_objetivo = :f AND id_colonia = :i"),
+                      {"h": horizonte, "p": pasos, "f": fecha, "i": id_colonia}).mappings().first()
     if fila is None:
-        raise ErrorNegocio(404, f"No hay predicción para la colonia {id_colonia} el {fecha} (granularidad {granularidad}).")
-    anterior = db.execute(text("SELECT score_riesgo::float FROM v_ranking_activo WHERE horizonte = :h AND id_colonia = :i AND fecha_objetivo < :f "
-                               "ORDER BY fecha_objetivo DESC LIMIT 1"), {"h": horizonte, "i": id_colonia, "f": fecha}).scalar()
+        raise ErrorNegocio(404, f"No hay predicción para la colonia {id_colonia} el {fecha} (granularidad {granularidad}, {pasos} paso(s)).")
+    anterior = db.execute(text("SELECT score_riesgo::float FROM v_ranking_activo WHERE horizonte = :h AND pasos = :p AND id_colonia = :i AND fecha_objetivo < :f "
+                               "ORDER BY fecha_objetivo DESC LIMIT 1"), {"h": horizonte, "p": pasos, "i": id_colonia, "f": fecha}).scalar()
     cambio = None if anterior is None else round(fila["score_riesgo"] - anterior)
     variables = fila["variables_influyentes"]
     return ColoniaRiesgoDetalle(
         **{k: fila[k] for k in ("id_colonia", "colonia", "score_riesgo", "nivel_prioridad", "posicion_ranking", "en_top_k", "total_colonias")},
-        granularidad=granularidad, fecha_objetivo=fecha, cambio_indice=cambio,
+        granularidad=granularidad, pasos=pasos, fecha_objetivo=fecha, cambio_indice=cambio,
         tendencia=None if cambio is None else "SUBE" if cambio > 0 else "BAJA" if cambio < 0 else "IGUAL",
         variables_influyentes=[VariableInfluyente(**v) for v in variables] if variables else None, modelo=modelo["modelo"], version=modelo["version"])
 
@@ -145,20 +158,22 @@ def _resumen_de_metricas(metricas: dict | None) -> dict | None:
 
 @router.get("/modelos/activo", response_model=ModelosActivosSalida, tags=["Modelos"], summary="Modelos activos: versión, fechas, métricas y datos modificados")
 def modelos_activos(db: Sesion) -> ModelosActivosSalida:
-    """Los modelos activos (día y/o semana), cada uno con su propia fecha de entrenamiento y su propia bandera de datos modificados."""
-    versiones = db.execute(text("SELECT id_version_modelo, granularidad, nombre_algoritmo, version, entrenado_en, fecha_corte_datos, metricas_validacion, metricas_prueba "
-                                "FROM version_modelo WHERE es_activa ORDER BY granularidad")).mappings().all()
+    """Los modelos activos (uno por granularidad y grupo de horizonte), cada uno con su propia fecha de entrenamiento y su propia bandera de datos modificados."""
+    versiones = db.execute(text("SELECT id_version_modelo, granularidad, nombre_algoritmo, version, entrenado_en, fecha_corte_datos, metricas_validacion, metricas_prueba, "
+                                "coalesce(horizonte_min, 1) AS pasos_desde, coalesce(horizonte_max, 1) AS pasos_hasta "
+                                "FROM version_modelo WHERE es_activa ORDER BY granularidad, pasos_desde")).mappings().all()
     if not versiones:
         raise _sin_modelo()
     salida = []
     for v in versiones:
-        rango = db.execute(text("SELECT min(fecha_objetivo) AS desde, max(fecha_objetivo) AS hasta FROM v_ranking_activo WHERE horizonte = :h"), {"h": v["granularidad"]}).mappings().one()
+        rango = db.execute(text("SELECT min(fecha_objetivo) AS desde, max(fecha_objetivo) AS hasta FROM v_ranking_activo WHERE horizonte = :h AND version_modelo = :v"),
+                           {"h": v["granularidad"], "v": v["version"]}).mappings().one()
         if rango["desde"] is None:  # activa pero sin predicciones: no hay nada que mostrar
             raise _sin_modelo(v["granularidad"].lower())
         modificados = db.execute(text("SELECT EXISTS (SELECT 1 FROM historial_robo WHERE ocurrido_en > :e) OR EXISTS (SELECT 1 FROM lote_carga WHERE cargado_en > :e)"),
                                  {"e": v["entrenado_en"]}).scalar_one()  # alta, modificación, eliminación, restauración o carga de lote posteriores
         salida.append(ModeloActivoSalida(
-            granularidad=v["granularidad"].lower(), modelo=v["nombre_algoritmo"], version=v["version"], entrenado_en=v["entrenado_en"], fecha_corte_datos=v["fecha_corte_datos"],
+            granularidad=v["granularidad"].lower(), pasos_desde=v["pasos_desde"], pasos_hasta=v["pasos_hasta"], modelo=v["nombre_algoritmo"], version=v["version"], entrenado_en=v["entrenado_en"], fecha_corte_datos=v["fecha_corte_datos"],
             datos_modificados_desde_entrenamiento=modificados, predicciones=RangoFechas(desde=rango["desde"], hasta=rango["hasta"]),
             metricas_validacion=_resumen_de_metricas(v["metricas_validacion"]), metricas_prueba=_resumen_de_metricas(v["metricas_prueba"]), advertencias=ADVERTENCIAS))
     return ModelosActivosSalida(modelos=salida)

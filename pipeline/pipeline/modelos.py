@@ -142,7 +142,7 @@ def decidir_oficial(reglas: dict[str, dict], parametros: dict[str, dict], mejor_
 
 
 def _sufijo(grupo: tuple[int, int] | None) -> str:
-    return "" if grupo is None else f"_{grupo[0]}-{grupo[1]}"
+    return "" if grupo is None or grupo[0] == grupo[1] else f"_{grupo[0]}-{grupo[1]}"  # el grupo de un paso conserva los nombres de siempre
 
 
 def guardar_oficial(granularidad: str, oficial: dict, directorio: Path = config.ARTEFACTOS, hash_dataset: str | None = None,

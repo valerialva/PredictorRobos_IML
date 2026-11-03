@@ -83,7 +83,7 @@ def test_la_tabla_de_predicciones_trae_indice_nivel_posicion_y_top_k(granularida
     puntaje = elegidas["rezago_1"].astype(float) + elegidas["id_colonia"] * 1e-6  # puntajes distintos
     t = pr.tabla_predicciones(elegidas, puntaje, granularidad, id_version=7)
     assert list(t.columns) == ["id_version_modelo", "id_colonia", "fecha_objetivo", "horizonte", "score_riesgo", "puntaje",
-                               "nivel_prioridad", "posicion_ranking", "en_top_k"]
+                               "nivel_prioridad", "posicion_ranking", "en_top_k", "pasos"] and (t["pasos"] == 1).all()  # 0010: pasos
     assert (t["horizonte"] == ("DIA" if granularidad == "dia" else "SEMANA")).all() and (t["id_version_modelo"] == 7).all()
     assert not t.duplicated(["id_colonia", "fecha_objetivo"]).any()
     for _, g in t.groupby("fecha_objetivo"):
@@ -164,7 +164,7 @@ def test_guardar_predicciones_dos_veces_no_duplica_y_actualiza(conexion) -> None
     tabla = pd.DataFrame({"id_version_modelo": id_version, "id_colonia": colonias * 2,
                           "fecha_objetivo": [pd.Timestamp("2026-09-01")] * 3 + [pd.Timestamp("2026-09-02")] * 3, "horizonte": "DIA",
                           "score_riesgo": [0, 50, 100] * 2, "puntaje": [0.1, 0.2, 0.3] * 2, "nivel_prioridad": ["BAJO", "MODERADO", "MUY_ALTO"] * 2,
-                          "posicion_ranking": [3, 2, 1] * 2, "en_top_k": [False, False, True] * 2})
+                          "posicion_ranking": [3, 2, 1] * 2, "en_top_k": [False, False, True] * 2, "pasos": 1})
     pr.guardar_predicciones(conexion, tabla)
     pr.guardar_predicciones(conexion, tabla.assign(puntaje=tabla["puntaje"] + 1, score_riesgo=100))
     cuenta, maximo = conexion.execute(text("SELECT count(*), max(puntaje) FROM prediccion_riesgo WHERE id_version_modelo = :i"), {"i": id_version}).one()

@@ -64,7 +64,7 @@ INSERT INTO version_modelo (nombre_algoritmo, version, version_dataset, variable
 SELECT 'BASELINE_PROMEDIO', v.version, 'hashdeprueba', '["rezago_1"]', '{"parametros": {}}', '2026-01-01', '2026-01-31', 20, '2026-01-31', '{}',
        CASE WHEN v.version = 'dia-sin-prueba' THEN NULL ELSE '{"modelo": "MEDIA_MOVIL", "resultados": {"MEDIA_MOVIL": {"resumen": {"recall_at_20": 0.115}}}}'::jsonb END,
        'DIA', v.hmin, v.hmax
-FROM (VALUES ('dia-prueba-2', NULL::smallint, NULL::smallint), ('dia-sin-prueba', NULL, NULL), ('dia-g1', 1, 1), ('dia-g13', 1, 3), ('dia-g35', 3, 5)) AS v(version, hmin, hmax);
+FROM (VALUES ('dia-prueba-2', NULL::smallint, NULL::smallint), ('dia-sin-prueba', NULL, NULL), ('dia-g1', 1, 1), ('dia-g13', 1, 3), ('dia-g35', 3, 5), ('dia-g27', 2, 7)) AS v(version, hmin, hmax);
 
 -- Una corrida por caso. `parametros.etiqueta` la identifica en el script; `resultado.versiones` son las versiones que creó.
 INSERT INTO corrida_pipeline (modulo, granularidad, parametros, resultado, estado, error, corte)
@@ -82,5 +82,16 @@ FROM (VALUES
   ('C8_HUECO',      'PREDECIR', 'OK',    ARRAY['dia-g1', 'dia-g35'],             '[]'),
   ('C9_TRASLAPE',   'PREDECIR', 'OK',    ARRAY['dia-g1', 'dia-g13'],             '[]'),
   ('C10_DIA_2',     'PREDECIR', 'OK',    ARRAY['dia-prueba-2'],                  '[]'),
-  ('C11_VACIA',     'PREDECIR', 'OK',    ARRAY[]::text[],                        '[]')
+  ('C11_VACIA',     'PREDECIR', 'OK',    ARRAY[]::text[],                        '[]'),
+  ('C12_GRUPOS',    'PREDECIR', 'OK',    ARRAY['dia-prueba', 'dia-g27'],         '[]')
 ) AS e(etiqueta, modulo, estado, nombres, extra);
+
+-- SC-008 L8: predicciones del grupo de 2 a 7 pasos de día, con el último dato en 2026-02-05: paso 2 = 2026-02-07 y paso 3 = 2026-02-08.
+-- A, B, C, D y E; el orden es A, B, C, D, E. (El paso 1 es el de 'dia-prueba'.)
+INSERT INTO prediccion_riesgo (id_version_modelo, id_colonia, fecha_objetivo, horizonte, pasos, score_riesgo, puntaje, nivel_prioridad, posicion_ranking, en_top_k)
+SELECT (SELECT id_version_modelo FROM version_modelo WHERE version = 'dia-g27'), c.id_colonia, '2026-02-05'::date + p.pasos, 'DIA', p.pasos, x.indice, x.puntaje,
+       CASE WHEN x.indice > 70 THEN 'MUY_ALTO' WHEN x.indice >= 56 THEN 'ALTO' WHEN x.indice >= 30 THEN 'MODERADO' ELSE 'BAJO' END, x.posicion, x.posicion <= 2
+FROM (VALUES (2), (3)) AS p(pasos)
+JOIN (VALUES ('Colonia Prueba A', 95, 3.0, 1), ('Colonia Prueba B', 70, 2.0, 2), ('Colonia Prueba C', 55, 1.0, 3),
+             ('Colonia Prueba D', 30, 0.5, 4), ('Colonia Prueba E', 5, 0.1, 5)) AS x(colonia, indice, puntaje, posicion) ON true
+JOIN colonia c ON c.nombre_oficial = x.colonia;

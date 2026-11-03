@@ -157,7 +157,7 @@ def _promedio(fila: dict) -> float:
     return sum(fila[f"recall_at_{k}"] for k in config.KS) / len(config.KS)
 
 
-def seccion_final(granularidad: str, version: dict, excluidos_sin_colonia: int, registros_leidos: int) -> str:
+def seccion_final(granularidad: str, version: dict, excluidos_sin_colonia: int, registros_leidos: int, grupo: tuple[int, int] | None = None) -> str:
     """Resultados de una versión en la prueba (2026) contra el baseline y el azar, y las limitaciones. Sale de las métricas guardadas."""
     g = config.validar_granularidad(granularidad)
     prueba, validacion = version["metricas_prueba"], version["metricas_validacion"]
@@ -192,7 +192,7 @@ def seccion_final(granularidad: str, version: dict, excluidos_sin_colonia: int, 
     if g == "semana":
         limitaciones.append("- **Semanas de frontera (D20):** la semana del 2025-12-29 es de validación e incluye 4 días de enero de 2026; la del 2024-12-30, 5 días de enero de 2025.")
     return "\n".join([
-        f"## {TITULOS[g]}\n",
+        f"## {titulo_grupo(g, grupo)}\n",
         f"Versión `{version['version']}` (id {version['id_version_modelo']}, `{version['nombre_algoritmo']}`), `es_activa` = {str(version['es_activa']).lower()}. "
         f"Entrenada con 2020 a 2025; evaluada una vez en enero a agosto de 2026. Corte de datos {version['fecha_corte_datos']}; hash del dataset `{hash_dataset[:12]}` "
         f"(completo en `hiperparametros`). Parámetros: `{json.dumps(version['hiperparametros'].get('parametros', {}))}`.\n",
@@ -206,6 +206,6 @@ def seccion_final(granularidad: str, version: dict, excluidos_sin_colonia: int, 
         "### Limitaciones\n", "\n".join(limitaciones) + "\n"])
 
 
-def documento_final(secciones: dict[str, str]) -> str:
+def documento_final(secciones: dict) -> str:
     return ("# Reporte final\n\nResultado en la prueba (2026) del modelo oficial contra el baseline y el azar, tras reentrenarlo con 2020 a 2025. "
-            "Generado con `python -m pipeline.predecir`; un apartado por granularidad.\n\n" + "\n".join(secciones[g] for g in config.GRANULARIDADES if g in secciones))
+            "Generado con `python -m pipeline.predecir`; un apartado por granularidad y por grupo de horizonte.\n\n" + "\n".join(secciones.values()))

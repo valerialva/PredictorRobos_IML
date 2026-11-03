@@ -130,3 +130,30 @@ Ningún candidato cumple D21: el baseline sigue como oficial en ese grupo. Degra
 **Contra el stack real:** `0009` aplicada en la base real; las versiones 34 (DIA) y 35 (SEMANA) siguen activas; `has_column_privilege('pipeline_ml', 'version_modelo', 'es_activa', 'UPDATE')` da `f`; el índice quedó `(granularidad, COALESCE(horizonte_min, 1)) WHERE es_activa`; `activacion_modelo` está vacía; `GET /api/v1/modelos` sin token por nginx da 401.
 
 **Límites:** no se ejecutó una activación en la base real (cambiaría lo que ve el mando) ni `scripts/prueba_api.sh` (necesita la contraseña de los usuarios de la base real, que no está en esta sesión). Las pruebas de activación con grupos contiguos válidos esperan a L8, que es cuando las predicciones por paso permiten activar varios grupos de una granularidad.
+
+## L8 · `pasos` en la API de riesgo y `predecir` por grupo · migración 0010
+
+**Comandos:** `docker compose run --rm pipeline python -m pytest tests/test_predecir_grupo.py tests/test_predecir.py -q` y `scripts/prueba_riesgo.sh`.
+
+| | Resultado |
+|---|---|
+| Antes (rojo) | `pytest`: `19 failed, 25 passed` (sin `ampliar_panel(..., n)`, `futuro_del_grupo`, `pasos` en la tabla y en la base, identificador y archivos por grupo, `resumen_corrida` por juego). `scripts/prueba_riesgo.sh` no llega a las comprobaciones: los datos de prueba nuevos usan la columna `prediccion_riesgo.pasos`, que aún no existe (la carga se detiene con error de columna). |
+| Después (verde) | `pytest` del pipeline `337 passed` (321 + 16 nuevas, y 5 ajustadas); `scripts/prueba_riesgo.sh`: `TODO OK`, 284 correctas (230 + 54 nuevas). |
+
+**Migración `0010`:** `prediccion_riesgo.pasos` (smallint, por defecto 1, `CHECK pasos >= 1`); la unicidad pasa a `(versión, colonia, fecha, horizonte, pasos)`; `v_ranking_activo` se recrea con `pasos` y solo muestra las predicciones cuyo `pasos` cae en el grupo (`horizonte_min` a `horizonte_max`) de la versión activa (las versiones sin grupo son de un paso). `downgrade` probado (borra las predicciones de más de un paso, que el esquema anterior no distingue).
+
+**API:** `GET /riesgo/ranking`, `/riesgo/mapa` y `/riesgo/colonias/{id}` aceptan `pasos` (por defecto 1: la respuesta no cambia salvo el campo nuevo `pasos`; 422 con 0, no numérico o más de 70 en día / 10 en semana; 404 en español si ese paso no tiene predicciones del modelo activo, con la fecha y el rango disponibles). `GET /modelos/activo` trae un modelo por granularidad y grupo, con `pasos_desde` y `pasos_hasta`; el front actual sigue usando el de un paso (va primero) y no cambia.
+
+**Pipeline:** `predecir` corre por grupo: `ejecutar(..., grupo)` entrena y mide el modelo directo con los pasos de muestra y predice, para cada paso h del grupo, el periodo C + h (C = último dato) con las variables y los baselines de ese origen (`futuro_del_grupo`: solo usa la cola del panel que alcanza para las ventanas; una prueba la compara con el cálculo sobre el panel completo). Versión por grupo (`dia2-7-<hash>`, 20 caracteres como máximo); el grupo de un paso es la versión de siempre. Todos los grupos de una granularidad van en una transacción y en una sola corrida (`resultado.versiones` es el juego que activa `POST /modelos/activar`). `--grupo` limita la corrida y escribe `reporte_final_parcial.md`; el reporte final trae un apartado por grupo.
+
+**Activar con grupos (lo que L7 dejó pendiente):** el script activa el juego C12 (paso 1 y pasos 2 a 7, contiguos): `/modelos/activo` trae dos modelos de día (`pasos_desde` 1 y 2), el ranking sin `pasos` es el de 2026-02-05 (6 colonias, `pasos` 1), el paso 2 es el de 2026-02-07 y el 3 el de 2026-02-08; el paso 5 (dentro del grupo, sin predicciones) y el 8 (ningún modelo activo) dan 404; la base rechaza una predicción repetida del mismo paso y `pasos = 0`.
+
+**Contra el stack real:**
+
+| Paso | Resultado |
+|---|---|
+| `alembic downgrade -1` y `upgrade head` en la base de prueba; `upgrade head` en la real | corre sin error (`0009 -> 0010`) |
+| `v_ranking_activo` en la base real | `DIA` pasos 1: 237,412 filas; `SEMANA` pasos 1: 34,055; las versiones 34 y 35 siguen activas |
+| `futuro_del_grupo` con el panel real (corte 2026-08-31), solo lectura | día: 973 filas (paso 1), 5,838 (2-7, 3.5 s), 6,811 (8-14), 13,622 (15-28), 40,866 (29-70, 29 s); semana: 973, 1,946, 2,919 y 3,892; los objetivos empiezan en 2026-09-01 (día) y 2026-08-31 (semana) y el último día es 2026-11-09 |
+
+**Límites:** no se corrió `predecir` por grupo contra la base real: necesita `pipeline.modelos` en todos los grupos (los de día tardan horas) y escribiría versiones y 70 días de predicciones por colonia. Tampoco hay datos de septiembre en la base real todavía.

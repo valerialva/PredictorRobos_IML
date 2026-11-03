@@ -222,5 +222,39 @@ llamar 200 "GET /modelos/activaciones lista las activaciones, la más reciente p
 sql "UPDATE version_modelo SET es_activa = false" >/dev/null
 TOKEN=$TOKEN_ANALISTA
 
+echo "== SC-008 L8: pasos (horizonte) en el riesgo y modelos activos por grupo"
+C12=$(corrida C12_GRUPOS)
+TOKEN=$TOKEN_ADMIN
+llamar 200 "activar el juego de día con dos grupos contiguos (paso 1 y pasos 2 a 7)" POST /modelos/activar "{\"id_corrida\":$C12,$MOTIVO}"; contiene dia-g27; contiene dia-prueba
+esperar_activas "juego C12" "dia-g27,dia-prueba"
+TOKEN=$TOKEN_ANALISTA
+llamar 200 "/modelos/activo trae un modelo por grupo" GET /modelos/activo; veces '"granularidad":"dia"' 2; contiene '"pasos_desde":1'; contiene '"pasos_hasta":1'; contiene '"pasos_desde":2'; contiene '"pasos_hasta":7'
+llamar 200 "ranking sin pasos: el paso 1 de siempre" GET "/riesgo/ranking?granularidad=dia"; contiene '"pasos":1'; contiene '"fecha_objetivo":"2026-02-05"'; veces '"id_colonia"' 6
+llamar 200 "ranking del paso 2" GET "/riesgo/ranking?granularidad=dia&pasos=2"; contiene '"pasos":2'; contiene '"fecha_objetivo":"2026-02-07"'; contiene '"colonia":"Colonia Prueba A"'; contiene '"total":5'; contiene '"score_riesgo":95'
+llamar 200 "ranking del paso 3" GET "/riesgo/ranking?granularidad=dia&pasos=3"; contiene '"fecha_objetivo":"2026-02-08"'
+llamar 200 "ranking del paso 2 con su fecha" GET "/riesgo/ranking?granularidad=dia&pasos=2&fecha_objetivo=2026-02-07"; contiene '"pasos":2'
+llamar 404 "la fecha del paso 3 no es del paso 2" GET "/riesgo/ranking?granularidad=dia&pasos=2&fecha_objetivo=2026-02-08"; contiene "2026-02-07"
+llamar 404 "paso dentro del grupo activo pero sin predicciones" GET "/riesgo/ranking?granularidad=dia&pasos=5"; contiene "5 paso"
+llamar 404 "paso que ningún modelo activo cubre" GET "/riesgo/ranking?granularidad=dia&pasos=8"; contiene "8 paso"
+llamar 422 "pasos = 0" GET "/riesgo/ranking?granularidad=dia&pasos=0"
+llamar 422 "pasos de día más allá de 70" GET "/riesgo/ranking?granularidad=dia&pasos=71"
+llamar 422 "pasos de semana más allá de 10" GET "/riesgo/ranking?granularidad=semana&pasos=11"; contiene "10"
+llamar 422 "pasos no numérico" GET "/riesgo/ranking?granularidad=dia&pasos=dos"
+llamar 200 "mapa del paso 2" GET "/riesgo/mapa?granularidad=dia&pasos=2"; contiene '"pasos":2'; veces '"id_colonia"' 5
+llamar 200 "mapa sin pasos" GET "/riesgo/mapa?granularidad=dia"; contiene '"pasos":1'
+llamar 200 "colonia A en el paso 2" GET "/riesgo/colonias/$A?granularidad=dia&pasos=2"; contiene '"pasos":2'; contiene '"score_riesgo":95'; contiene '"cambio_indice":null'
+llamar 200 "colonia A sin pasos: sube como siempre" GET "/riesgo/colonias/$A?granularidad=dia"; contiene '"pasos":1'; contiene '"cambio_indice":10'
+llamar 404 "colonia sin predicción en ese paso (F)" GET "/riesgo/colonias/$(sql "SELECT id_colonia FROM colonia WHERE nombre_oficial = 'Colonia Prueba F'")?granularidad=dia&pasos=2"
+if sql "INSERT INTO prediccion_riesgo (id_version_modelo, id_colonia, fecha_objetivo, horizonte, pasos, score_riesgo, nivel_prioridad, posicion_ranking, en_top_k)
+        SELECT id_version_modelo, $A, '2026-02-07', 'DIA', 2, 1, 'BAJO', 1, false FROM version_modelo WHERE version = 'dia-g27'" >/dev/null; then
+  echo "FALLA la base aceptó una predicción repetida del mismo paso"; fallos=$((fallos + 1)); else echo "ok    la base rechaza una predicción repetida del mismo paso"; fi
+if sql "INSERT INTO prediccion_riesgo (id_version_modelo, id_colonia, fecha_objetivo, horizonte, pasos, score_riesgo, nivel_prioridad, posicion_ranking, en_top_k)
+        SELECT id_version_modelo, $A, '2026-02-07', 'DIA', 0, 1, 'BAJO', 1, false FROM version_modelo WHERE version = 'dia-g27'" >/dev/null; then
+  echo "FALLA pasos = 0"; fallos=$((fallos + 1)); else echo "ok    la base rechaza pasos = 0"; fi
+no_contiene_hiperparametros() { llamar 200 "/modelos/activo sin hiperparámetros" GET /modelos/activo; no_contiene hiperparametros; no_contiene variables_usadas; }
+no_contiene_hiperparametros
+sql "UPDATE version_modelo SET es_activa = false" >/dev/null
+llamar 404 "sin modelos activos, el ranking del paso 2" GET "/riesgo/ranking?granularidad=dia&pasos=2"
+
 echo
 [ "$fallos" = 0 ] && echo "TODO OK" || { echo "$fallos FALLAS"; exit 1; }

@@ -82,8 +82,8 @@ Pipeline, en orden (todos con `docker compose run --rm pipeline python -m pipeli
 docker compose run --rm pipeline python -m pipeline.panel --granularidad dia   # 1. panel colonia-periodo desde v_accidentes_activos; imprime el reporte y el hash del dataset
 docker compose run --rm pipeline python -m pipeline.diagnostico                # (opcional) dispersión y positivos -> docs/ml/diagnostico_dispersion.md
 docker compose run --rm pipeline python -m pipeline.reporte                    # 2. baselines en validación -> docs/ml/reporte_baseline.md
-docker compose run --rm pipeline python -m pipeline.modelos                    # 3. rejilla de candidatos en validación -> docs/ml/reporte_modelos.md y artefactos/oficial_<granularidad>.json
-docker compose run --rm pipeline python -m pipeline.predecir                   # 4. reentrena el oficial, mide la prueba una vez, registra la versión (inactiva) y las predicciones -> docs/ml/reporte_final.md
+docker compose run --rm pipeline python -m pipeline.modelos                    # 3. rejilla de candidatos por grupo de horizonte (config.GRUPOS_HORIZONTE; --granularidad y --grupo a-b limitan) -> docs/ml/reporte_modelos.md y artefactos/oficial_<granularidad>[_<grupo>].json
+docker compose run --rm pipeline python -m pipeline.predecir                   # 4. por grupo: reentrena el oficial, mide la prueba una vez, registra la versión (inactiva) y las predicciones por paso -> docs/ml/reporte_final.md
 # 5. activar ya no es del pipeline (SC-008 L7): POST /api/v1/modelos/activar {id_corrida, motivo} (solo ADMIN_DATOS); GET /api/v1/modelos lista los juegos
 ```
 
