@@ -64,6 +64,15 @@ grep -q 'id="semanaObjetivo"' web/index.html && falla "el <select> de semana sig
 grep -q 'avisoDesactualizado' web/js/dashboard.js && falla "el párrafo ámbar de desactualizado sigue en dashboard.js" || ok "párrafo ámbar reemplazado por la insignia"
 grep -q 'insigniaModelo' web/js/util.js && ok "util.js: insigniaModelo" || falla "util.js sin insigniaModelo"
 
+echo "== Reglas del proyecto en el front (sin calle, aviso sin modelo, escape de texto de la API)"
+if grep -rnE '\.calle\b|"calle"|name="calle"|id="calle"' web/*.html web/js | grep -q .; then falla "el front lee o pide el campo calle"; else ok "el front no lee ni pide el campo calle (solo avisos «sin calle»)"; fi
+grep -q 'No hay un modelo activo' web/js/dashboard.js && ok "dashboard.js: aviso de que no hay modelo activo" || falla "dashboard.js sin aviso de modelo inactivo"
+grep -q 'datos_modificados_desde_entrenamiento' web/js/util.js && ok "util.js: aviso de datos cambiados tras entrenar" || falla "util.js sin datos_modificados_desde_entrenamiento"
+grep -qE 'function esc\(' web/js/util.js && ok "util.js: esc() para escapar texto de la API" || falla "util.js sin esc()"
+for j in dashboard accidentes modelos; do
+  [ "$(grep -c 'esc(' "web/js/$j.js")" -gt 0 ] && ok "$j.js usa esc()" || falla "$j.js no usa esc()"
+done
+
 echo "== API que usa el front"
 TOKEN=$(token_de mando@ejemplo.mx); [ -n "$TOKEN" ] || { echo "FALLA: no hay sesión (¿SEED_PASSWORD?)"; exit 1; }
 T_MANDO=$TOKEN; T_ANALISTA=$(token_de analista@ejemplo.mx)
