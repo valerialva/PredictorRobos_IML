@@ -107,3 +107,53 @@ def test_descartar_sin_historia_quita_los_primeros_periodos_de_cada_colonia(gran
     assert len(completas) == 2 * (45 - sin_historia)
     assert not completas[COLUMNAS[granularidad]].isna().any().any()
     assert completas.groupby("id_colonia")["periodo"].min().nunique() == 1  # ambas empiezan en el mismo periodo
+
+
+# ---- Semana: sin fuga y caso calculado a mano ----
+SEMANAS = [3, 0, 5, 2, 7, 1, 4, 6]  # robos de una colonia en 8 semanas consecutivas
+NAN = np.nan
+
+
+def test_semana_rezagos_y_sumas_calculados_a_mano() -> None:
+    v = vr.construir_variables(panel_conteos(SEMANAS, "semana"), "semana")
+    assert v["rezago_1"].tolist() == pytest.approx([NAN, 3, 0, 5, 2, 7, 1, 4], nan_ok=True)
+    assert v["rezago_2"].tolist() == pytest.approx([NAN, NAN, 3, 0, 5, 2, 7, 1], nan_ok=True)  # semana 2 -> robos de la semana 0
+    assert v["rezago_4"].tolist() == pytest.approx([NAN, NAN, NAN, NAN, 3, 0, 5, 2], nan_ok=True)
+    assert v["suma_2"].tolist() == pytest.approx([NAN, NAN, 3, 5, 7, 9, 8, 5], nan_ok=True)  # W-2 + W-1: 3+0, 0+5, 5+2...
+    assert v["suma_4"].tolist() == pytest.approx([NAN, NAN, NAN, NAN, 10, 14, 15, 14], nan_ok=True)
+
+
+def test_semana_las_primeras_4_semanas_quedan_faltantes_y_se_excluyen() -> None:
+    v = vr.construir_variables(panel_conteos(SEMANAS, "semana"), "semana")
+    historia = ["rezago_1", "rezago_2", "rezago_4", "suma_2", "suma_4"]
+    assert v.loc[:3, "rezago_4"].isna().all() and v.loc[:3, "suma_4"].isna().all()  # semanas 0 a 3: sin 4 semanas previas
+    assert v[historia].iloc[4:].notna().all().all()  # desde la quinta semana todo existe
+    completas, descartadas = vr.descartar_sin_historia(v, "semana")
+    assert descartadas == 4 and completas["periodo"].min() == v.loc[4, "periodo"]
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_cambiar_o_anadir_robos_del_periodo_w_no_modifica_las_variables_de_w(granularidad: str) -> None:
+    robos = [t % 3 for t in range(45)]  # el periodo 30 vale 0: se le añaden robos
+    a = vr.construir_variables(panel_conteos(robos, granularidad), granularidad)
+    for nuevo in (robos[30] + 9, 0):  # añadir robos y, de paso, dejarlo como estaba
+        alterados = robos.copy()
+        alterados[30] = nuevo
+        b = vr.construir_variables(panel_conteos(alterados, granularidad), granularidad)
+        pd.testing.assert_series_equal(a.loc[30, COLUMNAS[granularidad]], b.loc[30, COLUMNAS[granularidad]])
+    cambiados = robos.copy()
+    cambiados[30] += 9
+    siguiente = vr.construir_variables(panel_conteos(cambiados, granularidad), granularidad).loc[31, "rezago_1"]
+    assert siguiente == robos[30] + 9  # el periodo siguiente sí ve el cambio
+
+
+@pytest.mark.parametrize("borrado", [0.0, np.nan], ids=["ceros", "faltantes"])
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_borrar_los_datos_desde_w_no_cambia_las_variables_de_w(granularidad: str, borrado: float) -> None:
+    robos = [(7 * t + 3) % 5 for t in range(45)]
+    w = 33
+    completo = vr.construir_variables(panel_conteos(robos, granularidad), granularidad)
+    recortado = panel_conteos(robos, granularidad)
+    recortado.loc[w:, "robos"] = borrado  # se borran los conteos desde W en adelante (la fila W sigue para tener variables)
+    recalculado = vr.construir_variables(recortado, granularidad)
+    pd.testing.assert_frame_equal(completo.loc[:w, COLUMNAS[granularidad]], recalculado.loc[:w, COLUMNAS[granularidad]])

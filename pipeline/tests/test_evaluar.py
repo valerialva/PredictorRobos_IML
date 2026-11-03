@@ -6,13 +6,13 @@ from pipeline import config
 from pipeline.baseline import agregar_baseline
 from pipeline.etiqueta import etiquetar
 from pipeline.evaluar import candidato_baseline, evaluar, metricas, supera_baseline, ventanas_temporales
-from pipeline.variables import construir_variables
+from pipeline.variables import columnas_variables, construir_variables
 
 
 def panel_sintetico(granularidad: str, colonias: int = 30) -> pd.DataFrame:
     largo = config.PERIODOS_VENTANA[granularidad]
     paso = "D" if granularidad == "dia" else "7D"
-    periodos = pd.date_range("2024-01-01", periods=config.N_VENTANAS * largo + 20, freq=paso)  # lunes
+    periodos = pd.date_range("2024-01-01", periods=config.N_VENTANAS * largo + 40, freq=paso)  # lunes
     rng = np.random.default_rng(0)
     malla = pd.MultiIndex.from_product([range(colonias), periodos], names=["id_colonia", "periodo"])
     ritmo = np.repeat(np.linspace(0.1, 2.0, colonias), len(periodos))  # colonias más o menos peligrosas
@@ -85,3 +85,18 @@ def test_supera_baseline_exige_dos_ventanas_y_el_promedio() -> None:
     assert supera_baseline(resultados([0.5, 0.4, 0.1]), "M")  # gana 2 de 3 y el promedio
     assert not supera_baseline(resultados([0.4, 0.2, 0.2]), "M")  # gana solo 1
     assert not supera_baseline(resultados([0.31, 0.31, 0.0]), "M")  # gana 2 pero pierde el promedio
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_el_entrenamiento_excluye_las_filas_sin_historia(granularidad: str) -> None:
+    panel = etiquetar(panel_sintetico(granularidad), granularidad)
+    variables = agregar_baseline(construir_variables(panel, granularidad), panel, granularidad)  # con NaN al inicio
+    assert variables[columnas_variables(granularidad)].isna().any().any()
+    vistos = []
+
+    def espia(entrenamiento: pd.DataFrame, prueba: pd.DataFrame) -> pd.Series:
+        vistos.append(entrenamiento)
+        return prueba["etiqueta"].astype(float)
+
+    evaluar(variables, granularidad, {"ESPIA": espia}, k=5)
+    assert vistos and all(not e[columnas_variables(granularidad)].isna().any().any() for e in vistos)

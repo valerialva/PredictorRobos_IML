@@ -15,7 +15,7 @@ from .baseline import agregar_baseline
 from .db import crear_engine
 from .etiqueta import etiquetar
 from .panel import construir_panel, hash_panel, leer_vista
-from .variables import construir_variables, descartar_sin_historia
+from .variables import columnas_variables, construir_variables, descartar_sin_historia
 
 # Un candidato recibe (entrenamiento, prueba) y devuelve el puntaje de cada fila de prueba (más alto = más riesgo).
 Candidato = Callable[[pd.DataFrame, pd.DataFrame], pd.Series]
@@ -49,10 +49,12 @@ def metricas(datos: pd.DataFrame, k: int = config.K_EVALUACION) -> dict[str, flo
 
 def evaluar(variables: pd.DataFrame, granularidad: str, candidatos: dict[str, Candidato],
             k: int = config.K_EVALUACION) -> pd.DataFrame:
-    """Una fila por candidato y ventana. El entrenamiento de cada ventana es todo lo anterior a su inicio."""
+    """Una fila por candidato y ventana. El entrenamiento de cada ventana es todo lo anterior a su inicio,
+    sin las filas a las que les faltan variables (los primeros periodos de cada colonia, D18)."""
     filas = []
+    variables_modelo = columnas_variables(granularidad)
     for n, (inicio, fin) in enumerate(ventanas_temporales(variables["periodo"], granularidad), start=1):
-        entrenamiento = variables[variables["periodo"] < inicio]
+        entrenamiento = variables[variables["periodo"] < inicio].dropna(subset=variables_modelo)
         prueba = variables[(variables["periodo"] >= inicio) & (variables["periodo"] <= fin)]
         for nombre, candidato in candidatos.items():
             puntaje = candidato(entrenamiento, prueba)

@@ -34,6 +34,28 @@ D es una semana ISO (de lunes a domingo; `periodo` es su lunes). «W-k» es la s
 
 Equivalencias con el día: los rezagos de 1, 2 y 4 semanas son los de 7, 14 y 28 días, y las ventanas de 2 y 4 semanas son las de 14 y 28 días. No hay ventana de 1 semana porque es igual a `rezago_1`.
 
+### Ejemplo semanal calculado a mano
+
+Una colonia con estos robos por semana (semana 0 a 7). Una celda vacía es un valor faltante.
+
+| Semana | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| `robos` (no es variable de la fila) | 3 | 0 | 5 | 2 | 7 | 1 | 4 | 6 |
+| `rezago_1` |  | 3 | 0 | 5 | 2 | 7 | 1 | 4 |
+| `rezago_2` |  |  | 3 | 0 | 5 | 2 | 7 | 1 |
+| `rezago_4` |  |  |  |  | 3 | 0 | 5 | 2 |
+| `suma_2` |  |  | 3 | 5 | 7 | 9 | 8 | 5 |
+| `suma_4` |  |  |  |  | 10 | 14 | 15 | 14 |
+
+Por ejemplo, en la semana 4 `rezago_2` vale 5 (los robos de la semana 2) y `suma_2` vale 7 (5 de la semana 2 más 2 de la semana 3); los 7 robos de la propia semana 4 no aparecen en ninguna de sus variables.
+
+### Qué comprueban las pruebas (`tests/test_variables.py`, parametrizadas con `dia` y `semana`)
+
+- Cambiar o añadir robos del periodo W no modifica ninguna variable de la fila W (sí las del periodo siguiente).
+- Si se borran los conteos desde W en adelante (con ceros o con faltantes) y se recalcula, las variables de W son idénticas.
+- El ejemplo de arriba, con los valores a mano.
+- Los primeros 4 periodos semanales (28 días) quedan como valores faltantes, y `descartar_sin_historia` los quita. `evaluar.py` además excluye del entrenamiento de cada ventana cualquier fila con una variable faltante.
+
 ## Primeros periodos de cada colonia, donde no existen los rezagos
 
 - **No se rellenan con 0.** Un 0 significa «ese día no hubo robos»; en esos periodos lo que falta es el dato. `construir_variables` los deja como `NaN`: `rezago_k` no existe para los primeros k periodos y la ventana de w periodos que termina en D-1 exige w periodos previos.
