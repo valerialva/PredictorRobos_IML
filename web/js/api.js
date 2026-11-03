@@ -63,9 +63,13 @@ const Api = {
     }
   },
   tiposRobo: () => api("/tipos-robo"),
-  // Riesgo: hoy SIMULADO (respuesta con simulado: true).
-  predicciones: (horizonte, fechaObjetivo) => api("/predicciones", { params: { horizonte, fecha_objetivo: fechaObjetivo } }),
-  modeloEstado: () => api("/modelo/estado"),
+  // Riesgo del modelo activo (SC-005). granularidad: "dia" o "semana"; en semana, la fecha es el lunes.
+  modelosActivos: () => api("/modelos/activo"),
+  riesgoRanking: (granularidad, fechaObjetivo, topK) => api("/riesgo/ranking", { params: { granularidad, fecha_objetivo: fechaObjetivo, top_k: topK } }),
+  riesgoMapa: (granularidad, fechaObjetivo) => api("/riesgo/mapa", { params: { granularidad, fecha_objetivo: fechaObjetivo } }),
+  riesgoColonia: (id, granularidad, fechaObjetivo) => api(`/riesgo/colonias/${id}`, { params: { granularidad, fecha_objetivo: fechaObjetivo } }),
+  /** Conteo histórico de accidentes vigentes por periodo (datos reales agregados, nunca registros). */
+  incidenciaSeries: (filtros) => api("/incidencia/series", { params: filtros }),
 
   accidentes: (filtros) => api("/accidentes", { params: filtros }),
   accidente: (id, incluirEliminados = false) => api(`/accidentes/${id}`, { params: { incluir_eliminados: incluirEliminados || undefined } }),

@@ -122,6 +122,20 @@ Verificado el 2026-11-02 en el navegador como `analista@ejemplo.mx`, contra el s
 
 ---
 
+## 13. SC-005: riesgo del modelo activo (2026-11-03)
+
+Los pasos 1 a 12 se hicieron con el riesgo simulado; el paso 1 («Mapa, ranking y aviso visible») describe esa versión. Desde SC-005 el dashboard lee el modelo activo.
+
+- **API:** `scripts/prueba_riesgo.sh` (156 comprobaciones). Crea la base `riesgo_robos_test`, levanta `api_test` (perfil `test`, puerto 8001), carga el seed y predicciones sintéticas (`scripts/datos_prueba_riesgo.sql`) y prueba los cinco endpoints: 401, 404 y 422; fecha por defecto y `granularidad=dia` por defecto; que no se expone calle ni registros; series que solo cuentan vigentes; la bandera de datos modificados tras un alta, una modificación, una eliminación, una restauración y una carga de lote; que día y semana pueden estar activos a la vez, y los casos de un solo modelo y de ninguno. No toca la base real.
+- **Regresión:** `scripts/prueba_api.sh` pasa con los endpoints nuevos y sin los simulados.
+- **Front, verificado en el navegador** contra la API de prueba (`web_test`, `http://localhost:8081`), como `MANDO`:
+  1. Con día y semana activos: ficha con modelo, versión, fecha de entrenamiento, datos hasta, rango de predicciones, advertencias y aviso de modelo posiblemente desactualizado; vista Día con el selector de fecha limitado al rango; vista Semana con el selector en rangos de lunes a domingo (`9 feb 2026 – 15 feb 2026`) y la ficha indicando «Vista: Semana (lunes a domingo)».
+  2. Al elegir una colonia: tarjetas del índice y de la posición con borde punteado y etiqueta «Estimado», tendencia («sube (+50 puntos contra la predicción anterior)»), histórico de robos en barras sólidas y la leyenda de niveles con la diferencia entre estimado e histórico. Sin errores en la consola.
+  3. Con solo el modelo de semana activo: se elige solo la semana y Día queda desactivado con «Sin modelo activo para esta granularidad».
+  4. Sin ningún modelo activo: la ficha dice «No hay un modelo activo», los dos botones quedan desactivados y la lista muestra las colonias con «Sin modelo: solo histórico».
+
+**Límite:** en la base real las versiones 34 y 35 siguen inactivas, así que ahí el dashboard muestra el estado sin modelo. Activarlas es un paso aparte (`pipeline.activar`, SC-004).
+
 ## Cambios hechos para cerrar las desviaciones
 
 - **Paso 11:** `web/nginx.conf` agrega `proxy_connect_timeout 3s;` (la API caída responde 504 en ~3 s) y `web/js/api.js` corta las peticiones a los 15 s con un mensaje en español.

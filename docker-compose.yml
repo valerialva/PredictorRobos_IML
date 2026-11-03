@@ -34,6 +34,39 @@ services:
       db:
         condition: service_healthy
 
+  # API de prueba (SC-005): misma imagen y código que `api`, contra la base riesgo_robos_test. No arranca con `docker compose up`.
+  # La crea y la usa scripts/prueba_riesgo.sh.
+  api_test:
+    build: ./api
+    profiles: ["test"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/riesgo_robos_test
+      WATCHFILES_FORCE_POLLING: "true"
+      CLAUDE_LECTOR_PASSWORD: ${CLAUDE_LECTOR_PASSWORD:-claude_lector_dev}
+      JWT_SECRET: ${JWT_SECRET:?define JWT_SECRET en .env}
+      PIPELINE_ML_PASSWORD: ${PIPELINE_ML_PASSWORD:?define PIPELINE_ML_PASSWORD en .env}
+    ports:
+      - "8001:8000"
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    volumes:
+      - ./api/app:/app/app
+      - ./api/alembic:/app/alembic
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Front contra la API de prueba (SC-005), para ver el dashboard con las predicciones sintéticas: http://localhost:8081
+  web_test:
+    image: nginx:alpine
+    profiles: ["test"]
+    ports:
+      - "8081:80"
+    volumes:
+      - ./web:/usr/share/nginx/html:ro
+      - ./web/nginx.test.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api_test
+
   # ML por lotes: no arranca con `docker compose up`.
   # docker compose run --rm pipeline python -m pipeline.<módulo>
   pipeline:

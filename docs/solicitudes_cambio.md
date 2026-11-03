@@ -9,6 +9,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | SC-001 | Marca «requiere verificación» en accidentes | 2026-11-02 | Verificada (2026-11-02) |
 | SC-002 | Un accidente eliminado no se modifica; no se restaura con colonia o tipo inactivos (RN4) | 2026-11-02 | Verificada (2026-11-02) |
 | SC-004 | Activar una versión de modelo sin autenticación ni bitácora | 2026-11-02 | Registrada |
+| SC-005 | El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo, no datos simulados | 2026-11-03 | Verificada con la base de prueba (2026-11-03) |
 
 ---
 
@@ -79,7 +80,7 @@ Texto del cliente: «Un accidente eliminado no puede modificarse; primero debe r
 
 ### Descripción
 
-`python -m pipeline.activar --version <id>` pone `version_modelo.es_activa` en verdadero para esa versión y en falso para las demás, en una sola transacción. Hoy **no hay autenticación ni bitácora**: lo puede ejecutar cualquiera que tenga acceso a `docker compose run` con el rol `pipeline_ml`, y el cambio no registra quién lo hizo ni cuándo (`bitacora_auditoria` no existe en la práctica, ver R12 a R14 de `docs/pendientes.md`). `es_activa` decide qué ranking lee el panel, así que activar una versión cambia lo que ve el mando.
+`python -m pipeline.activar --version <id>` pone `version_modelo.es_activa` en verdadero para esa versión y en falso para las demás **del mismo horizonte** (hay una activa por `DIA` y otra por `SEMANA`, desde SC-005), en una sola transacción. Hoy **no hay autenticación ni bitácora**: lo puede ejecutar cualquiera que tenga acceso a `docker compose run` con el rol `pipeline_ml`, y el cambio no registra quién lo hizo ni cuándo (`bitacora_auditoria` no existe en la práctica, ver R12 a R14 de `docs/pendientes.md`). `es_activa` decide qué ranking lee el panel, así que activar una versión cambia lo que ve el mando.
 
 ### Impacto (propuesto)
 
@@ -89,3 +90,52 @@ Texto del cliente: «Un accidente eliminado no puede modificarse; primero debe r
 | API | Un `POST /modelo/versiones/{id}/activar` con rol `ADMIN_DATOS`, que sustituya al comando y escriba en `bitacora_auditoria`. |
 | Base de datos | Usar `bitacora_auditoria` (ya definida) para registrar usuario, versión anterior y nueva, y fecha. |
 | Mientras tanto | Activar solo después de revisar `docs/ml/reporte_final.md`; las versiones nacen con `es_activa` en falso. |
+
+---
+
+## SC-005 · El mapa, el ranking y el detalle de colonia muestran el riesgo del modelo activo
+
+- **Fecha de registro:** 2026-11-03
+- **Solicitante:** cliente
+- **Estado:** Verificada con la base de prueba (2026-11-03). En la base real no hay modelo activo todavía (SC-004).
+
+### Descripción
+
+Texto del cliente: «El mapa, el ranking y el detalle de colonia deben mostrar el riesgo calculado por el modelo activo, no datos simulados.»
+
+**Revisión previa:**
+- `GET /predicciones` y `GET /modelo/estado` devuelven un ranking fijo de 8 colonias marcado como simulado (`api/app/routers/riesgo.py`); `dashboard.js` los usa y `index.html` muestra el aviso «Datos de riesgo simulados».
+- `v_ranking_activo` está en el diseño A5 pero no existe en la base; solo existe `v_accidentes_activos`.
+- Ya hay predicciones reales en `prediccion_riesgo` (versiones 34 `DIA` y 35 `SEMANA`, baseline de media móvil, generadas por `pipeline.predecir`), ambas con `es_activa` en falso. Activarlas es un paso aparte (`pipeline.activar`, SC-004).
+- `version_modelo` admite una sola versión activa en toda la tabla; con `DIA` y `SEMANA` por separado, el dashboard solo podría mostrar uno de los dos horizontes (pendiente de decidir).
+
+### Impacto
+
+| Capa | Cambio previsto |
+|---|---|
+| Base de datos | Migración `0006`: vista `v_ranking_activo` (solo el modelo activo; colonia, coordenadas, fecha, horizonte, índice, nivel, posición, `en_top_k`, modelo y versión; sin hiperparámetros). Posible cambio del índice único de versión activa a una por granularidad. |
+| API | `GET /riesgo/ranking`, `GET /riesgo/mapa`, `GET /riesgo/colonias/{id}`, `GET /incidencia/series` y `GET /modelos/activo` según A5. Leen de `v_ranking_activo` y `v_accidentes_activos`; no exponen calle ni registros individuales. Respuestas definidas para «sin modelo activo» y «fecha sin predicciones». Los endpoints simulados `/predicciones` y `/modelo/estado` se eliminan o se marcan obsoletos (pendiente de decidir). |
+| Front | `dashboard.js` usa los endpoints nuevos. El aviso «Datos de riesgo simulados» se reemplaza por una ficha del modelo (nombre, fecha de entrenamiento, datos hasta qué fecha, advertencia de subregistro y uso responsable); leyenda de niveles; histórico y estimado se distinguen visualmente; el selector de fecha solo ofrece fechas con predicciones; aviso de modelo posiblemente desactualizado cuando `datos_modificados_desde_entrenamiento` es verdadero. |
+| Pruebas | Escritas antes (deben fallar) con predicciones sintéticas en una base de prueba, para la vista, los cinco endpoints, los casos de error y la bandera de datos modificados. `scripts/prueba_api.sh` sigue siendo la regresión de la API. |
+| Documentación | A5 (endpoints y bandera), `docs/pruebas.md`, `docs/pendientes.md`, `CLAUDE.md` («Estado del repo»). |
+
+### Decisiones del plan (2026-11-03)
+
+- **Sin modelo activo o sin predicciones:** 404 con mensaje en español. Sin modelo activo, `/riesgo/*` y `/modelos/activo` responden 404 («No hay un modelo activo») e `/incidencia/series` sigue respondiendo. Una fecha sin predicciones responde 404 con el rango disponible y no se sustituye por otra; sin fecha se usa la más reciente. `/modelos/activo` devuelve, por horizonte, el rango de fechas con predicciones (ampliación de A5 que alimenta el selector de fecha).
+- **Endpoints simulados:** `/predicciones` y `/modelo/estado` se eliminan.
+- **`datos_modificados_desde_entrenamiento`:** verdadero si, después de `entrenado_en` del modelo activo, hay una fila en `historial_robo` (alta, modificación, eliminación o restauración) o un lote en `lote_carga` (las cargas del ETL no escriben historial).
+- **Versión activa:** una por horizonte (`DIA` y `SEMANA`). Requiere cambiar el índice único de `version_modelo` a una activa por granularidad, y `pipeline.activar` actúa solo sobre la misma granularidad (precisa SC-004).
+- **Pruebas:** base de prueba `riesgo_robos_test` con predicciones sintéticas, una API de prueba en un perfil `test` de compose y un script `scripts/prueba_riesgo.sh`, sin dependencias nuevas.
+- **Orden de commits:** registro, BD (migración `0006`), pruebas, API, front y documentación.
+
+### Cambios al plan (2026-11-03): granularidad Día/Semana
+
+- **Parámetro `granularidad`:** todos los endpoints de riesgo (`/riesgo/ranking`, `/riesgo/mapa`, `/riesgo/colonias/{id}`) reciben `granularidad` (`dia` o `semana`, por defecto `dia`) en lugar de `horizonte` (`DIA` o `SEMANA`, por defecto `SEMANA`). Las respuestas devuelven `granularidad` en minúsculas. `/incidencia/series` usa los mismos valores en minúsculas (`dia`, `semana`, `mes`; por defecto `mes`). En la base se conservan `DIA` y `SEMANA`.
+- **`/modelos/activo`:** devuelve los dos modelos activos (día y semana), cada uno con su propio `datos_modificados_desde_entrenamiento` calculado con su propia fecha de entrenamiento. Sin parámetro de filtro.
+- **Front:** un selector Día/Semana. Al elegir Semana, el selector de fecha muestra rangos de lunes a domingo (solo las semanas con predicciones). La ficha del modelo indica qué granularidad se está viendo y muestra el modelo de esa granularidad.
+- **Pruebas:** se actualizan primero (`scripts/prueba_riesgo.sh` pasa de `horizonte=DIA` a `granularidad=dia`, y prueba que el valor por defecto es `dia`).
+- **Si solo hay un modelo activo:** `/modelos/activo` responde 200 con el que exista. En el front, la opción sin modelo del selector Día/Semana queda desactivada con la nota «Sin modelo activo» y se elige sola la que sí lo tiene; las llamadas de riesgo a la granularidad sin modelo siguen respondiendo 404. Si no hay ninguno, 404 y el dashboard muestra solo el histórico.
+
+### Verificación
+
+`scripts/prueba_riesgo.sh` (156 comprobaciones), `scripts/prueba_api.sh`, `pytest` de `pipeline` (187) y el recorrido en el navegador contra la API de prueba (`docs/pruebas.md`, paso 13). Commits por capa: registro, BD (`0006`), pruebas, API, front y documentación.

@@ -53,8 +53,11 @@ llamar 401 "POST colonia sin token" POST /colonias '{"nombre_oficial":"X"}'
 llamar 401 "PATCH colonia sin token" PATCH /colonias/1 '{"activa":true}'
 llamar 401 "DELETE colonia sin token" DELETE /colonias/1
 llamar 401 "GET tipos-robo sin token" GET /tipos-robo
-llamar 401 "GET predicciones sin token" GET /predicciones
-llamar 401 "GET modelo/estado sin token" GET /modelo/estado
+llamar 401 "GET riesgo/ranking sin token" GET /riesgo/ranking
+llamar 401 "GET riesgo/mapa sin token" GET /riesgo/mapa
+llamar 401 "GET riesgo/colonias sin token" GET /riesgo/colonias/1
+llamar 401 "GET incidencia/series sin token" GET /incidencia/series
+llamar 401 "GET modelos/activo sin token" GET /modelos/activo
 llamar 401 "GET auth/me sin token" GET /auth/me
 TOKEN="abc.def.ghi"; llamar 401 "token mal formado" GET /accidentes; TOKEN=""
 # probar_token_falso DESCRIPCION CLAIMS CLAVE: JWT fabricado dentro del contenedor; se omite sin docker compose
@@ -182,21 +185,20 @@ llamar 422 "GET accidentes desde > hasta" GET "/accidentes?desde=2025-01-01&hast
 llamar 422 "GET accidentes origen inválido" GET "/accidentes?origen=OTRO"
 llamar 422 "GET accidentes page_size=101" GET "/accidentes?page_size=101"
 
-echo "== Simulados"
-llamar 200 "GET predicciones" GET "/predicciones?fecha_objetivo=2026-11-02&horizonte=SEMANA"
-contiene '"simulado":true'
-for nivel in BAJO MODERADO ALTO MUY_ALTO; do contiene "\"nivel_prioridad\":\"$nivel\""; done
-contiene '"en_top_k":true'
-llamar 422 "GET predicciones horizonte inválido" GET "/predicciones?horizonte=ANUAL"
-llamar 200 "GET modelo/estado" GET /modelo/estado
-contiene '"desactualizado"'
+echo "== Riesgo e incidencia (SC-005; el detalle con predicciones sintéticas está en scripts/prueba_riesgo.sh)"
+llamar 404 "GET predicciones: el endpoint simulado ya no existe" GET "/predicciones?horizonte=SEMANA"
+llamar 404 "GET modelo/estado: el endpoint simulado ya no existe" GET /modelo/estado
+llamar 422 "GET riesgo/ranking granularidad inválida" GET "/riesgo/ranking?granularidad=anual"
+llamar 200 "GET incidencia/series de la ciudad" GET "/incidencia/series?granularidad=mes"
+contiene '"serie"'
+llamar 422 "GET incidencia/series granularidad inválida" GET "/incidencia/series?granularidad=anio"
 
 echo "== Roles: MANDO solo consulta"
 TOKEN=$TOKEN_MANDO
 llamar 200 "MANDO: GET accidentes" GET /accidentes
 llamar 200 "MANDO: GET colonias" GET /colonias
 llamar 200 "MANDO: GET tipos-robo" GET /tipos-robo
-llamar 200 "MANDO: GET predicciones" GET "/predicciones?horizonte=SEMANA"
+llamar 200 "MANDO: GET incidencia/series" GET "/incidencia/series?granularidad=mes"
 llamar 403 "MANDO: POST accidente" POST /accidentes "{$OK}"
 llamar 403 "MANDO: PATCH accidente" PATCH "/accidentes/$ID" '{"forma_accion":"SIN_VIOLENCIA"}'
 llamar 403 "MANDO: DELETE accidente" DELETE "/accidentes/$ID?motivo=Prueba%20de%20rol"
