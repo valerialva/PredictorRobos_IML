@@ -13,6 +13,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | SC-007 | Saneamiento: arranque, seguridad de la API, aislamiento y reproducibilidad del pipeline (R9, R10, R12–R17, R19, R20) | 2026-11-03 | Verificada contra el stack real (2026-11-03) |
 | SC-008 | Reentrenar con los horizontes nuevos y los datos de septiembre; corregir el universo de colonias (R18) | 2026-11-03 | Implementada (2026-11-04); verificada con la base de prueba; falta correrla con los datos de septiembre en la base real |
 | SC-009 | Front: assets locales, mapa Leaflet con círculos, dashboard general y de colonia, calendario semanal, comparación de modelos, insignia de entrenamiento y CSS compartido del botón | 2026-11-03 | Implementada y verificada con la base de prueba (2026-11-03) |
+| SC-010 | Cierre v1.0: pruebas de API y smoke del front, CI, actualización de docs (reporte de estado, CLAUDE.md, `.drawio`, guía de interpretación), plan v1.2 y reporte académico | 2026-11-03 | Plan aprobado (2026-11-03); sin etiqueta `v1.0` hasta confirmación |
 
 ---
 
