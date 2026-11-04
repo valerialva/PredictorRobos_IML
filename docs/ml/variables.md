@@ -102,6 +102,21 @@ Pruebas de no-fuga: cambiar los conteos de los vecinos después del origen no al
 
 **Estado:** las funciones y el catálogo existen y están probados; las coordenadas las lee `pipeline_ml` de la vista `v_colonia_vecindad` que crea la migración `0008` (L6), y la comparación con y sin variables ampliadas entra al reporte de cada grupo cuando esa lectura exista. Un candidato las usa solo si D21 lo respalda con esa comparación.
 
+## Variables de memoria larga (SC-011, D30)
+
+`variables.columnas_largas(g)` y `variables.agregar_largas(...)`; solo las ven los modelos (`modelos.columnas_modelo`), el catálogo de D18 no cambia. Todas parten del conteo desplazado `h` periodos (origen t-h), así que ni D ni lo posterior entran; el promedio del mismo día de la semana se desplaza `h-1` más, como los rezagos.
+
+| Variable | Definición |
+|---|---|
+| `media_<w>` | Media de los w periodos que terminan en el origen (día: 28, 56, 91, 182, 365; semana: 4, 8, 13, 26, 52). Con historia parcial, media de lo que haya (mínimo 28 días o 4 semanas). |
+| `ewm_<v>` | Promedio exponencial con vida media v (día: 7, 28, 91; semana: 2, 8, 26). |
+| `tasa_exp` | Media de todo el historial hasta el origen (la tasa propia de la colonia). |
+| `desde_ultimo` | Periodos desde el último con robo (tope 365 días o 52 semanas; sin robo previo, el tope). |
+| `ratio_corto_largo` | `ewm` corto sobre `ewm` largo. |
+| `mismo_dia_8` (solo día) | Promedio del mismo día de la semana en las últimas 8 semanas (los que existan). |
+
+Pruebas: `tests/test_variables.py` (la fila de D no cambia al alterar el origen y lo posterior, h = 1 y 3; la media es el promedio de los w periodos previos). Evidencia: `reporte_experimentos_*.md` y `reporte_confirmacion_*.md`.
+
 ## Riesgo abierto: retraso de captura
 
 Las variables usan `fecha_hecho`. Si un robo se registra días después, en producción el conteo de D-1 podría estar incompleto cuando se predice, y el entrenamiento ve conteos ya completos. Con los datos de Fiscalía no se puede medir: `creado_en` es la fecha de carga, no la de captura original. Conviene revisarlo cuando haya cargas incrementales.
