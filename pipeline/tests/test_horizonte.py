@@ -118,7 +118,7 @@ def test_apilar_trae_una_fila_por_colonia_periodo_y_paso(granularidad: str) -> N
     assert not v.duplicated(["id_colonia", "periodo", "pasos"]).any()
     assert {"baseline_media_movil", "baseline_aleatorio"} <= set(v.columns)
     uno = v[v["pasos"] == 3].drop(columns="pasos").reset_index(drop=True)  # cada paso coincide con construirlo solo
-    solo = bl.agregar_baselines(vr.construir_variables(p, granularidad, pasos=3), p, granularidad, pasos=3)
+    solo = vr.agregar_largas(bl.agregar_baselines(vr.construir_variables(p, granularidad, pasos=3), p, granularidad, pasos=3), p, granularidad, 3)
     pd.testing.assert_frame_equal(uno, solo[uno.columns].reset_index(drop=True))
 
 

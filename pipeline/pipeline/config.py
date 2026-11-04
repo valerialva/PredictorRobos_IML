@@ -22,6 +22,10 @@ MESES_A_GANAR = 8  # de los 12 meses de validación, para que un candidato avanc
 # Modelos directos (SC-008, D25): un modelo por grupo de pasos h (periodos entre el último dato y el periodo predicho). 70 días = 10 semanas.
 GRUPOS_HORIZONTE = {"dia": ((1, 1), (2, 7), (8, 14), (15, 28), (29, 70)), "semana": ((1, 1), (2, 3), (4, 6), (7, 10))}
 PASOS_MUESTRA = 2  # pasos de cada grupo con que se entrena y se evalúa (el mínimo y el máximo): apilarlos todos no cabe en memoria (D25)
+# Variables de memoria larga (SC-012, D30): medias y promedios exponenciales de periodos anteriores al origen, tasa histórica y recencia.
+VENTANAS_LARGAS = {"dia": (28, 56, 91, 182, 365), "semana": (4, 8, 13, 26, 52)}
+VIDAS_MEDIAS = {"dia": (7, 28, 91), "semana": (2, 8, 26)}
+MIN_HISTORIA = {"dia": 28, "semana": 4}  # periodos mínimos para que una media larga valga (D18 ya descarta las filas sin esa historia)
 K_VECINOS = 5  # colonias más cercanas de cada colonia para las variables de vecindad (D26)
 K_TOP = 20  # colonias que se marcan `en_top_k` en cada predicción (D11)
 
