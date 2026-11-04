@@ -1,4 +1,4 @@
-"""Experimentos para que un candidato pase la regla D21 (SC-011, docs/ml/plan_modelos.md y decisiones D30-D31).
+"""Experimentos para que un candidato pase la regla D21 (SC-012, docs/ml/plan_modelos.md y decisiones D30-D31).
 
 Solo VALIDACION: nunca toca la prueba 2026, no escribe en la base ni crea versiones; solo imprime y escribe docs/ml/reporte_experimentos.md.
 Cada experimento es un conjunto de variables; cada modelo, una rejilla corta. Se reporta todo lo probado (no solo el ganador).
@@ -109,7 +109,7 @@ def main() -> None:
     filas, _, corte, hash_dataset = correr(args.granularidad, args.experimentos.split(","), args.modelos.split(","), args.recencia)
     config.REPORTES.mkdir(parents=True, exist_ok=True)
     ruta = config.REPORTES / args.salida
-    ruta.write_text(f"# Experimentos SC-011\n\n" + "\n".join(f"- **{k}**: {v}" for k, v in EXPERIMENTOS.items()) + "\n\n" + documento(args.granularidad, filas, corte, hash_dataset), encoding="utf-8")
+    ruta.write_text(f"# Experimentos SC-012\n\n" + "\n".join(f"- **{k}**: {v}" for k, v in EXPERIMENTOS.items()) + "\n\n" + documento(args.granularidad, filas, corte, hash_dataset), encoding="utf-8")
     print(f"escrito {ruta}")
 
 

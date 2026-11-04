@@ -25,7 +25,7 @@ from . import evaluar as ev
 from . import corridas, horizonte
 from .variables import columnas_largas, columnas_variables
 
-NOMBRES = ("POISSON", "HGB", "LOGISTICA", "HGB_POISSON")  # HGB_POISSON (SC-011, D30): gradient boosting sobre el conteo con pérdida Poisson
+NOMBRES = ("POISSON", "HGB", "LOGISTICA", "HGB_POISSON")  # HGB_POISSON (SC-012, D30): gradient boosting sobre el conteo con pérdida Poisson
 CATEGORICAS = {"dia": ["dia_semana", "mes"], "semana": ["mes"]}  # el resto de las variables son numéricas
 # Rejillas de docs/ml/plan_modelos.md, de la combinación más simple a la más compleja (el empate se resuelve por ese orden).
 REJILLAS: dict[str, list[dict]] = {

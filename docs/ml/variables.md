@@ -102,7 +102,7 @@ Pruebas de no-fuga: cambiar los conteos de los vecinos después del origen no al
 
 **Estado:** las funciones y el catálogo existen y están probados; las coordenadas las lee `pipeline_ml` de la vista `v_colonia_vecindad` que crea la migración `0008` (L6), y la comparación con y sin variables ampliadas entra al reporte de cada grupo cuando esa lectura exista. Un candidato las usa solo si D21 lo respalda con esa comparación.
 
-## Variables de memoria larga (SC-011, D30)
+## Variables de memoria larga (SC-012, D30)
 
 `variables.columnas_largas(g)` y `variables.agregar_largas(...)`; solo las ven los modelos (`modelos.columnas_modelo`), el catálogo de D18 no cambia. Todas parten del conteo desplazado `h` periodos (origen t-h), así que ni D ni lo posterior entran; el promedio del mismo día de la semana se desplaza `h-1` más, como los rezagos.
 
