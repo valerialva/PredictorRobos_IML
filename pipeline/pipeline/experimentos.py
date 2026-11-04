@@ -129,7 +129,10 @@ def main() -> None:
     parser.add_argument("--modelos", default="HGB_CLF,HGB_POISSON")
     parser.add_argument("--recencia", type=float, help="vida media (años) de los pesos de entrenamiento; sin él, pesos iguales")
     parser.add_argument("--salida", default="reporte_experimentos.md")
+    parser.add_argument("--confirmacion", action="store_true", help="ventana de confirmación (D31): entrena 2020-2023 y valida 2024, con la misma regla D21")
     args = parser.parse_args()
+    if args.confirmacion:  # ev.particion y ev.evaluar leen config en cada llamada
+        config.ENTRENAMIENTO, config.VALIDACION = ("2020-01-01", "2023-12-31"), ("2024-01-01", "2024-12-31")
     filas, _, corte, hash_dataset = correr(args.granularidad, args.experimentos.split(","), args.modelos.split(","), args.recencia)
     config.REPORTES.mkdir(parents=True, exist_ok=True)
     ruta = config.REPORTES / args.salida
