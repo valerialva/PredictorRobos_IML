@@ -13,7 +13,7 @@ from pipeline import modelos
 from pipeline import predecir as pr
 from pipeline.db import crear_engine
 from pipeline.etiqueta import etiquetar
-from pipeline.variables import construir_variables, descartar_sin_historia
+from pipeline.variables import agregar_largas, construir_variables, descartar_sin_historia
 
 
 # ---------- índice 0 a 100 y niveles ----------
@@ -108,7 +108,7 @@ def test_el_identificador_es_estable_y_cambia_con_cualquier_ingrediente() -> Non
 @pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
 def test_evaluar_prueba_entrena_con_2020_a_2025_y_evalua_solo_2026(granularidad: str) -> None:
     panel = panel_sintetico(granularidad)
-    variables = descartar_sin_historia(bl.agregar_baselines(construir_variables(panel, granularidad), panel, granularidad), granularidad)[0]
+    variables = descartar_sin_historia(agregar_largas(bl.agregar_baselines(construir_variables(panel, granularidad), panel, granularidad), panel, granularidad), granularidad)[0]
     vistos = {}
 
     def espia(entrenamiento: pd.DataFrame, evaluado: pd.DataFrame) -> pd.Series:

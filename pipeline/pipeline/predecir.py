@@ -22,10 +22,10 @@ from . import modelos
 from .db import crear_engine
 from .etiqueta import etiquetar
 from .panel import HASH_ALGORITMO, construir_panel, hash_panel, hash_panel_v1, leer_vista
-from .variables import construir_variables, descartar_sin_historia
+from .variables import agregar_largas, construir_variables, descartar_sin_historia
 
 HORIZONTE = {"dia": "DIA", "semana": "SEMANA"}
-ALGORITMO = {"POISSON": "POISSON_GLM", "HGB": "HIST_GRADIENT_BOOSTING", "LOGISTICA": "REGRESION_LOGISTICA"}  # los baselines: BASELINE_PROMEDIO
+ALGORITMO = {"POISSON": "POISSON_GLM", "HGB": "HIST_GRADIENT_BOOSTING", "HGB_POISSON": "HIST_GRADIENT_BOOSTING", "LOGISTICA": "REGRESION_LOGISTICA"}  # los baselines: BASELINE_PROMEDIO
 COLUMNA_BASELINE = {"MEDIA_MOVIL": "baseline_media_movil", "MEDIA_MOVIL_4": "baseline_media_movil", "MEDIA_MOVIL_8": "baseline_media_movil_8",
                     "MISMO_DIA_SEMANA": "baseline_mismo_dia", "ALEATORIO": "baseline_aleatorio"}
 
@@ -59,8 +59,6 @@ def ampliar_panel(panel: pd.DataFrame, granularidad: str, periodos: int = 1) -> 
     return pd.concat([panel, *(ultimo.assign(periodo=panel["periodo"].max() + k * paso) for k in range(1, periodos + 1))], ignore_index=True)
 
 
-HISTORIA_FUTURO = {"dia": 120, "semana": 20}  # periodos de historia que alcanzan para todas las ventanas (la más larga, 56 días + 7)
-
 
 def futuro_del_grupo(panel: pd.DataFrame, granularidad: str, grupo: tuple[int, int]) -> pd.DataFrame:
     """Las filas a predecir de un grupo de horizonte: para cada paso h del grupo, el periodo C + h (C = último dato) con las variables y los
@@ -68,10 +66,10 @@ def futuro_del_grupo(panel: pd.DataFrame, granularidad: str, grupo: tuple[int, i
     g = config.validar_granularidad(granularidad)
     paso = pd.to_timedelta(1 if g == "dia" else 7, unit="D")
     ultimo = panel["periodo"].max()
-    ampliado = ampliar_panel(panel[panel["periodo"] > ultimo - HISTORIA_FUTURO[g] * paso], g, grupo[1])
+    ampliado = ampliar_panel(panel, g, grupo[1])  # sin recortar la historia: la memoria larga (D30: 365 días, tasa histórica) la necesita toda
     partes = []
     for h in range(grupo[0], grupo[1] + 1):
-        f = bl.agregar_baselines(construir_variables(ampliado, g, h), ampliado, g, h)
+        f = agregar_largas(bl.agregar_baselines(construir_variables(ampliado, g, h), ampliado, g, h), ampliado, g, h)
         partes.append(f[f["periodo"] == ultimo + h * paso].assign(pasos=h))
     return pd.concat(partes, ignore_index=True)
 
@@ -205,8 +203,8 @@ def ejecutar(conexion: Connection, panel: pd.DataFrame, granularidad: str, ofici
         variables, futuro = modelos.variables_del_grupo(panel, g, grupo), futuro_del_grupo(panel, g, grupo)
     else:
         ampliado = ampliar_panel(panel, g)
-        variables = descartar_sin_historia(bl.agregar_baselines(construir_variables(panel, g), panel, g), g)[0]
-        futuro = bl.agregar_baselines(construir_variables(ampliado, g), ampliado, g)
+        variables = descartar_sin_historia(agregar_largas(bl.agregar_baselines(construir_variables(panel, g), panel, g), panel, g), g)[0]
+        futuro = agregar_largas(bl.agregar_baselines(construir_variables(ampliado, g), ampliado, g), ampliado, g)
         futuro = futuro[futuro["periodo"].isin(periodos_a_predecir(ampliado, g))]
     futuro = ev.en_universo(futuro, variables, config.VALIDACION[1])  # R18 (D24): el universo del entrenamiento final; las colonias nuevas no entran
     existente = leer_version(conexion, algoritmo, version)
