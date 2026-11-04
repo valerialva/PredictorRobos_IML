@@ -157,3 +157,30 @@ def test_borrar_los_datos_desde_w_no_cambia_las_variables_de_w(granularidad: str
     recortado.loc[w:, "robos"] = borrado  # se borran los conteos desde W en adelante (la fila W sigue para tener variables)
     recalculado = vr.construir_variables(recortado, granularidad)
     pd.testing.assert_frame_equal(completo.loc[:w, COLUMNAS[granularidad]], recalculado.loc[:w, COLUMNAS[granularidad]])
+
+
+# ---------- memoria larga (SC-011, D30) ----------
+@pytest.mark.parametrize("granularidad,h", [(g, h) for g in config.GRANULARIDADES for h in (1, 3)])
+def test_la_memoria_larga_no_ve_el_origen_ni_lo_posterior(granularidad: str, h: int) -> None:
+    """Alterar el conteo del periodo D y de los posteriores no cambia ninguna variable de D con origen t-h; sí cambia con lo anterior al origen."""
+    n, paso = 450, ("D" if granularidad == "dia" else "7D")
+    robos = (np.arange(n) * 7 % 5).tolist()
+    panel = pd.DataFrame({"id_colonia": 1, "periodo": pd.date_range("2024-01-01", periods=n, freq=paso), "robos": robos})
+    d = 400
+    alterado = panel.assign(robos=[r if i < d - h + 1 else 99 for i, r in enumerate(robos)])  # cambia todo desde el primer periodo posterior al origen de D
+    a, b = (vr.variables_largas(p, granularidad, h).set_index("periodo").loc[panel["periodo"][d]] for p in (panel, alterado))
+    pd.testing.assert_series_equal(a, b)
+    antes = panel.assign(robos=[99 if i == d - h else r for i, r in enumerate(robos)])  # el conteo del propio origen sí entra
+    c = vr.variables_largas(antes, granularidad, h).set_index("periodo").loc[panel["periodo"][d]]
+    assert not a.equals(c)
+
+
+@pytest.mark.parametrize("granularidad", config.GRANULARIDADES)
+def test_la_media_larga_es_el_promedio_de_los_periodos_anteriores(granularidad: str) -> None:
+    n, paso = 120, ("D" if granularidad == "dia" else "7D")
+    robos = (np.arange(n) * 3 % 4).tolist()
+    panel = pd.DataFrame({"id_colonia": 1, "periodo": pd.date_range("2024-01-01", periods=n, freq=paso), "robos": robos})
+    w = config.VENTANAS_LARGAS[granularidad][0]
+    v = vr.variables_largas(panel, granularidad).set_index("periodo")
+    assert v[f"media_{w}"].iloc[w + 5] == pytest.approx(np.mean(robos[5:w + 5]))  # los w periodos que terminan en D-1
+    assert list(vr.variables_largas(panel, granularidad).columns) == ["periodo", "id_colonia", *vr.columnas_largas(granularidad)]

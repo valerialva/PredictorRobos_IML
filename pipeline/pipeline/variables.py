@@ -2,6 +2,7 @@
 
 Recibe `granularidad` (dia | semana ISO; config.GRANULARIDADES). Definiciones en docs/ml/variables.md.
 """
+import numpy as np
 import pandas as pd
 
 from . import calendario, config, vecindad
@@ -51,3 +52,39 @@ def descartar_sin_historia(variables: pd.DataFrame, granularidad: str) -> tuple[
     """Quita las filas con alguna variable sin valor (los primeros periodos de cada colonia) y dice cuántas quitó."""
     completa = variables[columnas_variables(granularidad)].notna().all(axis=1)
     return variables[completa].reset_index(drop=True), int((~completa).sum())
+
+
+def columnas_largas(granularidad: str) -> list[str]:
+    """Variables de memoria larga (D30), después de las de D18 y las ampliadas. Solo las usan los modelos (`modelos.columnas_modelo`)."""
+    g = config.validar_granularidad(granularidad)
+    return ([f"media_{w}" for w in config.VENTANAS_LARGAS[g]] + [f"ewm_{h}" for h in config.VIDAS_MEDIAS[g]]
+            + ["tasa_exp", "desde_ultimo", "ratio_corto_largo"] + (["mismo_dia_8"] if g == "dia" else []))
+
+
+def variables_largas(panel: pd.DataFrame, granularidad: str, pasos: int = 1) -> pd.DataFrame:
+    """Memoria larga por (periodo, id_colonia) con origen t-`pasos`. TODAS parten del conteo desplazado `pasos` periodos: la fila de D nunca ve
+    D ni lo posterior (con pasos=h, tampoco lo que ocurre entre el origen y D). El mismo día de la semana se desplaza h-1 más, como los rezagos."""
+    g = config.validar_granularidad(granularidad)
+    ancho = panel.pivot(index="periodo", columns="id_colonia", values="robos").sort_index().astype(float)
+    prev, minp = ancho.shift(pasos), config.MIN_HISTORIA[g]
+    cols: dict[str, pd.DataFrame] = {f"media_{w}": prev.rolling(w, min_periods=min(w, minp)).mean() for w in config.VENTANAS_LARGAS[g]}
+    for h in config.VIDAS_MEDIAS[g]:
+        cols[f"ewm_{h}"] = prev.ewm(halflife=h, adjust=False, min_periods=minp).mean()
+    cols["tasa_exp"] = prev.expanding(min_periods=minp).mean()
+    pos = np.arange(len(ancho))[:, None] * np.ones((1, ancho.shape[1]))
+    ultimo = pd.DataFrame(np.where(prev.to_numpy() > 0, pos, np.nan), index=ancho.index, columns=ancho.columns).ffill()
+    tope = 365 if g == "dia" else 52
+    cols["desde_ultimo"] = pd.DataFrame(pos - ultimo.to_numpy(), index=ancho.index, columns=ancho.columns).clip(upper=tope).fillna(tope)
+    if g == "dia":
+        desplazados = [ancho.shift(pasos - 1 + 7 * k) for k in range(1, 9)]  # promedio de los que existen (los modelos lineales no admiten NaN)
+        cuenta = sum(d.notna().astype(float) for d in desplazados)
+        cols["mismo_dia_8"] = (sum(d.fillna(0) for d in desplazados) / cuenta).where(cuenta > 0)
+    cols["ratio_corto_largo"] = cols[f"ewm_{config.VIDAS_MEDIAS[g][0]}"] / (cols[f"ewm_{config.VIDAS_MEDIAS[g][-1]}"] + 1e-3)
+    largo = pd.concat({n: d.stack(future_stack=True) for n, d in cols.items()}, axis=1)
+    largo.index.names = ["periodo", "id_colonia"]
+    return largo.reset_index()[["periodo", "id_colonia", *columnas_largas(g)]]
+
+
+def agregar_largas(variables: pd.DataFrame, panel: pd.DataFrame, granularidad: str, pasos: int = 1) -> pd.DataFrame:
+    """Agrega las variables de memoria larga a las variables, unidas por (periodo, id_colonia); conserva el orden de las filas."""
+    return variables.merge(variables_largas(panel, granularidad, pasos), on=["periodo", "id_colonia"], how="left")
