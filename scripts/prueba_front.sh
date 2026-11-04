@@ -32,7 +32,7 @@ sql() { docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d riesgo_robo
 
 echo "== Preparación: web_test y modelo de día activo"
 docker compose --profile test up -d api_test web_test >/dev/null 2>&1
-for _ in $(seq 1 30); do curl -sf "$WEB/login.html" >/dev/null && break; sleep 1; done
+for _ in $(seq 1 60); do curl -sf "$WEB/login.html" >/dev/null && curl -sf "$WEB/api/health" >/dev/null && break; sleep 1; done  # también espera a api_test (migra al arrancar): sin esto el primer login falla en CI
 [ "$(sql "SELECT count(*) FROM version_modelo WHERE version = 'dia-prueba'")" = 1 ] || { echo "FALLA: falta la base de prueba; corre antes scripts/prueba_riesgo.sh"; exit 1; }
 sql "UPDATE version_modelo SET es_activa = (version = 'dia-prueba')" >/dev/null
 trap 'sql "UPDATE version_modelo SET es_activa = false" >/dev/null; rm -f "$TMP"' EXIT
