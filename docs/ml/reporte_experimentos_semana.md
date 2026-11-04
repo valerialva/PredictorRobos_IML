@@ -1,4 +1,4 @@
-# Experimentos SC-011
+# Experimentos SC-012
 
 - **A**: D18 (referencia)
 - **B**: D18 + ampliadas (calendario y vecindad, D26)

@@ -159,7 +159,7 @@ def test_borrar_los_datos_desde_w_no_cambia_las_variables_de_w(granularidad: str
     pd.testing.assert_frame_equal(completo.loc[:w, COLUMNAS[granularidad]], recalculado.loc[:w, COLUMNAS[granularidad]])
 
 
-# ---------- memoria larga (SC-011, D30) ----------
+# ---------- memoria larga (SC-012, D30) ----------
 @pytest.mark.parametrize("granularidad,h", [(g, h) for g in config.GRANULARIDADES for h in (1, 3)])
 def test_la_memoria_larga_no_ve_el_origen_ni_lo_posterior(granularidad: str, h: int) -> None:
     """Alterar el conteo del periodo D y de los posteriores no cambia ninguna variable de D con origen t-h; sí cambia con lo anterior al origen."""

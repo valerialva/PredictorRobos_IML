@@ -14,6 +14,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | SC-008 | Reentrenar con los horizontes nuevos y los datos de septiembre; corregir el universo de colonias (R18) | 2026-11-03 | Implementada (2026-11-04); verificada con la base de prueba; falta correrla con los datos de septiembre en la base real |
 | SC-009 | Front: assets locales, mapa Leaflet con círculos, dashboard general y de colonia, calendario semanal, comparación de modelos, insignia de entrenamiento y CSS compartido del botón | 2026-11-03 | Implementada y verificada con la base de prueba (2026-11-03) |
 | SC-010 | Cierre v1.0: pruebas de API y smoke del front, CI, actualización de docs (reporte de estado, CLAUDE.md, `.drawio`, guía de interpretación), plan v1.2 y reporte académico | 2026-11-03 | Plan aprobado (2026-11-03); sin etiqueta `v1.0` hasta confirmación |
+| SC-012 | Mejorar los modelos para que alguno supere al baseline (D21): memoria larga, candidato HGB_POISSON y confirmación en otra ventana | 2026-11-04 | Implementada y medida en día (2026-11-04); semana conserva el baseline; versiones 87–91 inactivas, sin activar |
 
 ---
 
@@ -281,3 +282,24 @@ Las tres columnas (ranking, mapa, panel derecho) están siempre visibles. Sin co
 ### Fuera de alcance
 
 Activar modelos, importar CSV, selector de horizonte, cartografía validada.
+
+
+## SC-012 · Mejorar los modelos para superar al baseline
+
+- **Fecha de registro:** 2026-11-04 · **Plan aprobado:** 2026-11-04 · **Estado:** Implementada y medida en día; semana conserva el baseline. Sin activar. Los primeros commits de este trabajo se etiquetaron «SC-011» antes de que ese folio se asignara al front; el folio correcto es SC-012.
+
+### Descripción
+Ningún candidato cumplía D21 (promedio de Recall@K y 8 de 12 meses en validación 2025): quedaban casi idénticos entre sí y por debajo del baseline. Diagnóstico: sus variables solo llegaban a 14 días (día) o 4 semanas (semana), mientras el baseline promedia 28 días u 8 semanas.
+
+### Cambios
+- Variables de memoria larga con origen t-h (D30) y candidato `HGB_POISSON`; `predecir` ya no recorta la historia. Regla D21 sin cambios.
+- `pipeline.experimentos` (solo validación) y confirmación en 2024 antes de gastar la prueba (D31).
+
+### Resultados
+- **Día:** los cuatro candidatos cumplen D21 en los cinco grupos de horizonte (0.173 a 0.182 contra 0.152 a 0.160; 11 de 12 meses o más en casi todos). Confirmación 2024: 12 de 12 meses. Prueba 2026 (una sola medición): 0.153 a 0.157 contra 0.130 a 0.134. Elegidos: POISSON y, en 8–14, LOGISTICA. Versiones 87 a 91, **inactivas**.
+- **Semana:** máximo 7 de 12 meses en 2025; la recencia no ayudó; se conserva el baseline.
+- Evidencia: `docs/ml/reporte_experimentos_*.md`, `reporte_confirmacion_*.md`, `reporte_modelos_parcial.md`, `reporte_final_parcial.md`.
+
+### Pendiente
+- Activar las versiones de día (acción de `ADMIN_DATOS` vía `POST /v1/modelos/activar`).
+- Semana y septiembre en la base real.
