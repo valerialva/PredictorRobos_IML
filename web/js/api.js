@@ -74,6 +74,7 @@ const Api = {
   riesgoColonia: (id, granularidad, fechaObjetivo) => api(`/riesgo/colonias/${id}`, { params: { granularidad, fecha_objetivo: fechaObjetivo } }),
   /** Conteo histórico de accidentes vigentes por periodo (datos reales agregados, nunca registros). */
   incidenciaSeries: (filtros) => api("/incidencia/series", { params: filtros }),
+  incidenciaResumen: (filtros = {}) => api("/incidencia/resumen", { params: filtros }),
 
   accidentes: (filtros) => api("/accidentes", { params: filtros }),
   accidente: (id, incluirEliminados = false) => api(`/accidentes/${id}`, { params: { incluir_eliminados: incluirEliminados || undefined } }),

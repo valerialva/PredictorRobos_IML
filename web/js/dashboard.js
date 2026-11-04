@@ -19,8 +19,9 @@ const estado = {
   pred: null, // ranking de la fecha: { total, colonias, modelo, version, porId }
   puntos: new Map(), // id_colonia -> punto del mapa con su riesgo
   seleccion: null,
-  vista: "general", // "general" (resumen, mapa y ranking) o "colonia" (detalle de la colonia elegida)
   resumen: null, // /riesgo/resumen del periodo
+  historico: null, // /incidencia/resumen de la ciudad: los últimos 30 días con datos
+  errorHistorico: null,
   busqueda: "",
   cargaPred: 0, // descarta respuestas viejas al cambiar de periodo rápido
 };
@@ -81,13 +82,6 @@ function ajustarGranularidad() {
   estado.fecha = modeloVista()?.predicciones.hasta ?? null;
 }
 
-/** Lunes de cada semana con predicciones, de la más reciente a la más antigua. */
-function lunesDisponibles(rango) {
-  const lunes = [];
-  for (let f = rango.desde; f <= rango.hasta; f = sumarDias(f, 7)) lunes.push(f);
-  return lunes.reverse();
-}
-
 function actualizarControles() {
   document.querySelectorAll(".period-btn").forEach((b) => {
     const g = b.dataset.period;
@@ -102,19 +96,7 @@ function actualizarControles() {
     b.classList.toggle("text-white/80", !activo);
   });
   const m = modeloVista();
-  const dia = $("fechaObjetivo");
-  const enSemana = estado.granularidad === "semana";
-  $("etiquetaFecha").classList.toggle("hidden", enSemana);
-  $("calendarioSemana").classList.toggle("hidden", !enSemana);
-  dia.disabled = !m;
-  if (m) {
-    dia.min = m.predicciones.desde; // el selector solo ofrece fechas con predicciones
-    dia.max = m.predicciones.hasta;
-    dia.value = estado.fecha ?? "";
-  } else {
-    dia.value = "";
-  }
-  Calendario.actualizar(enSemana ? estado.fecha : null, m && enSemana ? lunesDisponibles(m.predicciones) : [], Boolean(m)); // calendario que marca lunes a domingo
+  Calendario.actualizar(estado.granularidad, estado.fecha, m?.predicciones ?? null, Boolean(m)); // mismo calendario en Día y Semana (en semana, desde y hasta son lunes)
   $("modeloInfo").textContent = m ? `Modelo ${m.modelo} · versión ${m.version}` : "Sin modelo activo";
 }
 
@@ -170,6 +152,7 @@ async function cargarBase() {
     estado.modelos = modelos;
     ajustarGranularidad();
     actualizarControles();
+    cargarHistorico();
     await cargarPredicciones();
   } catch (e) {
     $("coloniasListContainer").innerHTML = bloqueEstado("error", e.message, true);
@@ -202,7 +185,6 @@ async function cargarPredicciones() {
     estado.pred = null;
     estado.puntos = new Map();
     estado.resumen = null;
-    renderResumen();
     const reintentable = e.status !== 404; // 404 = no hay predicciones para esa fecha: reintentar daría lo mismo
     const icono = reintentable ? "error" : "event_busy";
     capaCirculos.clearLayers(); // sin puntos ni detalle de la fecha anterior
@@ -339,12 +321,14 @@ function renderDetalle() {
   const c = estado.colonias.find((x) => x.id_colonia === estado.seleccion);
   const badge = $("detailRiskBadge");
   const cuerpo = $("detailCuerpo");
-  if (!c) {
-    $("detailColoniaTitle").textContent = "Seleccione una colonia";
-    $("detailPeriodText").textContent = "";
+  $("tituloPanel").textContent = c ? "Detalle de la colonia" : "Resumen del periodo";
+  $("tituloPanelIcono").textContent = c ? "location_city" : "dashboard";
+  if (!c) { // sin colonia elegida: resumen del periodo (predicción) e histórico del último mes
+    $("detailColoniaTitle").textContent = "Toda la ciudad";
+    $("detailPeriodText").textContent = textoPeriodo();
     badge.classList.add("hidden");
     $("railIndexPreview").textContent = "—";
-    cuerpo.innerHTML = bloqueEstado("touch_app", "Elija una colonia en la lista o en el mapa para ver su detalle.");
+    renderResumen();
     return;
   }
   const p = predDe(c.id_colonia);
@@ -378,6 +362,7 @@ function renderDetalle() {
       </div>
       <div class="bg-[#FAFBFB] p-3 rounded-lg border border-card-border col-span-2" id="detailRobos"></div>
     </div>
+    <button class="btn-resumen-periodo -mt-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-inst-blue text-inst-blue text-xs font-semibold hover:bg-inst-blue-light transition-colors" type="button"><span class="material-symbols-outlined text-base">arrow_back</span>Resumen del periodo</button>
     <div class="p-3 bg-amber-50/70 border border-amber-200/80 rounded-lg flex items-start gap-2.5">
       <span class="material-symbols-outlined text-amber-700 text-base shrink-0 mt-0.5">warning</span>
       <p class="text-xs text-amber-900 leading-relaxed font-medium">El índice es una estimación del modelo: prioridad relativa basada en robos reportados. No garantiza la ocurrencia de un delito y hay subregistro.</p>
@@ -450,42 +435,60 @@ async function cargarSerie(idColonia) {
   }
 }
 
-/** Robos reportados vigentes en la ventana del periodo, por tipo (un conteo por tipo; total = suma). */
+const DIAS_HISTORICO = 30;
+const DIA_CORTO = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+
+/** Barras horizontales (etiqueta, valor); el ancho es relativo al mayor. */
+function barrasHorizontales(items) {
+  const max = Math.max(...items.map((i) => i.valor), 1);
+  return `<div class="flex flex-col gap-2">${items.map((i) => `
+    <div class="flex flex-col gap-1">
+      <div class="flex items-center justify-between text-[11px]"><span class="text-charcoal font-medium">${esc(i.etiqueta)}</span><span class="font-bold text-inst-blue">${Number(i.valor)}</span></div>
+      <div class="w-full bg-[#EEF0F2] h-1.5 rounded-full overflow-hidden"><div class="bg-inst-blue/70 h-full rounded-full" style="width:${(i.valor / max) * 100}%"></div></div>
+    </div>`).join("")}</div>`;
+}
+
+/** Fin de la ventana histórica: el corte de datos del modelo activo (datos hasta qué fecha); sin modelo, el API usa el último dato. */
+const corteDatos = () => (modeloVista() ?? Object.values(estado.modelos)[0])?.fecha_corte_datos ?? undefined;
+
+const rangoTexto = (r) => `${fmtFecha(r.desde)} al ${fmtFecha(r.hasta)}`;
+
+/** Detalle de la colonia: robos de los últimos 30 días con datos (total, cambio, posición) y composición por tipo. */
 async function cargarConteos(idColonia) {
   const robos = $("detailRobos");
   const tipos = $("detailTipos");
-  const { desde, hasta } = ventana();
   const cargando = '<div class="h-10 rounded bg-[#EEF0F2] animate-pulse"></div>';
   robos.innerHTML = cargando;
   tipos.innerHTML = cargando;
-  if (!estado.fecha) {
-    robos.innerHTML = '<p class="text-[11px] text-subtle">No hay un periodo elegido.</p>';
-    tipos.innerHTML = "";
-    return;
-  }
   try {
-    const totales = await Promise.all(estado.tipos.map((t) =>
-      Api.accidentes({ id_colonia: idColonia, id_tipo_robo: t.id_tipo_robo, desde, hasta, page: 1, page_size: 1 }).then((r) => r.total)));
+    const r = await Api.incidenciaResumen({ id_colonia: idColonia, dias: DIAS_HISTORICO, hasta: corteDatos() });
     if (estado.seleccion !== idColonia) return; // el usuario ya eligió otra colonia
-    const suma = totales.reduce((a, b) => a + b, 0);
-    const rango = desde === hasta ? fmtFecha(hasta) : `${fmtFecha(desde)} al ${fmtFecha(hasta)}`;
-    robos.innerHTML = `<span class="text-[11px] font-semibold text-subtle uppercase">Robos reportados en el periodo <span class="px-1 rounded bg-[#EEF0F2] text-charcoal text-[9px] font-bold normal-case">Histórico</span></span>
-      <div class="mt-1"><span class="text-xl font-bold text-charcoal">${suma}</span> <span class="text-xs text-subtle">reportados · ${esc(rango)}</span></div>`;
-    const max = Math.max(...totales, 1);
-    tipos.innerHTML = suma === 0
-      ? '<h4 class="text-xs font-bold text-charcoal mb-1">Composición por tipo de robo</h4><p class="text-[11px] text-subtle">No hay robos reportados en este periodo.</p>'
-      : `<h4 class="text-xs font-bold text-charcoal mb-2">Composición por tipo de robo</h4><div class="flex flex-col gap-2">${estado.tipos.map((t, i) => `
-        <div class="flex flex-col gap-1">
-          <div class="flex items-center justify-between text-[11px]"><span class="text-charcoal font-medium">${esc(t.nombre)}</span><span class="font-bold text-inst-blue">${totales[i]}</span></div>
-          <div class="w-full bg-[#EEF0F2] h-1.5 rounded-full overflow-hidden"><div class="bg-inst-blue/70 h-full rounded-full" style="width:${(totales[i] / max) * 100}%"></div></div>
-        </div>`).join("")}</div>`;
+    const dif = r.anterior == null ? null : r.total - r.anterior;
+    const cambio = dif == null ? "" : `<span class="text-[11px] text-subtle flex items-center gap-0.5"><span class="material-symbols-outlined" style="font-size:14px">${dif > 0 ? "arrow_upward" : dif < 0 ? "arrow_downward" : "trending_flat"}</span>${dif > 0 ? "+" : ""}${dif} contra los ${r.dias} días anteriores</span>`;
+    robos.innerHTML = `<span class="text-[11px] font-semibold text-subtle uppercase flex items-center gap-1">Últimos ${Number(r.dias)} días <span class="px-1 rounded bg-[#EEF0F2] text-charcoal text-[9px] font-bold normal-case">Histórico</span></span>
+      <div class="mt-1 flex items-baseline gap-2 flex-wrap"><span class="text-xl font-bold text-charcoal">${Number(r.total)}</span><span class="text-xs text-subtle">robos reportados · ${esc(rangoTexto(r))}</span></div>
+      <div class="mt-1 flex flex-col gap-0.5">${cambio}${r.posicion != null ? `<span class="text-[11px] text-subtle">#${Number(r.posicion)} de ${Number(r.total_colonias)} colonias por robos reportados</span>` : ""}</div>`;
+    tipos.innerHTML = r.total === 0
+      ? `<h4 class="text-xs font-bold text-charcoal mb-1">Composición por tipo de robo</h4><p class="text-[11px] text-subtle">No hay robos reportados en los últimos ${Number(r.dias)} días.</p>`
+      : `<h4 class="text-xs font-bold text-charcoal mb-2">Composición por tipo de robo · últimos ${Number(r.dias)} días</h4>${barrasHorizontales(r.por_tipo.map((t) => ({ etiqueta: t.nombre, valor: t.conteo })))}`;
   } catch (e) {
     if (estado.seleccion !== idColonia) return;
-    const falla = `<p class="text-[11px] text-red-700">No se pudieron cargar los robos del periodo: ${esc(e.message)}</p>
+    robos.innerHTML = `<p class="text-[11px] text-red-700">No se pudieron cargar los robos recientes: ${esc(e.message)}</p>
       <button class="btn-reintentar-conteo mt-1 px-2.5 py-1 rounded-lg bg-inst-blue text-white text-[11px] font-semibold" type="button">Reintentar</button>`;
-    robos.innerHTML = falla;
     tipos.innerHTML = "";
   }
+}
+
+/** Histórico de la ciudad (últimos 30 días con datos) para el resumen del periodo. */
+async function cargarHistorico() {
+  estado.historico = null;
+  estado.errorHistorico = null;
+  try {
+    estado.historico = await Api.incidenciaResumen({ dias: DIAS_HISTORICO, hasta: corteDatos() });
+  } catch (e) {
+    estado.errorHistorico = e.message;
+  }
+  if (estado.seleccion == null) renderResumen();
 }
 
 /* ---------- Render y eventos ---------- */
@@ -493,43 +496,62 @@ function renderTodo() {
   renderLista();
   renderMapa();
   renderDetalle();
-  renderResumen();
 }
 
-/** Franja del dashboard general: colonias evaluadas, índice promedio (y su cambio), conteo por nivel y las 5 de mayor riesgo. */
+/** Panel derecho sin colonia: «Resumen del periodo» con la predicción (estimado) y, abajo, el histórico de los últimos 30 días. */
 function renderResumen() {
-  const cont = $("resumenGeneral");
+  const cont = $("detailCuerpo");
   const r = estado.resumen;
-  cont.classList.toggle("hidden", !r || estado.vista !== "general");
-  if (!r) return;
   const tarjeta = (titulo, valor, extra = "") => `<div class="bg-white border border-dashed border-card-border rounded-lg px-3 py-2 flex flex-col gap-0.5">
       <span class="text-[10px] uppercase font-semibold text-subtle">${esc(titulo)}</span><span class="text-lg font-bold text-charcoal leading-tight">${valor}</span>${extra}</div>`;
-  const c = r.cambio_promedio;
-  const cambio = c == null
-    ? '<span class="text-[11px] text-subtle">Sin periodo anterior</span>'
-    : `<span class="text-[11px] text-subtle flex items-center gap-0.5"><span class="material-symbols-outlined" style="font-size:14px">${c > 0 ? "arrow_upward" : c < 0 ? "arrow_downward" : "trending_flat"}</span>${c > 0 ? "+" : ""}${Number(c).toFixed(1)} contra el periodo anterior</span>`;
-  const niveles = ["MUY_ALTO", "ALTO", "MODERADO", "BAJO"].map((k) => {
-    const n = nivelInfo(k);
-    return tarjeta(n.etiqueta, `<span class="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style="background:${n.color}"></span>${Number(r.por_nivel[k] ?? 0)}`, `<span class="text-[11px] text-subtle">${esc(n.rango)}</span>`);
-  }).join("");
-  const top = r.top.map((t) => `<button class="fila-top inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-dashed border-card-border bg-white text-xs hover:border-inst-blue transition-colors" data-id="${Number(t.id_colonia)}" type="button">
-      <span class="font-bold text-subtle">#${Number(t.posicion_ranking)}</span><span class="font-semibold text-charcoal">${esc(t.colonia)}</span>
-      <span class="px-1.5 rounded-full text-[10px] font-bold ${nivelInfo(t.nivel_prioridad).fondo} ${nivelInfo(t.nivel_prioridad).texto}">${Number(t.score_riesgo).toFixed(1)}</span></button>`).join("");
-  cont.innerHTML = `<div class="max-w-[1920px] mx-auto flex flex-col gap-2.5">
-    <div class="flex flex-wrap items-center gap-2 text-[11px] text-subtle"><strong class="text-charcoal text-xs">Resumen del periodo</strong><span>${esc(textoPeriodo())}</span><span class="px-1.5 py-0.5 rounded border border-dashed border-charcoal text-charcoal font-semibold">Estimado · ${esc(r.modelo)} ${esc(r.version)}</span></div>
-    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2.5">${tarjeta("Colonias evaluadas", Number(r.total))}${tarjeta("Índice promedio", Number(r.promedio).toFixed(1), cambio)}${niveles}</div>
-    <div class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-semibold text-subtle uppercase">Mayor riesgo estimado</span>${top}</div></div>`;
+  let prediccion;
+  if (!r) {
+    prediccion = bloqueEstado("event_busy", modeloVista() ? "No hay predicciones para este periodo." : "No hay un modelo activo: solo se muestra el histórico.");
+  } else {
+    const c = r.cambio_promedio;
+    const cambio = c == null
+      ? '<span class="text-[11px] text-subtle">Sin periodo anterior</span>'
+      : `<span class="text-[11px] text-subtle flex items-center gap-0.5"><span class="material-symbols-outlined" style="font-size:14px">${c > 0 ? "arrow_upward" : c < 0 ? "arrow_downward" : "trending_flat"}</span>${c > 0 ? "+" : ""}${Number(c).toFixed(1)} contra el periodo anterior</span>`;
+    const niveles = ["MUY_ALTO", "ALTO", "MODERADO", "BAJO"].map((k) => {
+      const n = nivelInfo(k);
+      return tarjeta(n.etiqueta, `<span class="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style="background:${n.color}"></span>${Number(r.por_nivel[k] ?? 0)}`, `<span class="text-[11px] text-subtle">${esc(n.rango)}</span>`);
+    }).join("");
+    prediccion = `<div class="grid grid-cols-2 gap-2">${tarjeta("Colonias evaluadas", Number(r.total))}${tarjeta("Índice promedio", Number(r.promedio).toFixed(1), cambio)}${niveles}</div>
+      <p class="text-[10px] text-subtle">${esc(textoPeriodo())} · modelo ${esc(r.modelo)} ${esc(r.version)}</p>`;
+  }
+
+  const h = estado.historico;
+  let historico;
+  if (estado.errorHistorico) {
+    historico = `<p class="text-[11px] text-red-700">No se pudo cargar el histórico: ${esc(estado.errorHistorico)}</p>
+      <button class="btn-reintentar-historico px-2.5 py-1 rounded-lg bg-inst-blue text-white text-[11px] font-semibold self-start" type="button">Reintentar</button>`;
+  } else if (!h) {
+    historico = '<div class="h-24 rounded bg-[#EEF0F2] animate-pulse"></div>';
+  } else {
+    const maxDia = Math.max(...h.por_dia_semana.map((d) => d.conteo), 1);
+    const dias = h.por_dia_semana.map((d, i) => `<div class="flex-1 flex flex-col items-center justify-end gap-1 h-full" title="${DIA_CORTO[i]}: ${Number(d.conteo)}">
+        <span class="text-[10px] font-bold text-charcoal">${Number(d.conteo)}</span>
+        <div class="w-full bg-inst-blue/80 rounded-t-sm min-h-[2px]" style="height:${(d.conteo / maxDia) * 70}%"></div>
+        <span class="text-[10px] text-subtle">${DIA_CORTO[i]}</span></div>`).join("");
+    const topCol = h.top_colonias.map((t, i) => `<button class="fila-top w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-card-border bg-white text-xs hover:border-inst-blue transition-colors text-left" data-id="${Number(t.id_colonia)}" type="button">
+        <span class="font-bold text-subtle w-6">#${i + 1}</span><span class="font-semibold text-charcoal flex-1 truncate">${esc(t.colonia)}</span><span class="font-bold text-inst-blue">${Number(t.conteo)}</span></button>`).join("");
+    historico = `<div><span class="text-2xl font-bold text-charcoal">${Number(h.total)}</span> <span class="text-xs text-subtle">robos reportados · ${esc(rangoTexto(h))}</span></div>
+      <div><h4 class="text-xs font-bold text-charcoal mb-2">Robos por tipo</h4>${barrasHorizontales(h.por_tipo.map((t) => ({ etiqueta: t.nombre, valor: t.conteo })))}</div>
+      <div><h4 class="text-xs font-bold text-charcoal mb-2">Robos por día de la semana</h4><div class="flex items-end gap-1 h-24">${dias}</div></div>
+      <div class="flex flex-col gap-1.5"><h4 class="text-xs font-bold text-charcoal">Top 5 colonias con más robos reportados</h4>${topCol || '<p class="text-[11px] text-subtle">Sin datos.</p>'}</div>`;
+  }
+  const insignia = (texto, estimado) => `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold normal-case ${estimado ? "border border-dashed border-charcoal text-charcoal" : "bg-[#EEF0F2] text-charcoal"}">${texto}</span>`;
+  cont.innerHTML = `<section aria-label="Predicción del periodo" class="flex flex-col gap-3">
+      <h4 class="text-sm font-bold text-charcoal flex items-center gap-2">Predicción ${insignia("Estimado", true)}</h4>${prediccion}</section>
+    <section aria-label="Histórico del último mes" class="flex flex-col gap-3 pt-3 border-t border-card-border">
+      <h4 class="text-sm font-bold text-charcoal flex items-center gap-2">Histórico · últimos ${DIAS_HISTORICO} días ${insignia("Histórico", false)}</h4>${historico}</section>`;
 }
 
-/** Cambia entre el dashboard general y el de una colonia; `id` es la colonia elegida. El hash `#colonia=ID` permite volver con el botón Atrás. */
+/** Con `id` muestra el detalle de esa colonia; sin él, el resumen del periodo. El hash `#colonia=ID` permite volver con el botón Atrás. */
 function aplicarVista(vista, id = null, historial = true) {
-  estado.vista = vista;
   estado.seleccion = vista === "colonia" ? id : null;
   if (historial) history.pushState(null, "", vista === "colonia" ? `#colonia=${Number(id)}` : location.pathname + location.search);
-  $("layoutPrincipal").dataset.vista = vista;
-  $("btnVolverGeneral").classList.toggle("hidden", vista !== "colonia");
   renderTodo();
-  mapa.invalidateSize();
   const c = estado.colonias.find((x) => x.id_colonia === id);
   if (vista === "colonia" && c?.latitud != null) mapa.setView([c.latitud, c.longitud], 14);
   else verTodoLeon();
@@ -542,7 +564,7 @@ function seleccionar(id) {
 function leerHash() {
   const id = Number(/^#colonia=(\d+)$/.exec(location.hash)?.[1]);
   if (id && estado.colonias.some((c) => c.id_colonia === id)) aplicarVista("colonia", id, false);
-  else if (estado.vista !== "general") aplicarVista("general", null, false);
+  else if (estado.seleccion != null) aplicarVista("general", null, false);
 }
 
 /** Minimiza un panel a un riel vertical (o lo despliega). El mapa es flexible; el detalle tiene ancho fijo. */
@@ -678,15 +700,9 @@ function iniciar() {
     actualizarControles();
     cargarPredicciones();
   }));
-  const elegirFecha = (e) => {
-    if (!e.target.value) return;
-    estado.fecha = e.target.value;
-    cargarPredicciones();
-  };
-  $("fechaObjetivo").addEventListener("change", elegirFecha);
-  Calendario.iniciar({ boton: $("btnCalendarioSemana"), popover: $("popoverSemana"), texto: $("textoSemana"), alElegir: (lunes) => {
-    estado.fecha = lunes;
-    actualizarControles(); // el texto del botón sigue a la semana elegida
+  Calendario.iniciar({ boton: $("btnCalendarioPeriodo"), popover: $("popoverPeriodo"), texto: $("textoPeriodoCal"), alElegir: (fecha) => {
+    estado.fecha = fecha;
+    actualizarControles(); // el texto del botón sigue a la fecha elegida
     cargarPredicciones();
   } });
   $("coloniaSearch").addEventListener("input", (e) => {
@@ -703,12 +719,11 @@ function iniciar() {
     if (e.target.closest(".btn-reintentar")) cargarBase();
   });
   $("detailCuerpo").addEventListener("click", (e) => {
-    if (e.target.closest(".btn-reintentar-conteo")) cargarConteos(estado.seleccion);
-  });
-  $("btnVolverGeneral").addEventListener("click", () => aplicarVista("general"));
-  $("resumenGeneral").addEventListener("click", (e) => {
     const fila = e.target.closest(".fila-top");
     if (fila) seleccionar(Number(fila.dataset.id));
+    else if (e.target.closest(".btn-resumen-periodo")) aplicarVista("general");
+    else if (e.target.closest(".btn-reintentar-conteo")) cargarConteos(estado.seleccion);
+    else if (e.target.closest(".btn-reintentar-historico")) { estado.errorHistorico = null; estado.historico = null; renderResumen(); cargarHistorico(); }
   });
   window.addEventListener("popstate", leerHash);
   $("btnZoomIn").addEventListener("click", () => mapa.zoomIn());
@@ -726,9 +741,12 @@ function iniciar() {
   $("btnCloseModal").addEventListener("click", () => abrir(false));
   $("btnCloseModalBtn").addEventListener("click", () => abrir(false));
   modal.addEventListener("click", (e) => { if (e.target === modal) abrir(false); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") abrir(false); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!modal.classList.contains("hidden")) abrir(false);
+    else if (estado.seleccion != null && !e.defaultPrevented && !e.target.closest?.("#popoverPeriodo")) aplicarVista("general"); // Esc: vuelve al resumen del periodo
+  });
 
-  PanelModelos.iniciar();
   iniciarRedimension();
   cargarBase().then(leerHash);
 }
