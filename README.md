@@ -103,7 +103,7 @@ docker-compose.yml  servicios web, api, db; perfiles batch (pipeline) y test (ap
 
 Detalle y pasos para reproducir en [docs/pendientes.md](docs/pendientes.md) y [docs/solicitudes_cambio.md](docs/solicitudes_cambio.md). Guía para quien consulta el tablero: [docs/guia_interpretacion.md](docs/guia_interpretacion.md).
 
-- Un modelo que supere al baseline (hoy los activos son la media móvil, D21).
+- Activar los modelos de día de SC-012 (superan al baseline en 2025, 2024 y 2026; versiones 87–91, inactivas) y, en semana, un modelo que supere al baseline: hoy los activos (34 y 35) son la media móvil.
 - Correr el pipeline por grupo de horizonte con los datos de septiembre en la base real (SC-008).
 - Pantallas de activar modelo, selector de horizonte e importar CSV (existen en la API).
 - `PUT` de accidentes, cartografía validada (mapa coroplético) y lint.

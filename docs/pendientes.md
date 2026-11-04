@@ -321,7 +321,7 @@ Las pruebas no modifican la base (rollback); la base seguía con la 34 y la 35 a
 - [x] Crear la vista `v_ranking_activo` en una migración Alembic (R5). **Resuelto el 2026-11-03** (`0006`).
 - [x] Activar un modelo en la base real: las versiones 34 (`DIA`) y 35 (`SEMANA`, ambas `BASELINE_PROMEDIO`) están activas (consultado el 2026-11-02) y el dashboard muestra su ficha.
 - [x] Control de quién activa un modelo (SC-004). **Resuelto el 2026-11-03** en el SC-008 L7: `POST /v1/modelos/activar` (solo `ADMIN_DATOS`, con motivo, en `activacion_modelo` y `bitacora_auditoria`); `pipeline_ml` ya no actualiza `es_activa` y `pipeline.activar` se eliminó (migración `0009`).
-- [ ] Un modelo que supere al baseline: ningún candidato cumplió D21, así que los activos son la media móvil.
+- [x] Un modelo que supere al baseline en **día**: SC-012 (memoria larga, D30; confirmado en 2024, D31). Las versiones 87 a 91 están registradas e **inactivas**; activarlas es de `ADMIN_DATOS` (`POST /v1/modelos/activar`). En **semana** ningún candidato cumple D21 (máximo 7 de 12 meses): sigue el baseline.
 - [x] Ampliar `version_modelo.version_dataset` a 64 caracteres. **Resuelto el 2026-11-03** (migración `0008`, SC-008 L6); las versiones 34 y 35 conservan sus 30 caracteres.
 - [ ] Solicitudes de cambio que salen de la comparación con los prototipos ([pruebas.md](pruebas.md)):
   - Macrozonas por colonia.
