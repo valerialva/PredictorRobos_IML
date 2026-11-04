@@ -133,6 +133,10 @@ llamar 200 "series por día" GET "/incidencia/series?id_colonia=$A&granularidad=
 llamar 200 "series por semana (el lunes)" GET "/incidencia/series?id_colonia=$A&granularidad=semana&desde=2026-01-05&hasta=2026-01-18"; contiene '"periodo":"2026-01-05","conteo":1'
 llamar 200 "series de toda la ciudad" GET "/incidencia/series?granularidad=mes&desde=2026-02-01&hasta=2026-02-28"; contiene '"periodo":"2026-02","conteo":2'
 llamar 200 "series sin fechas (valores por defecto)" GET "/incidencia/series?granularidad=mes"
+llamar 200 "resumen de incidencia (ciudad, 30 días)" GET "/incidencia/resumen"; contiene '"por_dia_semana"'
+llamar 200 "resumen de incidencia de la colonia A" GET "/incidencia/resumen?id_colonia=$A&dias=365"; contiene '"posicion"'
+llamar 422 "resumen: dias=0 se rechaza" GET "/incidencia/resumen?dias=0"
+llamar 404 "resumen: colonia inexistente" GET "/incidencia/resumen?id_colonia=999999"
 llamar 422 "series: granularidad inválida" GET "/incidencia/series?granularidad=ANIO"
 llamar 422 "series: desde posterior a hasta" GET "/incidencia/series?desde=2026-03-01&hasta=2026-01-01"
 llamar 422 "series: tipo de robo desconocido" GET "/incidencia/series?tipo_robo=NO_EXISTE"

@@ -17,13 +17,14 @@
 .separador:hover > span, .separador:focus-visible > span, .arrastrando .separador > span { background: #1F4B7A; }
 .separador:focus-visible { outline: none; }
 .vertical-text { writing-mode: vertical-rl; transform: rotate(180deg); }
-[data-vista="general"] #explainabilityPanel, [data-vista="general"] #separadorDetalle { display: none !important; }
-[data-vista="colonia"] #coloniasRankingPanel, [data-vista="colonia"] #separadorRanking { display: none !important; }
 .sem-encabezado { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 10px; font-weight: 700; color: #5B6472; margin-bottom: 2px; }
 .sem-fila { display: grid; grid-template-columns: repeat(7, 1fr); border-radius: 8px; border: 1px solid transparent; }
 .sem-fila:not(.sem-no):hover, .sem-fila:not(.sem-no):focus-within { background: #E9F1F8; border-color: #1F4B7A; }
 .sem-fila.sel, .sem-fila.sel:hover, .sem-fila.sel:focus-within { background: #1F4B7A; border-color: #1F4B7A; }
 .sem-fila.sel .sem-dia { color: #fff; }
+.sem-dia.sel, .sem-dia.sel:hover { background: #1F4B7A; color: #fff; }
+.sem-modo-dia .sem-fila:not(.sem-no):hover, .sem-modo-dia .sem-fila:not(.sem-no):focus-within { background: transparent; border-color: transparent; }
+.sem-modo-dia .sem-dia:not(:disabled):hover { background: #E9F1F8; }
 .sem-fila.sem-no { opacity: 0.35; }
 .sem-dia { height: 28px; font-size: 12px; font-weight: 600; background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
 .sem-dia:disabled { cursor: not-allowed; }
@@ -88,29 +89,20 @@ tailwind.config = {
 </div>
 <!-- Controles de periodo, fecha y metodología -->
 <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
-<button class="btn-encabezado hidden" id="btnVolverGeneral" type="button"><span class="material-symbols-outlined">arrow_back</span><span>Volver al dashboard general</span></button>
 <div aria-label="Granularidad del riesgo" class="inline-flex p-0.5 bg-black/20 rounded-lg border border-white/15 text-xs font-semibold" id="periodSelectorGroup" role="group">
 <button class="period-btn px-2.5 py-1 rounded-md bg-white text-[#1F4B7A] shadow-xs transition-colors font-bold disabled:opacity-40 disabled:cursor-not-allowed" data-period="dia" type="button">Día</button>
 <button class="period-btn px-2.5 py-1 rounded-md text-white/80 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed" data-period="semana" type="button">Semana</button>
 </div>
-<label class="flex items-center gap-1.5 bg-white/10 border border-white/20 px-3 py-1 rounded-lg text-xs font-medium text-white shadow-xs hover:bg-white/15 transition-colors" for="fechaObjetivo" id="etiquetaFecha">
-<span class="material-symbols-outlined text-white/90 text-base">calendar_month</span>
-<input class="bg-transparent border-none p-0 text-xs text-white focus:ring-0 [color-scheme:dark]" id="fechaObjetivo" type="date">
-</label>
-<!-- Semana: calendario que marca de lunes a domingo (js/calendario.js) -->
-<div class="relative hidden" id="calendarioSemana">
-<button aria-expanded="false" aria-haspopup="dialog" class="flex items-center gap-1.5 bg-white/10 border border-white/20 px-3 py-1 rounded-lg text-xs font-medium text-white shadow-xs hover:bg-white/15 transition-colors disabled:opacity-40" id="btnCalendarioSemana" type="button">
-<span class="material-symbols-outlined text-white/90 text-base">calendar_month</span><span id="textoSemana">Sin predicciones</span>
+<!-- Día o semana: mismo calendario (js/calendario.js); en semana marca de lunes a domingo -->
+<div class="relative" id="calendarioPeriodo">
+<button aria-expanded="false" aria-haspopup="dialog" class="flex items-center gap-1.5 bg-white/10 border border-white/20 px-3 py-1 rounded-lg text-xs font-medium text-white shadow-xs hover:bg-white/15 transition-colors disabled:opacity-40" id="btnCalendarioPeriodo" type="button">
+<span class="material-symbols-outlined text-white/90 text-base">calendar_month</span><span id="textoPeriodoCal">Sin predicciones</span>
 </button>
-<div aria-label="Elegir semana (lunes a domingo)" class="hidden absolute right-0 top-full mt-2 z-50 w-72 bg-white text-charcoal rounded-xl border border-card-border shadow-lg p-3" id="popoverSemana" role="dialog"></div>
+<div aria-label="Elegir fecha" class="hidden absolute right-0 top-full mt-2 z-50 w-72 bg-white text-charcoal rounded-xl border border-card-border shadow-lg p-3" id="popoverPeriodo" role="dialog"></div>
 </div>
 <button class="btn-encabezado" id="btnOpenMethodology" type="button">
 <span class="material-symbols-outlined">info</span>
 <span>Cómo interpretar el mapa</span>
-</button>
-<button class="btn-encabezado hidden" id="btnCompararModelos" type="button">
-<span class="material-symbols-outlined">compare_arrows</span>
-<span>Comparar modelos</span>
 </button>
 <a class="btn-encabezado" href="accidentes.html">
 <span class="material-symbols-outlined">receipt_long</span>
@@ -126,11 +118,8 @@ tailwind.config = {
 <div class="max-w-[1920px] mx-auto text-xs text-charcoal" id="fichaCuerpo">Cargando el modelo activo…</div>
 </div>
 
-<!-- DASHBOARD GENERAL: resumen del ranking del periodo (GET /riesgo/resumen); solo en la vista general -->
-<section aria-label="Resumen del riesgo estimado" class="hidden w-full bg-[#FAFBFB] border-b border-card-border px-4 lg:px-6 py-3" id="resumenGeneral"></section>
-
 <!-- CONTENEDOR PRINCIPAL DE 3 PANELES -->
-<main class="w-full flex-1 max-w-[1920px] mx-auto p-3.5 sm:p-5 flex flex-col lg:flex-row gap-4 items-stretch" data-vista="general" id="layoutPrincipal" style="--w-ranking:350px;--w-detalle:440px">
+<main class="w-full flex-1 max-w-[1920px] mx-auto p-3.5 sm:p-5 flex flex-col lg:flex-row gap-4 items-stretch" id="layoutPrincipal" style="--w-ranking:350px;--w-detalle:440px">
 <!-- PANEL IZQUIERDO: ranking -->
 <section class="bg-card-bg rounded-xl border border-card-border shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col h-[840px] max-h-[840px] w-full lg:w-[var(--w-ranking)] shrink-0 overflow-hidden" id="coloniasRankingPanel">
 <div class="p-3.5 border-b border-card-border bg-[#FAFBFB]">
@@ -229,8 +218,8 @@ Riesgo estimado por el modelo · un círculo por colonia
 <div class="p-4 bg-[#FAFBFB] border-b border-card-border sticky top-0 z-20 backdrop-blur-md">
 <div class="flex items-center justify-between">
 <span class="text-[11px] uppercase tracking-wider text-subtle font-bold flex items-center gap-1">
-<span class="material-symbols-outlined text-sm text-inst-blue">location_city</span>
-Detalle de la colonia
+<span class="material-symbols-outlined text-sm text-inst-blue" id="tituloPanelIcono">location_city</span>
+<span id="tituloPanel">Resumen del periodo</span>
 </span>
 <div class="flex items-center gap-2">
 <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-risk-insuf text-charcoal hidden" id="detailRiskBadge"></span>
@@ -238,7 +227,7 @@ Detalle de la colonia
 </div>
 </div>
 <div class="mt-1">
-<h3 class="font-bold text-lg text-charcoal leading-tight tracking-tight" id="detailColoniaTitle">Seleccione una colonia</h3>
+<h3 class="font-bold text-lg text-charcoal leading-tight tracking-tight" id="detailColoniaTitle">Toda la ciudad</h3>
 <div class="flex items-center gap-2 text-xs text-subtle mt-0.5">
 <span>León, GTO</span>
 <span>•</span>
@@ -253,26 +242,12 @@ Detalle de la colonia
 <button class="w-8 h-8 rounded-lg bg-white shadow-xs border border-card-border flex items-center justify-center text-inst-blue hover:bg-inst-blue hover:text-white transition-all" id="btnExpandExplainability" title="Expandir detalle" type="button"><span class="material-symbols-outlined text-base">open_in_full</span></button>
 <div class="flex flex-col items-center gap-y-3 flex-1 justify-center my-6">
 <span class="material-symbols-outlined text-inst-blue text-xl">bar_chart</span>
-<div class="text-xs font-bold text-inst-blue tracking-widest uppercase vertical-text">Detalle de la colonia</div>
+<div class="text-xs font-bold text-inst-blue tracking-widest uppercase vertical-text">Resumen y detalle</div>
 </div>
 <div class="w-8 h-8 rounded-full bg-white border border-card-border flex items-center justify-center text-charcoal text-xs font-bold shadow-xs" id="railIndexPreview" title="Índice estimado">—</div>
 </div>
 </section>
 </main>
-
-<!-- PANEL: comparación de modelos (GET /modelos; solo ANALISTA y ADMIN_DATOS) -->
-<div aria-labelledby="tituloPanelModelos" aria-modal="true" class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 hidden" id="panelModelos" role="dialog">
-<div class="bg-white rounded-xl max-w-4xl w-full border border-card-border shadow-xl overflow-hidden">
-<div class="p-4 border-b border-card-border flex items-center justify-between bg-[#FAFBFB]">
-<div class="flex items-center gap-2">
-<span class="material-symbols-outlined text-inst-blue text-xl">compare_arrows</span>
-<h3 class="font-bold text-charcoal text-sm" id="tituloPanelModelos">Comparación de modelos</h3>
-</div>
-<button aria-label="Cerrar" class="text-subtle hover:text-charcoal p-1 rounded-md hover:bg-gray-100 transition-colors" id="btnCerrarModelos" type="button"><span class="material-symbols-outlined text-lg">close</span></button>
-</div>
-<div class="p-5 text-xs text-subtle flex flex-col gap-4 leading-relaxed max-h-[75vh] overflow-y-auto" id="cuerpoModelos"></div>
-</div>
-</div>
 
 <!-- MODAL: cómo interpretar el mapa -->
 <div class="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 hidden" id="methodologyModal">
@@ -319,6 +294,5 @@ Detalle de la colonia
 <script src="js/auth.js"></script>
 <script src="js/api.js"></script>
 <script src="js/calendario.js"></script>
-<script src="js/modelos.js"></script>
 <script src="js/dashboard.js"></script>
 </body></html>

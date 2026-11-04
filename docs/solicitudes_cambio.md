@@ -261,3 +261,23 @@ Alcance ampliado por el cliente (el registro original solo cubría la insignia y
 ### Fuera de alcance
 
 Activar modelos, importar CSV, selector de horizonte (pasos > 1), cartografía validada y pruebas automatizadas del front más allá del smoke.
+
+## SC-011 · Front: panel derecho con resumen del periodo, histórico de 30 días y calendario único
+
+- **Fecha de registro:** 2026-11-04 · **Plan aprobado:** 2026-11-04 · **Estado:** Implementada; pendiente de la verificación visual del usuario. Rama `feat/sc-011-modelos`.
+
+### Descripción
+
+Las tres columnas (ranking, mapa, panel derecho) están siempre visibles. Sin colonia elegida, el panel derecho se titula «Resumen del periodo» y trae la sección **Predicción** (la franja `resumenGeneral` que había arriba) y, debajo, **Histórico · últimos 30 días** (robos por tipo, por día de la semana y top 5 de colonias, clicable). Con una colonia elegida pasa a «Detalle de la colonia» y el botón «Resumen del periodo» (debajo del índice estimado) regresa al resumen; Esc también. Sale «Volver al dashboard general» del encabezado. En el detalle, «Robos reportados en el periodo» (casi siempre 0, por ser un día o una semana) se reemplaza por **Últimos 30 días** (total, cambio contra los 30 días previos y posición entre las colonias). Día y Semana usan el mismo calendario (`js/calendario.js`, con modo `dia`); desaparece el `<input type="date">`.
+
+### Cambios
+
+| Capa | Cambio |
+|---|---|
+| API | `GET /v1/incidencia/resumen?id_colonia=&dias=30` (ventana que termina en el último dato cargado; por tipo, por día ISO, top 5, y con colonia `anterior` y `posicion`). Lee `v_accidentes_activos`; todos los roles. Sin migración ni dependencias |
+| Front | `index.html`, `js/dashboard.js`, `js/calendario.js`, `js/api.js` |
+| Pruebas | `api/app/tests/test_resumen_incidencia.py`, `scripts/prueba_riesgo.sh`, `scripts/prueba_front.sh` |
+
+### Fuera de alcance
+
+Activar modelos, importar CSV, selector de horizonte, cartografía validada.

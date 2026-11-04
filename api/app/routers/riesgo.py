@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 
 from ..deps import ErrorNegocio, get_db, usuario_actual
 from ..schemas import (
-    ColoniaRiesgo, ColoniaRiesgoDetalle, GranularidadRiesgo, GranularidadSerie, MapaSalida, ModeloActivoSalida, ModelosActivosSalida,
-    PuntoMapa, PuntoSerie, RangoFechas, RankingSalida, ResumenSalida, SerieSalida, VariableInfluyente,
+    ColoniaRiesgo, ColoniaRiesgoDetalle, ConteoColonia, ConteoDia, ConteoTipo, GranularidadRiesgo, GranularidadSerie, MapaSalida, ModeloActivoSalida, ModelosActivosSalida,
+    PuntoMapa, PuntoSerie, RangoFechas, RankingSalida, ResumenIncidenciaSalida, ResumenSalida, SerieSalida, VariableInfluyente,
 )
 
 router = APIRouter(dependencies=[Depends(usuario_actual)])
@@ -164,6 +164,44 @@ def series(db: Sesion, id_colonia: int | None = None, tipo_robo: Annotated[str |
         serie.append(PuntoSerie(periodo=periodo.strftime("%Y-%m" if granularidad == "mes" else "%Y-%m-%d"), conteo=conteos.get(periodo, 0)))
         periodo = _siguiente(periodo, granularidad)
     return SerieSalida(granularidad=granularidad, id_colonia=id_colonia, tipo_robo=tipo_robo, desde=desde, hasta=hasta, serie=serie)
+
+
+@router.get("/incidencia/resumen", response_model=ResumenIncidenciaSalida, tags=["Incidencia"],
+            summary="Histórico de los últimos días con datos: por tipo, por día de la semana y top 5 de colonias")
+def resumen_incidencia(db: Sesion, id_colonia: int | None = None, dias: Annotated[int, Query(ge=1, le=365)] = 30,
+                       hasta: Annotated[date | None, Query(description="Fin de la ventana; por defecto, el último dato cargado")] = None) -> ResumenIncidenciaSalida:
+    """Ventana de `dias` días que termina en `hasta` (el front manda el corte de datos del modelo activo) o, sin él, en el último dato cargado (no en hoy). Solo accidentes vigentes y agregados.
+    Con `id_colonia` no hay top y se agregan `anterior` (los `dias` previos) y `posicion` entre las colonias activas."""
+    if id_colonia is not None and db.execute(text("SELECT 1 FROM colonia WHERE id_colonia = :i"), {"i": id_colonia}).first() is None:
+        raise ErrorNegocio(404, f"No existe la colonia {id_colonia}.")
+    hasta = hasta or db.execute(text("SELECT max(fecha_hecho) FROM v_accidentes_activos")).scalar()
+    if hasta is None:
+        raise ErrorNegocio(404, "No hay accidentes cargados.")
+    desde = hasta - timedelta(days=dias - 1)
+    p = {"d": desde, "h": hasta, "c": id_colonia}
+    filtro = "fecha_hecho BETWEEN :d AND :h AND (CAST(:c AS int) IS NULL OR id_colonia = :c)"
+    por_tipo = db.execute(text("SELECT t.clave, t.nombre, count(a.id_robo) AS conteo FROM tipo_robo t LEFT JOIN v_accidentes_activos a "
+                               "ON a.id_tipo_robo = t.id_tipo_robo AND a.fecha_hecho BETWEEN :d AND :h AND (CAST(:c AS int) IS NULL OR a.id_colonia = :c) "
+                               "WHERE t.activo GROUP BY t.id_tipo_robo, t.clave, t.nombre ORDER BY conteo DESC, t.nombre"), p).all()
+    por_dia = dict(db.execute(text(f"SELECT extract(isodow FROM fecha_hecho)::int, count(*) FROM v_accidentes_activos WHERE {filtro} GROUP BY 1"), p).all())
+    top = []
+    if id_colonia is None:
+        top = db.execute(text("SELECT id_colonia, colonia, count(*) AS conteo FROM v_accidentes_activos WHERE fecha_hecho BETWEEN :d AND :h "
+                              "AND id_colonia IS NOT NULL GROUP BY id_colonia, colonia ORDER BY conteo DESC, colonia LIMIT 5"), p).all()
+    anterior = posicion = total_colonias = None
+    if id_colonia is not None:
+        anterior = db.execute(text("SELECT count(*) FROM v_accidentes_activos WHERE id_colonia = :c AND fecha_hecho BETWEEN :d AND :h"),
+                              {"c": id_colonia, "d": desde - timedelta(days=dias), "h": desde - timedelta(days=1)}).scalar()
+        posicion, total_colonias = db.execute(text(
+            "WITH n AS (SELECT c.id_colonia, count(a.id_robo) AS k FROM colonia c LEFT JOIN v_accidentes_activos a "
+            "ON a.id_colonia = c.id_colonia AND a.fecha_hecho BETWEEN :d AND :h WHERE c.activa GROUP BY c.id_colonia) "
+            "SELECT 1 + count(*) FILTER (WHERE k > (SELECT k FROM n WHERE id_colonia = :c)), count(*) FROM n"), p).one()
+    return ResumenIncidenciaSalida(
+        desde=desde, hasta=hasta, dias=dias, id_colonia=id_colonia, total=sum(r.conteo for r in por_tipo),
+        por_tipo=[ConteoTipo(clave=r.clave, nombre=r.nombre, conteo=r.conteo) for r in por_tipo],
+        por_dia_semana=[ConteoDia(dia=i, conteo=por_dia.get(i, 0)) for i in range(1, 8)],
+        top_colonias=[ConteoColonia(id_colonia=r.id_colonia, colonia=r.colonia, conteo=r.conteo) for r in top],
+        anterior=anterior, posicion=posicion, total_colonias=total_colonias)
 
 
 # ---------- modelo activo ----------

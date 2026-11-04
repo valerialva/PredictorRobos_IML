@@ -32,7 +32,7 @@ sql() { docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d riesgo_robo
 
 echo "== Preparación: web_test y modelo de día activo"
 docker compose --profile test up -d api_test web_test >/dev/null 2>&1
-for _ in $(seq 1 30); do curl -sf "$WEB/login.html" >/dev/null && break; sleep 1; done
+for _ in $(seq 1 60); do curl -sf "$WEB/login.html" >/dev/null && curl -sf "$WEB/api/health" >/dev/null && break; sleep 1; done  # también espera a api_test (migra al arrancar): sin esto el primer login falla en CI
 [ "$(sql "SELECT count(*) FROM version_modelo WHERE version = 'dia-prueba'")" = 1 ] || { echo "FALLA: falta la base de prueba; corre antes scripts/prueba_riesgo.sh"; exit 1; }
 sql "UPDATE version_modelo SET es_activa = (version = 'dia-prueba')" >/dev/null
 trap 'sql "UPDATE version_modelo SET es_activa = false" >/dev/null; rm -f "$TMP"' EXIT
@@ -55,10 +55,13 @@ for f in Dockerfile nginx.conf nginx.test.conf; do llamar 404 "GET /$f no se sir
 echo "== Marcadores del HTML (botón compartido, calendario, comparación, regreso, mapa)"
 grep -q 'btn-encabezado' web/index.html && grep -q 'btn-encabezado' web/accidentes.html && ok "botón compartido en index y accidentes" || falla "falta la clase btn-encabezado en index.html o accidentes.html"
 grep -q 'Volver al modelo predictivo' web/accidentes.html && ok "accidentes.html: Volver al modelo predictivo" || falla "accidentes.html sin «Volver al modelo predictivo»"
-grep -q 'id="calendarioSemana"' web/index.html && ok "index.html: calendarioSemana" || falla "index.html sin #calendarioSemana"
-grep -q 'id="panelModelos"' web/index.html && ok "index.html: panelModelos" || falla "index.html sin #panelModelos"
-grep -q 'id="btnVolverGeneral"' web/index.html && ok "index.html: btnVolverGeneral" || falla "index.html sin #btnVolverGeneral"
-grep -q 'id="resumenGeneral"' web/index.html && ok "index.html: resumenGeneral" || falla "index.html sin #resumenGeneral"
+grep -q 'id="calendarioPeriodo"' web/index.html && ok "index.html: calendarioPeriodo (mismo calendario en Día y Semana)" || falla "index.html sin #calendarioPeriodo"
+grep -q 'id="fechaObjetivo"' web/index.html && falla "el <input type=date> del día sigue en index.html" || ok "sin <input type=date> (Día usa el calendario)"
+grep -q 'panelModelos\|btnCompararModelos' web/index.html && falla "index.html aún trae la comparación de modelos" || ok "sin comparación de modelos (función retirada)"
+grep -q 'id="btnVolverGeneral"' web/index.html && falla "«Volver al dashboard general» sigue en el encabezado" || ok "sin botón de volver en el encabezado"
+grep -q 'id="resumenGeneral"' web/index.html && falla "la franja resumenGeneral sigue en index.html" || ok "sin franja resumenGeneral (el resumen vive en el panel derecho)"
+grep -q 'id="tituloPanel"' web/index.html && grep -q 'btn-resumen-periodo' web/js/dashboard.js && ok "panel derecho: título dinámico y botón «Resumen del periodo»" || falla "falta #tituloPanel o .btn-resumen-periodo"
+grep -q 'data-vista' web/index.html && falla "index.html aún oculta paneles con data-vista" || ok "tres paneles siempre visibles"
 grep -q 'id="mapaLeaflet"' web/index.html && ok "index.html: mapaLeaflet" || falla "index.html sin #mapaLeaflet"
 grep -q 'id="semanaObjetivo"' web/index.html && falla "el <select> de semana sigue en index.html" || ok "sin <select> de semana"
 grep -q 'avisoDesactualizado' web/js/dashboard.js && falla "el párrafo ámbar de desactualizado sigue en dashboard.js" || ok "párrafo ámbar reemplazado por la insignia"
@@ -69,7 +72,7 @@ if grep -rnE '\.calle\b|"calle"|name="calle"|id="calle"' web/*.html web/js | gre
 grep -q 'No hay un modelo activo' web/js/dashboard.js && ok "dashboard.js: aviso de que no hay modelo activo" || falla "dashboard.js sin aviso de modelo inactivo"
 grep -q 'datos_modificados_desde_entrenamiento' web/js/util.js && ok "util.js: aviso de datos cambiados tras entrenar" || falla "util.js sin datos_modificados_desde_entrenamiento"
 grep -qE 'function esc\(' web/js/util.js && ok "util.js: esc() para escapar texto de la API" || falla "util.js sin esc()"
-for j in dashboard accidentes modelos; do
+for j in dashboard accidentes; do
   [ "$(grep -c 'esc(' "web/js/$j.js")" -gt 0 ] && ok "$j.js usa esc()" || falla "$j.js no usa esc()"
 done
 

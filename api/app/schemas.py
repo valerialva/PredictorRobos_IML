@@ -252,6 +252,38 @@ class SerieSalida(BaseModel):
     serie: list[PuntoSerie]
 
 
+class ConteoTipo(BaseModel):
+    clave: str
+    nombre: str
+    conteo: int
+
+
+class ConteoDia(BaseModel):
+    dia: int  # 1 = lunes ... 7 = domingo (ISO)
+    conteo: int
+
+
+class ConteoColonia(BaseModel):
+    id_colonia: int
+    colonia: str
+    conteo: int
+
+
+class ResumenIncidenciaSalida(BaseModel):
+    """Histórico agregado de los últimos `dias` días con datos (SC-011): nunca registros individuales ni calle."""
+    desde: date
+    hasta: date
+    dias: int
+    id_colonia: int | None
+    total: int
+    por_tipo: list[ConteoTipo]
+    por_dia_semana: list[ConteoDia]  # siempre 7, de lunes a domingo
+    top_colonias: list[ConteoColonia]  # las 5 con más robos; vacío si se pidió una colonia
+    anterior: int | None = None  # solo con id_colonia: robos de los `dias` días previos
+    posicion: int | None = None  # solo con id_colonia: lugar entre las colonias activas por robos (1 = la que más)
+    total_colonias: int | None = None
+
+
 class ModeloActivoSalida(BaseModel):
     granularidad: GranularidadRiesgo
     pasos_desde: int = 1  # grupo de horizonte del modelo (un modelo directo por grupo, D25)
