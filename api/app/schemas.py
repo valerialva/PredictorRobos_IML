@@ -46,6 +46,7 @@ class Pagina(BaseModel, Generic[T]):
 
 # ---------- Colonias ----------
 class ColoniaCrear(Entrada):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"nombre_oficial": "Los Paraísos", "latitud": 21.1236, "longitud": -101.6826, "clave_cartografica": "LP-0001", "cartografia_validada": False}]})
     nombre_oficial: str = Field(min_length=1, max_length=150)
     latitud: Latitud | None = None
     longitud: Longitud | None = None
@@ -60,6 +61,7 @@ class ColoniaCrear(Entrada):
 
 
 class ColoniaActualizar(EntradaParcial):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"cartografia_validada": True}]})
     NO_NULOS = frozenset({"nombre_oficial", "cartografia_validada", "activa"})
     nombre_oficial: str | None = Field(default=None, min_length=1, max_length=150)
     latitud: Latitud | None = None
@@ -70,6 +72,7 @@ class ColoniaActualizar(EntradaParcial):
 
 
 class ColoniaSalida(Salida):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"id_colonia": 12, "nombre_oficial": "Los Paraísos", "nombre_normalizado": "los paraisos", "latitud": 21.1236, "longitud": -101.6826, "clave_cartografica": "LP-0001", "cartografia_validada": False, "activa": True}]})
     id_colonia: int
     nombre_oficial: str
     nombre_normalizado: str
@@ -81,6 +84,7 @@ class ColoniaSalida(Salida):
 
 
 class TipoRoboSalida(Salida):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"id_tipo_robo": 1, "clave": "CASA_HABITACION", "nombre": "Casa habitación"}]})
     id_tipo_robo: int
     clave: str
     nombre: str
@@ -112,6 +116,7 @@ def _fecha_valida(valor: date | None) -> date | None:  # pydantic trata un 2.º 
 
 
 class AccidenteCrear(Entrada):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"fecha_hecho": "2026-08-15", "id_tipo_robo": 1, "id_colonia": 12, "forma_accion": "SIN_VIOLENCIA", "requiere_verificacion": False}]})
     fecha_hecho: date
     id_tipo_robo: int
     id_colonia: int
@@ -122,6 +127,7 @@ class AccidenteCrear(Entrada):
 
 
 class AccidenteActualizar(EntradaParcial):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"forma_accion": "CON_VIOLENCIA", "requiere_verificacion": True}]})
     NO_NULOS = frozenset({"fecha_hecho", "id_tipo_robo", "id_colonia", "forma_accion", "requiere_verificacion"})
     fecha_hecho: date | None = None
     id_tipo_robo: int | None = None
@@ -133,6 +139,7 @@ class AccidenteActualizar(EntradaParcial):
 
 
 class AccidenteSalida(Salida):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"id_robo": 5001, "fecha_hecho": "2026-08-15", "id_tipo_robo": 1, "tipo_robo": "Casa habitación", "id_colonia": 12, "colonia": "Los Paraísos", "forma_accion": "SIN_VIOLENCIA", "estado_colonia": "VALIDADA", "origen": "ENCUESTA", "eliminado": False, "requiere_verificacion": False, "creado_en": "2026-08-16T15:30:00Z", "actualizado_en": "2026-08-16T15:30:00Z"}]})
     id_robo: int
     fecha_hecho: date
     id_tipo_robo: int
@@ -149,6 +156,7 @@ class AccidenteSalida(Salida):
 
 
 class HistorialSalida(Salida):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"id_historial": 80, "id_robo": 5001, "id_usuario": 2, "accion": "MODIFICAR", "valores_anteriores": {"forma_accion": "SIN_VIOLENCIA"}, "valores_nuevos": {"forma_accion": "CON_VIOLENCIA"}, "motivo": None, "ocurrido_en": "2026-08-17T10:00:00Z"}]})
     id_historial: int
     id_robo: int
     id_usuario: int
@@ -176,6 +184,7 @@ class RangoFechas(BaseModel):
 
 
 class ColoniaRiesgo(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"id_colonia": 12, "colonia": "Los Paraísos", "score_riesgo": 72.4, "nivel_prioridad": "MUY_ALTO", "posicion_ranking": 1, "en_top_k": True}]})
     id_colonia: int
     colonia: str
     score_riesgo: float = Field(ge=0, le=100)  # índice 0-100: prioridad relativa entre colonias, no probabilidad
@@ -309,6 +318,7 @@ class RechazoCsv(BaseModel):
 
 
 class ImportacionSalida(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"id_lote": 9, "nombre_archivo": "robos_septiembre.csv", "leidas": 120, "insertadas": 118, "rechazadas": 2, "rechazos": [{"fila": 14, "motivo": "fecha_hecho: no puede ser una fecha futura."}], "rechazos_omitidos": 0, "columnas_ignoradas": ["calle"]}]})
     id_lote: int
     nombre_archivo: str
     leidas: int
@@ -338,6 +348,7 @@ class LotesSalida(BaseModel):
 
 class ActivarEntrada(Entrada):
     """Activar el juego de versiones de una corrida de `predecir` (SC-008 L7): ADMIN_DATOS, con motivo."""
+    model_config = ConfigDict(json_schema_extra={"examples": [{"id_corrida": 7, "motivo": "Mejor resultado en la prueba que el baseline vigente"}]})
     id_corrida: int = Field(gt=0)
     motivo: str = Field(min_length=10, max_length=500, description="Por qué se activa (mínimo 10 caracteres)")
 
@@ -390,16 +401,19 @@ class ActivacionesSalida(BaseModel):
 
 
 class LoginEntrada(Entrada):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"correo": "analista@ejemplo.mx", "password": "su-contraseña"}]})
     correo: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=1, max_length=128)
 
 
 class CambiarPasswordEntrada(Entrada):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"password_actual": "contraseña-actual", "password_nueva": "contraseña-nueva-123"}]})
     password_actual: str = Field(min_length=1, max_length=128)
     password_nueva: str = Field(min_length=8, max_length=128)
 
 
 class UsuarioSalida(Salida):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"id_usuario": 2, "correo": "analista@ejemplo.mx", "nombre_completo": "Analista de Ejemplo", "rol": "ANALISTA"}]})
     id_usuario: int
     correo: str
     nombre_completo: str
@@ -407,6 +421,7 @@ class UsuarioSalida(Salida):
 
 
 class TokenSalida(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", "token_type": "bearer", "expires_in": 1800, "usuario": {"id_usuario": 2, "correo": "analista@ejemplo.mx", "nombre_completo": "Analista de Ejemplo", "rol": "ANALISTA"}}]})
     access_token: str
     token_type: Literal["bearer"] = "bearer"
     expires_in: int  # segundos

@@ -5,6 +5,7 @@ no cartografía validada. Se puede correr varias veces: cada insert usa ON CONFL
 """
 import hashlib
 import os
+import sys
 from datetime import date
 
 from sqlalchemy import select
@@ -78,16 +79,18 @@ ROBOS = [
 
 def main() -> None:
     password = _password()  # falla antes de tocar la base
+    solo_usuarios = "--usuarios" in sys.argv
     with Session(engine) as s, s.begin():
         def ignorar(modelo, filas):
             s.execute(insert(modelo).values(filas).on_conflict_do_nothing())
 
-        ignorar(TipoRobo, [{"clave": c, "nombre": n} for c, n in TIPOS])
         ignorar(Rol, [{"nombre": n, "descripcion": d} for n, d in ROLES])
-        ignorar(Colonia, [
-            {"nombre_oficial": o, "nombre_normalizado": n, "latitud": la, "longitud": lo}
-            for o, n, la, lo in COLONIAS
-        ])
+        if not solo_usuarios:  # con --usuarios, catálogos y registros reales vienen de app.cargar_demo
+            ignorar(TipoRobo, [{"clave": c, "nombre": n} for c, n in TIPOS])
+            ignorar(Colonia, [
+                {"nombre_oficial": o, "nombre_normalizado": n, "latitud": la, "longitud": lo}
+                for o, n, la, lo in COLONIAS
+            ])
 
         roles = dict(s.execute(select(Rol.nombre, Rol.id_rol)).all())
         existentes = set(s.scalars(select(Usuario.correo)))
@@ -98,6 +101,8 @@ def main() -> None:
         if nuevos:
             ignorar(Usuario, nuevos)
 
+        if solo_usuarios:
+            return
         admin = s.scalar(select(Usuario.id_usuario).where(Usuario.correo == "admin@ejemplo.mx"))
         ignorar(LoteCarga, [{
             "id_usuario": admin, "tipo_carga": "FISCALIA", "nombre_archivo": LOTE_ARCHIVO,

@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..deps import ErrorNegocio, get_db, usuario_actual
+from ..docs_api import respuestas
 from ..schemas import (
     ColoniaRiesgo, ColoniaRiesgoDetalle, ConteoColonia, ConteoDia, ConteoTipo, GranularidadRiesgo, GranularidadSerie, MapaSalida, ModeloActivoSalida, ModelosActivosSalida,
     PuntoMapa, PuntoSerie, RangoFechas, RankingSalida, ResumenIncidenciaSalida, ResumenSalida, SerieSalida, VariableInfluyente,
@@ -61,7 +62,9 @@ def _fecha_con_predicciones(db: Session, granularidad: str, fecha: date | None, 
 
 
 # ---------- riesgo ----------
-@router.get("/riesgo/ranking", response_model=RankingSalida, tags=["Riesgo"], summary="Ranking de colonias del modelo activo")
+@router.get("/riesgo/ranking", response_model=RankingSalida, tags=["Riesgo"], summary="Ranking de colonias del modelo activo",
+            description=("Colonias ordenadas de mayor a menor índice de riesgo según el modelo activo, con nivel (BAJO, MODERADO, ALTO, MUY_ALTO) y posición. `top_k` limita cuántas se devuelven." + ' `pasos` es el horizonte (1 a 70 en día, 1 a 10 en semana); `fecha_objetivo` por defecto es la más reciente con predicciones. Es una prioridad relativa (0-100), no una probabilidad; hay subregistro. Roles: MANDO, ANALISTA y ADMIN_DATOS.'),
+            responses=respuestas(401, 404, 422, r404="No hay modelo activo o no hay predicciones para esa fecha y horizonte.", r422="Parámetros inválidos o `pasos` mayor al máximo de la granularidad."))
 def ranking(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: FechaParam = None, pasos: PasosParam = 1,
             top_k: Annotated[int, Query(ge=1, le=1000, description="Cuántas colonias, de mayor a menor riesgo")] = 20) -> RankingSalida:
     fecha, modelo = _fecha_con_predicciones(db, granularidad, fecha_objetivo, pasos)
@@ -75,7 +78,9 @@ def ranking(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo:
                          colonias=[ColoniaRiesgo(**f) for f in filas])
 
 
-@router.get("/riesgo/resumen", response_model=ResumenSalida, tags=["Riesgo"], summary="Resumen del ranking: conteo por nivel, promedio y las 5 colonias de mayor riesgo")
+@router.get("/riesgo/resumen", response_model=ResumenSalida, tags=["Riesgo"], summary="Resumen del ranking del periodo",
+            description=("Agregados del periodo predicho: promedio del índice, cambio contra el periodo anterior, conteo de colonias por nivel y las 5 de mayor riesgo." + ' `pasos` es el horizonte (1 a 70 en día, 1 a 10 en semana); `fecha_objetivo` por defecto es la más reciente con predicciones. Es una prioridad relativa (0-100), no una probabilidad; hay subregistro. Roles: MANDO, ANALISTA y ADMIN_DATOS.'),
+            responses=respuestas(401, 404, 422, r404="No hay modelo activo o no hay predicciones para esa fecha y horizonte.", r422="Parámetros inválidos o `pasos` mayor al máximo de la granularidad."))
 def resumen(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: FechaParam = None, pasos: PasosParam = 1) -> ResumenSalida:
     fecha, modelo = _fecha_con_predicciones(db, granularidad, fecha_objetivo, pasos)
     donde = "horizonte = :h AND pasos = :p"
@@ -94,7 +99,9 @@ def resumen(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo:
                          top=[ColoniaRiesgo(**f) for f in top])
 
 
-@router.get("/riesgo/mapa", response_model=MapaSalida, tags=["Riesgo"], summary="Un punto por colonia con su riesgo")
+@router.get("/riesgo/mapa", response_model=MapaSalida, tags=["Riesgo"], summary="Mapa de puntos: una colonia, un punto",
+            description=("Latitud, longitud, índice y nivel de cada colonia con coordenadas, para el mapa de puntos. Nunca por domicilio ni evento." + ' `pasos` es el horizonte (1 a 70 en día, 1 a 10 en semana); `fecha_objetivo` por defecto es la más reciente con predicciones. Es una prioridad relativa (0-100), no una probabilidad; hay subregistro. Roles: MANDO, ANALISTA y ADMIN_DATOS.'),
+            responses=respuestas(401, 404, 422, r404="No hay modelo activo o no hay predicciones para esa fecha y horizonte.", r422="Parámetros inválidos o `pasos` mayor al máximo de la granularidad."))
 def mapa(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: FechaParam = None, pasos: PasosParam = 1) -> MapaSalida:
     fecha, modelo = _fecha_con_predicciones(db, granularidad, fecha_objetivo, pasos)
     horizonte = granularidad.upper()
@@ -104,7 +111,9 @@ def mapa(db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: Fe
     return MapaSalida(granularidad=granularidad, pasos=pasos, fecha_objetivo=fecha, modelo=modelo["modelo"], version=modelo["version"], puntos=[PuntoMapa(**f) for f in filas])
 
 
-@router.get("/riesgo/colonias/{id_colonia}", response_model=ColoniaRiesgoDetalle, tags=["Riesgo"], summary="Riesgo de una colonia")
+@router.get("/riesgo/colonias/{id_colonia}", response_model=ColoniaRiesgoDetalle, tags=["Riesgo"], summary="Riesgo de una colonia",
+            description=("Índice, nivel, posición, tendencia contra la predicción anterior y variables influyentes de una colonia." + ' `pasos` es el horizonte (1 a 70 en día, 1 a 10 en semana); `fecha_objetivo` por defecto es la más reciente con predicciones. Es una prioridad relativa (0-100), no una probabilidad; hay subregistro. Roles: MANDO, ANALISTA y ADMIN_DATOS.'),
+            responses=respuestas(401, 404, 422, r404="No existe la colonia, no hay modelo activo o no hay predicción para esa colonia y fecha.", r422="Parámetros inválidos o `pasos` mayor al máximo de la granularidad."))
 def riesgo_colonia(id_colonia: int, db: Sesion, granularidad: GranularidadParam = "dia", fecha_objetivo: FechaParam = None,
                    pasos: PasosParam = 1) -> ColoniaRiesgoDetalle:
     if db.execute(text("SELECT 1 FROM colonia WHERE id_colonia = :i"), {"i": id_colonia}).first() is None:
@@ -137,7 +146,9 @@ def _siguiente(f: date, granularidad: str) -> date:
     return f + timedelta(days=1 if granularidad == "dia" else 7) if granularidad != "mes" else (f.replace(day=28) + timedelta(days=4)).replace(day=1)
 
 
-@router.get("/incidencia/series", response_model=SerieSalida, tags=["Incidencia"], summary="Conteo histórico de accidentes vigentes por periodo")
+@router.get("/incidencia/series", response_model=SerieSalida, tags=["Incidencia"], summary="Serie histórica de accidentes por periodo",
+            description="Conteo de accidentes vigentes (nunca eliminados) por día, semana o mes, de la ciudad o de una colonia, opcionalmente de un tipo de robo. Es histórico, no estimado. Roles: MANDO, ANALISTA y ADMIN_DATOS.",
+            responses=respuestas(401, 404, 422, r404="No existe la colonia.", r422="Tipo de robo desconocido, `desde` posterior a `hasta` o demasiados periodos en el rango."))
 def series(db: Sesion, id_colonia: int | None = None, tipo_robo: Annotated[str | None, Query(description="Clave del tipo, p. ej. CASA_HABITACION")] = None,
            desde: date | None = None, hasta: date | None = None, granularidad: GranularidadSerie = "mes") -> SerieSalida:
     """Solo accidentes vigentes (nunca eliminados), agregados por periodo. Sin `id_colonia` es el total de la ciudad (incluye
@@ -167,7 +178,9 @@ def series(db: Sesion, id_colonia: int | None = None, tipo_robo: Annotated[str |
 
 
 @router.get("/incidencia/resumen", response_model=ResumenIncidenciaSalida, tags=["Incidencia"],
-            summary="Histórico de los últimos días con datos: por tipo, por día de la semana y top 5 de colonias")
+            summary="Resumen histórico de los últimos días con datos",
+            description="Ventana de `dias` días (1 a 365) que termina en `hasta` o en el último dato cargado: total, desglose por tipo, por día de la semana y las 5 colonias con más robos; con `id_colonia` agrega comparación con la ventana previa y posición. Solo agregados vigentes, sin calle. Roles: MANDO, ANALISTA y ADMIN_DATOS.",
+            responses=respuestas(401, 404, 422, r404="No existe la colonia o no hay accidentes cargados."))
 def resumen_incidencia(db: Sesion, id_colonia: int | None = None, dias: Annotated[int, Query(ge=1, le=365)] = 30,
                        hasta: Annotated[date | None, Query(description="Fin de la ventana; por defecto, el último dato cargado")] = None) -> ResumenIncidenciaSalida:
     """Ventana de `dias` días que termina en `hasta` (el front manda el corte de datos del modelo activo) o, sin él, en el último dato cargado (no en hoy). Solo accidentes vigentes y agregados.
@@ -213,7 +226,9 @@ def _resumen_de_metricas(metricas: dict | None) -> dict | None:
     return {**{k: v for k, v in metricas.items() if k != "resultados"}, "resultados": resultados}
 
 
-@router.get("/modelos/activo", response_model=ModelosActivosSalida, tags=["Modelos"], summary="Modelos activos: versión, fechas, métricas y datos modificados")
+@router.get("/modelos/activo", response_model=ModelosActivosSalida, tags=["Modelos"], summary="Modelos activos",
+            description="Un modelo activo por granularidad y grupo de horizonte: nombre, versión, fecha de entrenamiento, fecha de corte de los datos, rango de fechas con predicciones, métricas y advertencias. `datos_modificados_desde_entrenamiento` avisa si los datos cambiaron después de entrenar. Roles: MANDO, ANALISTA y ADMIN_DATOS.",
+            responses=respuestas(401, 404, r404="No hay un modelo activo."))
 def modelos_activos(db: Sesion) -> ModelosActivosSalida:
     """Los modelos activos (uno por granularidad y grupo de horizonte), cada uno con su propia fecha de entrenamiento y su propia bandera de datos modificados."""
     versiones = db.execute(text("SELECT id_version_modelo, granularidad, nombre_algoritmo, version, entrenado_en, fecha_corte_datos, metricas_validacion, metricas_prueba, "

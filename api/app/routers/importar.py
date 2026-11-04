@@ -15,6 +15,7 @@ from sqlalchemy import insert, select, text
 from sqlalchemy.orm import Session
 
 from ..deps import ADMIN_DATOS, ANALISTA, ErrorNegocio, get_db, requerir
+from ..docs_api import respuestas
 from ..etl.cargar import _decodificar, construir_lookup, norm
 from ..models import BitacoraAuditoria, HistorialRobo, LoteCarga, RoboReportado, TipoRobo, Usuario
 from ..schemas import ImportacionSalida, LoteSalida, LotesSalida, RechazoCsv, hoy_mx
@@ -75,7 +76,12 @@ def _validar(encabezado: list[str], filas: list[list[str]], lookup: dict[str, in
 
 
 @router.post("/accidentes/importar-csv", response_model=ImportacionSalida, status_code=status.HTTP_201_CREATED,
-             summary="Importar un CSV (cuerpo text/csv; columnas fecha_hecho, tipo_robo, colonia, forma_accion)")
+             summary="Importar accidentes desde un CSV",
+             description=("El archivo va como cuerpo de la petición con `Content-Type: text/csv` (no multipart), hasta 1 MB. Columnas obligatorias: fecha_hecho, tipo_robo, colonia, forma_accion; "
+                          "cualquier otra (p. ej. calle) se ignora y nunca se guarda. Cada fila se valida: las inválidas se rechazan con su motivo y las válidas entran en una sola transacción "
+                          "con origen CSV, su lote e historial. El mismo archivo (hash SHA-256) no se importa dos veces. Solo ANALISTA y ADMIN_DATOS."),
+             responses=respuestas(401, 403, 409, 413, 415, 422, r201="Importación hecha: filas leídas, insertadas y rechazadas.",
+                                  r409="Ese archivo ya se importó.", r422="Archivo vacío, faltan columnas o ninguna fila es válida."))
 async def importar_csv(request: Request, db: Sesion, usuario: Annotated[Usuario, Depends(requerir(ANALISTA, ADMIN_DATOS))],
                        nombre_archivo: Annotated[str, Query(min_length=1, max_length=255, description="Nombre del archivo, para el lote")] = "importacion.csv") -> ImportacionSalida:
     if request.headers.get("content-type", "").split(";")[0].strip().lower() != "text/csv":
@@ -121,7 +127,9 @@ def _importar(db: Session, usuario: Usuario, request: Request, cuerpo: bytes, no
                              columnas_ignoradas=[c for c in encabezado if c and c not in REQUERIDAS])
 
 
-@router.get("/lotes", response_model=LotesSalida, summary="Lotes de carga (sin el hash del archivo)")
+@router.get("/lotes", response_model=LotesSalida, summary="Lotes de carga",
+             description="Últimos lotes de carga (FISCALIA y CSV) con conteos de filas leídas, válidas y excluidas, estado y quién los cargó; sin el hash del archivo. Solo ANALISTA y ADMIN_DATOS.",
+             responses=respuestas(401, 403, 422))
 def lotes(db: Sesion, _: Annotated[Usuario, Depends(requerir(ANALISTA, ADMIN_DATOS))], limite: Annotated[int, Query(ge=1, le=200)] = 50) -> LotesSalida:
     filas = db.execute(text("SELECT l.id_lote, l.tipo_carga, l.nombre_archivo, l.fecha_corte, l.registros_leidos, l.registros_validos, l.registros_excluidos, "
                             "l.estado, l.cargado_en, u.correo FROM lote_carga l JOIN usuario u ON u.id_usuario = l.id_usuario ORDER BY l.id_lote DESC LIMIT :n"),

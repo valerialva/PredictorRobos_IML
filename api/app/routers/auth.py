@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.orm import Session
 
 from ..deps import ErrorNegocio, get_db, rol_de, usuario_actual
+from ..docs_api import respuestas
 from ..models import BitacoraAuditoria, Usuario
 from ..schemas import CambiarPasswordEntrada, LoginEntrada, TokenSalida, UsuarioSalida
 from ..seguridad import HASH_FALSO, MINUTOS_SESION, crear_token, hash_password, verificar_password
@@ -60,7 +61,12 @@ def _exigir_cupo(db: Session, ip: str | None, id_usuario: int | None) -> None:
         raise ErrorNegocio(429, DEMASIADOS)
 
 
-@router.post("/login", response_model=TokenSalida)
+@router.post("/login", response_model=TokenSalida, summary="Iniciar sesión",
+             description=("Entrega un token JWT (HS256, 30 minutos) a cambio de correo y contraseña. Es público: no exige token. "
+                          "Úselo en el botón **Authorize** de Swagger con `Bearer <access_token>`. Ante credenciales malas el mensaje es único "
+                          "(no revela si el correo existe). Cada intento queda en la bitácora; 5 fallos por minuto por IP o por usuario dan 429. "
+                          "Roles posibles en la respuesta: MANDO, ANALISTA, ADMIN_DATOS."),
+             responses=respuestas(401, 422, 429, r401="Correo o contraseña incorrectos (o usuario inactivo)."))
 def login(datos: LoginEntrada, request: Request, db: Annotated[Session, Depends(get_db)]) -> TokenSalida:
     usuario = db.scalar(select(Usuario).where(Usuario.correo == datos.correo.strip().lower()))
     ip = _ip(request)
@@ -77,18 +83,25 @@ def login(datos: LoginEntrada, request: Request, db: Annotated[Session, Depends(
                        expires_in=MINUTOS_SESION * 60, usuario=salida)
 
 
-@router.get("/me", response_model=UsuarioSalida)
+@router.get("/me", response_model=UsuarioSalida, summary="Usuario de la sesión actual",
+            description="Devuelve id, correo, nombre y rol del usuario del token. Cualquier rol (MANDO, ANALISTA, ADMIN_DATOS). El rol se lee de la base en cada petición.",
+            responses=respuestas(401))
 def yo(usuario: Annotated[Usuario, Depends(usuario_actual)], db: Annotated[Session, Depends(get_db)]) -> UsuarioSalida:
     return _salida(db, usuario)
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, summary="Cerrar sesión (revoca los tokens)",
+             description="Revoca todos los tokens del usuario emitidos hasta este momento, incluido el de esta petición. Cualquier rol. Sin cuerpo de respuesta.",
+             responses=respuestas(401))
 def logout(request: Request, usuario: Annotated[Usuario, Depends(usuario_actual)], db: Annotated[Session, Depends(get_db)]) -> None:
     """Revoca todos los tokens del usuario emitidos hasta ahora (R14)."""
     _registrar(db, "LOGOUT", "/v1/auth/logout", 204, _ip(request), usuario.id_usuario)
 
 
-@router.post("/cambiar-password", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/cambiar-password", status_code=status.HTTP_204_NO_CONTENT, summary="Cambiar la contraseña propia",
+             description=("Cambia la contraseña del usuario de la sesión (cualquier rol). Exige la actual; la nueva debe tener al menos 8 caracteres y ser distinta. "
+                          "Revoca los tokens anteriores: hay que iniciar sesión de nuevo. Limitado a 5 fallos por minuto."),
+             responses=respuestas(401, 422, 429, r422="Contraseña actual incorrecta, nueva igual a la actual o datos inválidos."))
 def cambiar_password(datos: CambiarPasswordEntrada, request: Request, usuario: Annotated[Usuario, Depends(usuario_actual)],
                      db: Annotated[Session, Depends(get_db)]) -> None:
     """Cambia la contraseña propia y revoca los tokens anteriores, también el de esta petición (R13, R14)."""

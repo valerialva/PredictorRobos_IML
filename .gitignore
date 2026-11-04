@@ -10,3 +10,6 @@ __pycache__/
 
 # Artefactos del modelo (pipeline/)
 pipeline/artefactos/
+
+# Carpeta de entrega (no se commitea)
+entrega_2p/
