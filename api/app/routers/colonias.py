@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..deps import ADMIN_DATOS, ErrorNegocio, get_db, requerir, usuario_actual
+from ..docs_api import respuestas
 from ..models import Colonia
 from ..schemas import ColoniaActualizar, ColoniaCrear, ColoniaSalida, Pagina
 
@@ -35,7 +36,9 @@ def _sin_duplicado(db: Session, colonia: Colonia) -> None:
         raise ErrorNegocio(409, f"Ya existe una colonia con la clave cartográfica {colonia.clave_cartografica}.")
 
 
-@router.get("", response_model=Pagina[ColoniaSalida], dependencies=[Depends(usuario_actual)])
+@router.get("", response_model=Pagina[ColoniaSalida], dependencies=[Depends(usuario_actual)], summary="Listar colonias",
+            description="Lista paginada del catálogo de colonias, ordenada por nombre normalizado. Filtros: texto `q` (sin acentos ni mayúsculas), `cartografia_validada` y `activa`. Roles: MANDO, ANALISTA y ADMIN_DATOS.",
+            responses=respuestas(401, 422))
 def listar(
     db: Annotated[Session, Depends(get_db)],
     q: Annotated[str | None, Query(description="Texto contenido en el nombre (sin acentos ni mayúsculas)")] = None,
@@ -58,13 +61,18 @@ def listar(
     return {"items": filas, "total": total, "page": page, "page_size": page_size}
 
 
-@router.get("/{id_colonia}", response_model=ColoniaSalida, dependencies=[Depends(usuario_actual)])
+@router.get("/{id_colonia}", response_model=ColoniaSalida, dependencies=[Depends(usuario_actual)], summary="Detalle de una colonia",
+            description="Devuelve una colonia por su id, activa o no. Roles: MANDO, ANALISTA y ADMIN_DATOS.",
+            responses=respuestas(401, 404, 422, r404="No existe la colonia."))
 def detalle(id_colonia: int, db: Annotated[Session, Depends(get_db)]) -> Colonia:
     return _obtener(db, id_colonia)
 
 
 @router.post("", response_model=ColoniaSalida, status_code=status.HTTP_201_CREATED,
-             dependencies=[Depends(requerir(ADMIN_DATOS))])
+             dependencies=[Depends(requerir(ADMIN_DATOS))], summary="Crear una colonia",
+             description=("Da de alta una colonia. Solo ADMIN_DATOS. El nombre normalizado se calcula solo; no puede repetirse el nombre ni la clave cartográfica. "
+                          "latitud y longitud vienen juntas o ninguna y deben caer en la caja de León."),
+             responses=respuestas(401, 403, 409, 422, r201="Colonia creada.", r409="Ya existe una colonia con ese nombre o clave cartográfica."))
 def crear(datos: ColoniaCrear, db: Annotated[Session, Depends(get_db)]) -> Colonia:
     colonia = Colonia(**datos.model_dump(), nombre_normalizado=normalizar(datos.nombre_oficial))
     _sin_duplicado(db, colonia)
@@ -73,7 +81,9 @@ def crear(datos: ColoniaCrear, db: Annotated[Session, Depends(get_db)]) -> Colon
     return colonia
 
 
-@router.patch("/{id_colonia}", response_model=ColoniaSalida, dependencies=[Depends(requerir(ADMIN_DATOS))])
+@router.patch("/{id_colonia}", response_model=ColoniaSalida, dependencies=[Depends(requerir(ADMIN_DATOS))], summary="Modificar una colonia",
+              description="Modificación parcial: solo se cambian los campos enviados (al menos uno). Solo ADMIN_DATOS. Mismas reglas de unicidad y de coordenadas que el alta; `activa=true` reactiva una colonia dada de baja.",
+              responses=respuestas(401, 403, 404, 409, 422, r404="No existe la colonia.", r409="El nombre o la clave cartográfica ya pertenecen a otra colonia."))
 def modificar(id_colonia: int, datos: ColoniaActualizar, db: Annotated[Session, Depends(get_db)]) -> Colonia:
     colonia = _obtener(db, id_colonia)
     for campo, valor in datos.model_dump(exclude_unset=True).items():
@@ -87,7 +97,10 @@ def modificar(id_colonia: int, datos: ColoniaActualizar, db: Annotated[Session, 
     return colonia
 
 
-@router.delete("/{id_colonia}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(requerir(ADMIN_DATOS))])
+@router.delete("/{id_colonia}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(requerir(ADMIN_DATOS))],
+               summary="Dar de baja una colonia (baja lógica)",
+               description="Marca la colonia como inactiva (`activa=false`); no se borra porque hay robos, predicciones y alias que la referencian. Solo ADMIN_DATOS. Se revierte con PATCH `activa=true`.",
+               responses=respuestas(401, 403, 404, 409, 422, r404="No existe la colonia.", r409="La colonia ya estaba dada de baja."))
 def dar_de_baja(id_colonia: int, db: Annotated[Session, Depends(get_db)]) -> None:
     colonia = _obtener(db, id_colonia)
     if not colonia.activa:

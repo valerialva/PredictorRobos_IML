@@ -26,17 +26,19 @@ services:
       SEED_PASSWORD: ${SEED_PASSWORD:-}  # solo la usa `python -m app.seed`, que no corre sin ella (R13)
     ports:
       - "8000:8000"
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    # Un solo comando: migra, crea usuarios de ejemplo y carga los datos reales ya procesados (db/datos_demo; solo si la base está vacía).
+    command: sh -c "alembic upgrade head && python -m app.seed --usuarios && python -m app.cargar_demo && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     volumes:
       - ./api/app:/app/app
       - ./api/alembic:/app/alembic
+      - ./db:/app/db:ro  # datos de ejemplo (sin calle ni usuarios) para app.cargar_demo
       - ./datos:/app/datos  # CSV de la Fiscalía y colonias para el ETL (python -m app.etl.cargar)
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
       interval: 3s
       timeout: 3s
       retries: 20
-      start_period: 20s  # alembic upgrade head corre antes de servir
+      start_period: 120s  # migraciones y carga de datos de ejemplo corren antes de servir
     depends_on:
       db:
         condition: service_healthy

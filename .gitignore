@@ -1,4 +1,5 @@
-.env
+.env*
+!.env*.example
 
 # Datos reales de Fiscalía: no subir
 datos/
@@ -10,3 +11,6 @@ __pycache__/
 
 # Artefactos del modelo (pipeline/)
 pipeline/artefactos/
+
+# Carpeta de entrega (no se commitea)
+entrega_2p/

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
 from ..deps import ADMIN_DATOS, ANALISTA, ErrorNegocio, exigir_rol, get_db, requerir, usuario_actual
+from ..docs_api import respuestas
 from ..models import Colonia, HistorialRobo, RoboReportado, TipoRobo, Usuario
 from ..schemas import (
     AccidenteActualizar, AccidenteCrear, AccidenteSalida, EstadoColonia, HistorialSalida, Origen, Pagina,
@@ -84,7 +85,11 @@ def _historial(db: Session, robo: RoboReportado, usuario: Usuario, accion: str,
                          valores_anteriores=antes, valores_nuevos=despues, motivo=motivo))
 
 
-@router.get("", response_model=Pagina[AccidenteSalida])
+@router.get("", response_model=Pagina[AccidenteSalida], summary="Listar accidentes (robos reportados)",
+            description=("Lista paginada con filtros por fechas, colonia, tipo, origen (FISCALIA, CSV, ENCUESTA), estado de colonia y marca de verificación. "
+                         "Por defecto solo vigentes (vista v_accidentes_activos). `incluir_eliminados` y `solo_eliminados` son solo ADMIN_DATOS. "
+                         "Nunca incluye calle ni datos personales. Roles: MANDO, ANALISTA y ADMIN_DATOS."),
+            responses=respuestas(401, 403, 422, r403="Pidió eliminados sin ser ADMIN_DATOS.", r422="Parámetros inválidos o `desde` posterior a `hasta`."))
 def listar(
     db: Annotated[Session, Depends(get_db)],
     usuario: Annotated[Usuario, Depends(usuario_actual)],
@@ -124,7 +129,9 @@ def listar(
     return {"items": [dict(f) for f in filas], "total": total, "page": page, "page_size": page_size}
 
 
-@router.get("/{id_robo}", response_model=AccidenteSalida)
+@router.get("/{id_robo}", response_model=AccidenteSalida, summary="Detalle de un accidente",
+            description="Devuelve un accidente vigente por id. Con `incluir_eliminados=true` (solo ADMIN_DATOS) también devuelve uno eliminado. Roles: MANDO, ANALISTA y ADMIN_DATOS.",
+            responses=respuestas(401, 403, 404, 422, r403="Pidió eliminados sin ser ADMIN_DATOS.", r404="No existe el accidente (o está eliminado)."))
 def detalle(
     id_robo: int,
     db: Annotated[Session, Depends(get_db)],
@@ -136,7 +143,11 @@ def detalle(
     return _leer(db, id_robo, incluir_eliminados)
 
 
-@router.post("", response_model=AccidenteSalida, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=AccidenteSalida, status_code=status.HTTP_201_CREATED, summary="Registrar un accidente (encuesta)",
+             description=("Alta por encuesta: origen ENCUESTA, sin lote y con la colonia del catálogo (estado VALIDADA). Solo ANALISTA y ADMIN_DATOS. "
+                          "`fecha_hecho` no puede ser futura (hora de México) ni anterior a 2020-01-01; no se capturan calle ni datos personales (campos extra se rechazan). "
+                          "Deja un registro en el historial."),
+             responses=respuestas(401, 403, 422, r201="Accidente creado.", r422="Datos inválidos, campo no permitido, o tipo de robo / colonia inexistente o inactiva."))
 def crear(datos: AccidenteCrear, db: Annotated[Session, Depends(get_db)],
           usuario: Annotated[Usuario, Depends(requerir(ANALISTA, ADMIN_DATOS))]) -> dict[str, Any]:
     """Alta por encuesta: origen ENCUESTA, sin lote, colonia del catálogo (nace VALIDADA)."""
@@ -149,7 +160,10 @@ def crear(datos: AccidenteCrear, db: Annotated[Session, Depends(get_db)],
     return _leer(db, robo.id_robo)
 
 
-@router.patch("/{id_robo}", response_model=AccidenteSalida)
+@router.patch("/{id_robo}", response_model=AccidenteSalida, summary="Modificar un accidente",
+              description=("Modificación parcial de los campos de la encuesta (fecha, tipo, colonia, forma de acción, marca de verificación); al menos uno. "
+                           "Solo ANALISTA y ADMIN_DATOS. No se modifica un accidente eliminado (restáurelo antes). Si nada cambia no se escribe historial."),
+              responses=respuestas(401, 403, 404, 409, 422, r404="No existe el accidente.", r409="El accidente está eliminado."))
 def modificar(id_robo: int, datos: AccidenteActualizar, db: Annotated[Session, Depends(get_db)],
               usuario: Annotated[Usuario, Depends(requerir(ANALISTA, ADMIN_DATOS))]) -> dict[str, Any]:
     robo = _bloquear(db, id_robo)
@@ -170,7 +184,9 @@ def modificar(id_robo: int, datos: AccidenteActualizar, db: Annotated[Session, D
     return _leer(db, id_robo)
 
 
-@router.delete("/{id_robo}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{id_robo}", status_code=status.HTTP_204_NO_CONTENT, summary="Eliminar un accidente (borrado lógico)",
+               description="Borrado lógico: el registro deja de verse en las lecturas y del panel del modelo, pero se conserva con su historial. Exige `motivo` (5 a 200 caracteres). Solo ADMIN_DATOS. Se revierte con `/restaurar`.",
+               responses=respuestas(401, 403, 404, 409, 422, r404="No existe el accidente.", r409="El accidente ya estaba eliminado.", r422="Falta el motivo o es demasiado corto."))
 def eliminar(
     id_robo: int,
     motivo: Annotated[str, Query(min_length=5, max_length=200, description="Obligatorio (RN1)")],
@@ -187,7 +203,9 @@ def eliminar(
     db.commit()
 
 
-@router.post("/{id_robo}/restaurar", response_model=AccidenteSalida)
+@router.post("/{id_robo}/restaurar", response_model=AccidenteSalida, summary="Restaurar un accidente eliminado",
+             description="Devuelve a vigente un accidente eliminado. Solo ADMIN_DATOS. No se restaura si su colonia o su tipo de robo están inactivos: reactívelos primero.",
+             responses=respuestas(401, 403, 404, 409, 422, r404="No existe el accidente.", r409="El accidente está vigente, o su colonia o tipo de robo están inactivos."))
 def restaurar(id_robo: int, db: Annotated[Session, Depends(get_db)],
               usuario: Annotated[Usuario, Depends(requerir(ADMIN_DATOS))]) -> dict[str, Any]:
     robo = _bloquear(db, id_robo)
@@ -209,7 +227,9 @@ def restaurar(id_robo: int, db: Annotated[Session, Depends(get_db)],
 
 
 @router.get("/{id_robo}/historial", response_model=list[HistorialSalida],
-            dependencies=[Depends(requerir(ANALISTA, ADMIN_DATOS))])
+            dependencies=[Depends(requerir(ANALISTA, ADMIN_DATOS))], summary="Historial de cambios de un accidente",
+            description="Bitácora de CREAR, MODIFICAR, ELIMINAR y RESTAURAR con valores anteriores y nuevos, el usuario y el motivo; del más reciente al más antiguo. Solo ANALISTA y ADMIN_DATOS. Incluye accidentes eliminados.",
+            responses=respuestas(401, 403, 404, 422, r404="No existe el accidente."))
 def historial(id_robo: int, db: Annotated[Session, Depends(get_db)]) -> list[HistorialRobo]:
     if not db.scalar(select(RoboReportado.id_robo).where(RoboReportado.id_robo == id_robo)):
         raise ErrorNegocio(404, f"No existe el accidente {id_robo}.")

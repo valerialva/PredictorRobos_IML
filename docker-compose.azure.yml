@@ -1,0 +1,25 @@
+# Override para una VM de Azure. Uso:
+#   docker compose -f docker-compose.yml -f docker-compose.azure.yml up -d --build
+# Solo `web` publica puerto (80). db y api quedan accesibles solo dentro de la red de Docker.
+services:
+  db:
+    ports: !reset []
+    restart: unless-stopped
+
+  api:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      CORS_ORIGINS: http://${AZURE_VM_IP:?define AZURE_VM_IP en .env}
+    # Igual que el base, sin --reload.
+    command: sh -c "alembic upgrade head && python -m app.seed --usuarios && python -m app.cargar_demo && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    # Sin montar api/app ni api/alembic: corre el código de la imagen.
+    volumes: !override
+      - ./db:/app/db:ro
+      - ./datos:/app/datos
+
+  web:
+    ports: !override
+      - "80:80"
+    volumes: !reset []
+    restart: unless-stopped

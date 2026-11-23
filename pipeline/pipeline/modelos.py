@@ -15,7 +15,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import HistGradientBoostingClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 from sklearn.linear_model import LogisticRegression, PoissonRegressor
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -23,9 +23,9 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from . import config
 from . import evaluar as ev
 from . import corridas, horizonte
-from .variables import columnas_variables
+from .variables import columnas_largas, columnas_variables
 
-NOMBRES = ("POISSON", "HGB", "LOGISTICA")
+NOMBRES = ("POISSON", "HGB", "LOGISTICA", "HGB_POISSON")  # HGB_POISSON (SC-012, D30): gradient boosting sobre el conteo con pérdida Poisson
 CATEGORICAS = {"dia": ["dia_semana", "mes"], "semana": ["mes"]}  # el resto de las variables son numéricas
 # Rejillas de docs/ml/plan_modelos.md, de la combinación más simple a la más compleja (el empate se resuelve por ese orden).
 REJILLAS: dict[str, list[dict]] = {
@@ -33,23 +33,28 @@ REJILLAS: dict[str, list[dict]] = {
     "HGB": [{"learning_rate": lr, "max_leaf_nodes": hojas, "max_iter": it, "class_weight": cw}
             for lr, hojas, it, cw in itertools.product((0.05, 0.1), (15, 31), (100, 300), (None, "balanced"))],
     "LOGISTICA": [{"C": c} for c in (0.01, 0.1, 1.0, 10.0)],
+    "HGB_POISSON": [{"learning_rate": 0.1, "max_leaf_nodes": hojas, "max_iter": it} for it, hojas in itertools.product((100, 300), (15, 31))],
 }
 
 
 # Grupos de varios pasos (SC-008): cada ajuste apila filas de dos pasos y la rejilla completa de HGB (16) no cabe en el tiempo; se usan las 4
 # combinaciones de aprendizaje 0.1 y 100 iteraciones (hojas 15 y 31, con y sin pesos de clase). Poisson y logística son rápidos: rejilla completa.
 REJILLA_HGB_CORTA = [c for c in REJILLAS["HGB"] if c["learning_rate"] == 0.1 and c["max_iter"] == 100]
+REJILLA_HGB_POISSON_CORTA = [c for c in REJILLAS["HGB_POISSON"] if c["max_iter"] == 100]
 
 
 def rejilla(nombre: str, grupo: tuple[int, int] | None = None) -> list[dict]:
     """La rejilla de D21; la corta de HGB si el grupo de horizonte tiene más de un paso."""
-    return REJILLA_HGB_CORTA if nombre == "HGB" and grupo is not None and grupo[0] != grupo[1] else REJILLAS[nombre]
+    if grupo is not None and grupo[0] != grupo[1] and nombre in ("HGB", "HGB_POISSON"):
+        return REJILLA_HGB_CORTA if nombre == "HGB" else REJILLA_HGB_POISSON_CORTA
+    return REJILLAS[nombre]
 
 
 def columnas_modelo(granularidad: str, con_pasos: bool = False) -> list[str]:
-    """Las únicas columnas que ve un modelo: las variables de D18 (nunca `robos`, `etiqueta`, `periodo` ni `id_colonia`);
-    con `con_pasos`, también `pasos` (modelos por grupo de horizonte)."""
-    return columnas_variables(granularidad, con_pasos)
+    """Las únicas columnas que ve un modelo: las variables de D18 y las de memoria larga de D30 (nunca `robos`, `etiqueta`, `periodo` ni
+    `id_colonia`); con `con_pasos`, también `pasos` (modelos por grupo de horizonte)."""
+    base = columnas_variables(granularidad)
+    return [*base, *columnas_largas(granularidad), *(["pasos"] if con_pasos else [])]
 
 
 def _preprocesador(granularidad: str, con_pasos: bool = False) -> ColumnTransformer:
@@ -66,6 +71,9 @@ def crear(nombre: str, granularidad: str, parametros: dict, con_pasos: bool = Fa
         return HistGradientBoostingClassifier(min_samples_leaf=200, l2_regularization=0.0, early_stopping=False,
                                               categorical_features=CATEGORICAS[config.validar_granularidad(granularidad)],
                                               random_state=config.SEMILLA, **parametros)
+    if nombre == "HGB_POISSON":
+        return HistGradientBoostingRegressor(loss="poisson", min_samples_leaf=200, l2_regularization=0.0, early_stopping=False,
+                                             categorical_features=CATEGORICAS[config.validar_granularidad(granularidad)], random_state=config.SEMILLA, **parametros)
     if nombre == "LOGISTICA":
         return Pipeline([("prep", _preprocesador(granularidad, con_pasos)), ("modelo", LogisticRegression(max_iter=500, random_state=config.SEMILLA, **parametros))])
     raise ValueError(f"candidato desconocido: {nombre!r}; usa uno de {NOMBRES}")
@@ -73,7 +81,7 @@ def crear(nombre: str, granularidad: str, parametros: dict, con_pasos: bool = Fa
 
 def _puntuar(nombre: str, estimador, X: pd.DataFrame) -> np.ndarray:
     """Puntaje para ordenar las colonias: la tasa esperada (Poisson) o la probabilidad de ser positiva."""
-    return estimador.predict(X) if nombre == "POISSON" else estimador.predict_proba(X)[:, 1]
+    return estimador.predict(X) if nombre in ("POISSON", "HGB_POISSON") else estimador.predict_proba(X)[:, 1]
 
 
 def candidato(nombre: str, granularidad: str, parametros: dict, registro: dict, con_pasos: bool = False) -> ev.Candidato:
@@ -82,7 +90,7 @@ def candidato(nombre: str, granularidad: str, parametros: dict, registro: dict, 
     columnas = columnas_modelo(granularidad, con_pasos)
 
     def ajustar_y_puntuar(entrenamiento: pd.DataFrame, evaluado: pd.DataFrame) -> pd.Series:
-        objetivo = entrenamiento["robos" if nombre == "POISSON" else "etiqueta"]  # el objetivo, solo del entrenamiento
+        objetivo = entrenamiento["robos" if nombre in ("POISSON", "HGB_POISSON") else "etiqueta"]  # el objetivo, solo del entrenamiento
         estimador = crear(nombre, granularidad, parametros, con_pasos)
         inicio = time.perf_counter()
         estimador.fit(entrenamiento[columnas], objetivo)

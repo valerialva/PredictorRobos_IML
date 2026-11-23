@@ -12,6 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from ..deps import ADMIN_DATOS, ANALISTA, ErrorNegocio, get_db, requerir
+from ..docs_api import respuestas
 from ..models import BitacoraAuditoria, Usuario
 from ..schemas import ActivacionesSalida, ActivacionSalida, ActivarEntrada, JuegoSalida, JuegosSalida, VersionJuego
 from .auth import _ip
@@ -69,12 +70,18 @@ def _juegos(db: Session, limite: int) -> JuegosSalida:
     return JuegosSalida(juegos=juegos)
 
 
-@router.get("", response_model=JuegosSalida, summary="Juegos de versiones que se pueden activar, con sus métricas")
+@router.get("", response_model=JuegosSalida, summary="Listar juegos de versiones de modelo",
+            description="Juegos de versiones (una corrida de `predecir` crea un juego: una versión por granularidad y grupo de horizonte) con sus métricas de prueba y si están activos. Solo ANALISTA y ADMIN_DATOS.",
+            responses=respuestas(401, 403, 422))
 def listar(db: Sesion, _: Annotated[Usuario, Depends(requerir(ANALISTA, ADMIN_DATOS))], limite: Annotated[int, Query(ge=1, le=100)] = 20) -> JuegosSalida:
     return _juegos(db, limite)
 
 
-@router.post("/activar", response_model=JuegosSalida, summary="Activar el juego de versiones de una corrida (ADMIN_DATOS, con motivo)")
+@router.post("/activar", response_model=JuegosSalida, summary="Activar el juego de versiones de una corrida",
+             description=("Hace activo el juego completo de una corrida (reemplaza a las versiones activas previas) y deja constancia de quién, cuándo y por qué. Solo ADMIN_DATOS; "
+                          "el motivo exige al menos 10 caracteres. No activa nada si falta una versión del juego, si alguna no tiene la prueba medida o si los grupos de horizonte tienen huecos o se traslapan."),
+             responses=respuestas(401, 403, 404, 409, 422, r404="No existe la corrida (o no terminó bien).",
+                                  r409="La corrida no tiene versiones, el juego está incompleto o sin prueba medida, los horizontes no son continuos, o ya es el modelo activo."))
 def activar(entrada: ActivarEntrada, request: Request, db: Sesion, usuario: Annotated[Usuario, Depends(requerir(ADMIN_DATOS))]) -> JuegosSalida:
     corrida = db.execute(text("SELECT id_corrida, resultado FROM corrida_pipeline WHERE id_corrida = :i AND modulo = 'PREDECIR' AND estado = 'OK'"),
                          {"i": entrada.id_corrida}).mappings().first()
@@ -108,7 +115,9 @@ def activar(entrada: ActivarEntrada, request: Request, db: Sesion, usuario: Anno
     return JuegosSalida(juegos=[j for j in _juegos(db, 100).juegos if j.id_corrida == entrada.id_corrida])  # el juego activado, como en GET /modelos
 
 
-@router.get("/activaciones", response_model=ActivacionesSalida, summary="Quién activó qué modelo, cuándo y por qué (ADMIN_DATOS)")
+@router.get("/activaciones", response_model=ActivacionesSalida, summary="Historial de activaciones de modelo",
+            description="Quién activó qué juego de versiones, cuándo y con qué motivo, con las versiones activadas y las que había antes; la más reciente primero. Solo ADMIN_DATOS.",
+            responses=respuestas(401, 403, 422))
 def activaciones(db: Sesion, _: Annotated[Usuario, Depends(requerir(ADMIN_DATOS))], limite: Annotated[int, Query(ge=1, le=200)] = 50) -> ActivacionesSalida:
     filas = db.execute(text("SELECT a.id_activacion, a.id_corrida, a.activada_en, u.correo, a.motivo, a.versiones_activadas, a.versiones_previas "
                             "FROM activacion_modelo a JOIN usuario u ON u.id_usuario = a.id_usuario ORDER BY a.id_activacion DESC LIMIT :n"),

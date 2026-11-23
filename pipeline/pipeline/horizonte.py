@@ -9,7 +9,7 @@ import pandas as pd
 
 from . import baseline as bl
 from . import config
-from .variables import construir_variables
+from .variables import agregar_largas, construir_variables
 
 
 def grupo_de(granularidad: str, pasos: int) -> tuple[int, int]:
@@ -27,7 +27,7 @@ def pasos_muestra(grupo: tuple[int, int]) -> list[int]:
 
 
 def variables_por_pasos(panel: pd.DataFrame, granularidad: str, pasos: Iterable[int]) -> pd.DataFrame:
-    """Una fila por colonia, periodo y paso: las variables y los baselines con origen t-h, más la columna `pasos`."""
+    """Una fila por colonia, periodo y paso: las variables, los baselines y la memoria larga (D30) con origen t-h, más la columna `pasos`."""
     g = config.validar_granularidad(granularidad)
-    partes = [bl.agregar_baselines(construir_variables(panel, g, h), panel, g, h).assign(pasos=h) for h in pasos]
+    partes = [agregar_largas(bl.agregar_baselines(construir_variables(panel, g, h), panel, g, h), panel, g, h).assign(pasos=h) for h in pasos]
     return pd.concat(partes, ignore_index=True)

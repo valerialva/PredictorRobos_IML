@@ -1,4 +1,4 @@
-"""Experimentos para que un candidato pase la regla D21 (SC-011, docs/ml/plan_modelos.md y decisiones D30-D31).
+"""Experimentos para que un candidato pase la regla D21 (SC-012, docs/ml/plan_modelos.md y decisiones D30-D31).
 
 Solo VALIDACION: nunca toca la prueba 2026, no escribe en la base ni crea versiones; solo imprime y escribe docs/ml/reporte_experimentos.md.
 Cada experimento es un conjunto de variables; cada modelo, una rejilla corta. Se reporta todo lo probado (no solo el ganador).
@@ -8,7 +8,6 @@ import argparse
 import itertools
 import time
 
-import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostingRegressor
 
@@ -18,40 +17,14 @@ from .baseline import agregar_baselines
 from .db import crear_engine
 from .etiqueta import etiquetar
 from .panel import construir_panel, hash_panel, leer_vista
-from .variables import columnas_variables, construir_variables, descartar_sin_historia
+from .variables import columnas_largas, columnas_variables, construir_variables, descartar_sin_historia, variables_largas
 
-VENTANAS_LARGAS = {"dia": (28, 56, 91, 182, 365), "semana": (4, 8, 13, 26, 52)}  # medias de periodos anteriores
-VIDAS_MEDIAS = {"dia": (7, 28, 91), "semana": (2, 8, 26)}  # promedios exponenciales
-MIN_HISTORIA = {"dia": 28, "semana": 4}  # periodos mínimos para que una ventana larga valga (las filas sin esa historia ya se descartan por D18)
 CATEGORICAS = {"dia": ["dia_semana", "mes"], "semana": ["mes"]}
 EXPERIMENTOS = {"A": "D18 (referencia)", "B": "D18 + ampliadas (calendario y vecindad, D26)", "C": "D18 + memoria larga", "D": "C + puntaje del baseline", "E": "C + ampliadas (calendario y vecindad)"}
 REJILLAS = {"HGB_CLF": [{"learning_rate": 0.1, "max_leaf_nodes": h, "max_iter": it, "class_weight": cw}
                         for h, it, cw in itertools.product((15, 31), (100, 300), (None, "balanced"))][:4]
             + [{"learning_rate": 0.05, "max_leaf_nodes": 15, "max_iter": 300, "class_weight": None}],
             "HGB_POISSON": [{"learning_rate": 0.1, "max_leaf_nodes": h, "max_iter": it} for h, it in itertools.product((15, 31), (100, 300))]}
-
-
-def variables_largas(panel: pd.DataFrame, granularidad: str) -> pd.DataFrame:
-    """Variables de memoria larga por (id_colonia, periodo). TODAS parten del conteo desplazado un periodo (`prev`): la fila de D nunca ve D ni lo posterior."""
-    g = config.validar_granularidad(granularidad)
-    ancho = panel.pivot(index="periodo", columns="id_colonia", values="robos").sort_index().astype(float)
-    prev, minp = ancho.shift(1), MIN_HISTORIA[g]
-    cols: dict[str, pd.DataFrame] = {}
-    for w in VENTANAS_LARGAS[g]:
-        cols[f"media_{w}"] = prev.rolling(w, min_periods=min(w, minp)).mean()
-    for h in VIDAS_MEDIAS[g]:
-        cols[f"ewm_{h}"] = prev.ewm(halflife=h, adjust=False, min_periods=minp).mean()
-    cols["tasa_exp"] = prev.expanding(min_periods=minp).mean()
-    pos = np.arange(len(ancho))[:, None] * np.ones((1, ancho.shape[1]))
-    ultimo = pd.DataFrame(np.where(prev.to_numpy() > 0, pos, np.nan), index=ancho.index, columns=ancho.columns).ffill()
-    tope = 365 if g == "dia" else 52
-    cols["desde_ultimo"] = pd.DataFrame(pos - ultimo.to_numpy(), index=ancho.index, columns=ancho.columns).clip(upper=tope).fillna(tope)
-    if g == "dia":  # el mismo día de la semana en las últimas 8 semanas (prev ya es D-1; D-7k = shift(7k))
-        cols["mismo_dia_8"] = sum(ancho.shift(7 * k) for k in range(1, 9)) / 8
-    cols["ratio_corto_largo"] = cols[f"ewm_{VIDAS_MEDIAS[g][0]}"] / (cols[f"ewm_{VIDAS_MEDIAS[g][-1]}"] + 1e-3)
-    largo = pd.concat({n: d.stack(future_stack=True) for n, d in cols.items()}, axis=1)
-    largo.index.names = ["periodo", "id_colonia"]
-    return largo.reset_index()
 
 
 def preparar(g: str, engine) -> tuple[pd.DataFrame, str, str]:
@@ -69,7 +42,7 @@ def preparar(g: str, engine) -> tuple[pd.DataFrame, str, str]:
 
 def columnas_experimento(clave: str, g: str) -> list[str]:
     base = columnas_variables(g)
-    largas = [f"media_{w}" for w in VENTANAS_LARGAS[g]] + [f"ewm_{h}" for h in VIDAS_MEDIAS[g]] + ["tasa_exp", "desde_ultimo", "ratio_corto_largo"] + (["mismo_dia_8"] if g == "dia" else [])
+    largas = columnas_largas(g)
     return {"A": base, "B": columnas_variables(g, ampliadas=True), "C": base + largas, "D": base + largas + ["baseline_media_movil"], "E": columnas_variables(g, ampliadas=True) + largas}[clave]
 
 
@@ -136,7 +109,7 @@ def main() -> None:
     filas, _, corte, hash_dataset = correr(args.granularidad, args.experimentos.split(","), args.modelos.split(","), args.recencia)
     config.REPORTES.mkdir(parents=True, exist_ok=True)
     ruta = config.REPORTES / args.salida
-    ruta.write_text(f"# Experimentos SC-011\n\n" + "\n".join(f"- **{k}**: {v}" for k, v in EXPERIMENTOS.items()) + "\n\n" + documento(args.granularidad, filas, corte, hash_dataset), encoding="utf-8")
+    ruta.write_text(f"# Experimentos SC-012\n\n" + "\n".join(f"- **{k}**: {v}" for k, v in EXPERIMENTOS.items()) + "\n\n" + documento(args.granularidad, filas, corte, hash_dataset), encoding="utf-8")
     print(f"escrito {ruta}")
 
 
