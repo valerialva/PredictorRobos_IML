@@ -1,0 +1,55 @@
+$ curl -I http://localhost:8080/
+HTTP/1.1 200 OK
+Server: nginx
+Date: Tue, 24 Nov 2026 02:09:30 GMT
+Content-Type: text/html
+Content-Length: 20244
+Last-Modified: Tue, 24 Nov 2026 01:58:57 GMT
+Connection: keep-alive
+ETag: "6b04ef61-4f14"
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=()
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+Cache-Control: no-cache
+Accept-Ranges: bytes
+
+
+$ curl -I http://localhost:8080/js/api.js
+HTTP/1.1 200 OK
+Server: nginx
+Date: Tue, 24 Nov 2026 02:09:30 GMT
+Content-Type: application/javascript
+Content-Length: 4441
+Last-Modified: Wed, 04 Nov 2026 18:53:13 GMT
+Connection: keep-alive
+ETag: "6aeb7f19-1159"
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=()
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Strict-Transport-Security: max-age=31536000; includeSubDomains
+Cache-Control: no-cache
+Accept-Ranges: bytes
+
+
+$ 100 POST seguidos a /api/v1/auth/login (cuerpo vacío: el 422/401 de la API no cuenta como fallo de contraseña)
+422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 422 429 429 429 429 429 429 429 429 429 429 429 429 429 422 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 429 422 429 429 429 429 429 429 429 
+
+$ curl -i (siguiente petición, 429 de nginx)
+HTTP/1.1 429 Too Many Requests
+Server: nginx
+Date: Tue, 24 Nov 2026 02:09:33 GMT
+Content-Type: application/json
+Content-Length: 76
+Connection: keep-alive
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+X-Frame-Options: DENY
+{"detail":"Demasiadas peticiones. Espera un momento e inténtalo de nuevo."}

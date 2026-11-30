@@ -10,7 +10,8 @@ if context.config.config_file_name:
     from logging.config import fileConfig
     fileConfig(context.config.config_file_name)
 
-url = os.environ["DATABASE_URL"]
+# Las migraciones corren con el dueño de la base (MIGRATIONS_URL); la aplicación usa DATABASE_URL (rol_aplicacion, SC-016).
+url = os.environ.get("MIGRATIONS_URL") or os.environ["DATABASE_URL"]
 
 if context.is_offline_mode():
     context.configure(url=url, target_metadata=Base.metadata, literal_binds=True)

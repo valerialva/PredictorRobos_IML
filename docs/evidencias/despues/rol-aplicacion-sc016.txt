@@ -1,0 +1,23 @@
+# SC-016: extracto de scripts/ci.sh (2026-11-24)
+######## Stack: db, api, web
+######## API real (curl, 401/403/200 por rol + CRUD)
+######## Riesgo con predicciones sintéticas (base riesgo_robos_test)
+######## Front (smoke)
+######## pytest de la API (base _test)
+27 passed, 1 warning in 0.64s
+######## pytest del pipeline (base _test)
+349 passed, 34 warnings in 114.51s (0:01:54)
+CI: TODO OK
+ci exit 0
+
+# Puertos publicados por docker-compose.yml (docker compose config)
+  api:
+        host_ip: 127.0.0.1
+        published: "8000"
+  db:
+        host_ip: 127.0.0.1
+        published: "5433"
+  web:
+        published: "8080"
+  default:
+  pgdata:

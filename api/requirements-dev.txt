@@ -1,0 +1,4 @@
+# Solo pruebas (build arg DEV=1 en api_test). La imagen de producción no lo instala.
+-r requirements.txt
+pytest==9.2.0
+httpx==0.28.1

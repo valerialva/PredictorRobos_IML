@@ -1,0 +1,638 @@
+Run started:2026-11-24 01:39:12.818764+00:00
+
+Test results:
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Medium
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: app/cargar_demo.py:40:31
+39	            if serie:
+40	                conn.execute(f"SELECT setval(%s, (SELECT max({columnas.split(',')[0]}) FROM {tabla}))", (serie,))
+41	            print(f"{tabla}: cargada")
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: app/routers/modelos.py:59:15
+58	    por_id = {v["id_version_modelo"]: v for v in db.execute(
+59	        text(f"SELECT {CAMPOS} FROM version_modelo WHERE id_version_modelo = ANY(:ids)"), {"ids": ids}).mappings()}
+60	    juegos = []
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: app/routers/modelos.py:93:52
+92	        raise ErrorNegocio(409, f"La corrida {entrada.id_corrida} no tiene versiones de modelo que activar.")
+93	    versiones = [dict(v) for v in db.execute(text(f"SELECT {CAMPOS} FROM version_modelo WHERE id_version_modelo = ANY(:ids) FOR UPDATE"), {"ids": ids}).mappings()]
+94	    faltan = sorted(set(ids) - {v["id_version_modelo"] for v in versiones})
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: app/routers/modelos.py:102:50
+101	    granularidades = sorted({v["granularidad"] for v in versiones})
+102	    previas = [dict(v) for v in db.execute(text(f"SELECT {CAMPOS} FROM version_modelo WHERE es_activa AND granularidad = ANY(:g) FOR UPDATE"),
+103	                                           {"g": granularidades}).mappings()]
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: app/routers/riesgo.py:88:32
+87	    args = {"h": granularidad.upper(), "p": pasos, "f": fecha}
+88	    niveles = db.execute(text(f"SELECT nivel_prioridad, count(*) AS n, sum(score_riesgo)::float AS suma FROM v_ranking_activo WHERE {donde} AND fecha_objetivo = :f GROUP BY 1"),
+89	                         args).mappings().all()
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: app/routers/riesgo.py:92:33
+91	    promedio = sum(n["suma"] for n in niveles) / total
+92	    anterior = db.execute(text(f"SELECT avg(score_riesgo)::float FROM v_ranking_activo WHERE {donde} AND fecha_objetivo = "
+93	                               f"(SELECT max(fecha_objetivo) FROM v_ranking_activo WHERE {donde} AND fecha_objetivo < :f)"), args).scalar()
+94	    top = db.execute(text(f"SELECT id_colonia, colonia, score_riesgo::float AS score_riesgo, nivel_prioridad, posicion_ranking, en_top_k FROM v_ranking_activo "
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: app/routers/riesgo.py:94:28
+93	                               f"(SELECT max(fecha_objetivo) FROM v_ranking_activo WHERE {donde} AND fecha_objetivo < :f)"), args).scalar()
+94	    top = db.execute(text(f"SELECT id_colonia, colonia, score_riesgo::float AS score_riesgo, nivel_prioridad, posicion_ranking, en_top_k FROM v_ranking_activo "
+95	                          f"WHERE {donde} AND fecha_objetivo = :f ORDER BY posicion_ranking LIMIT 5"), args).mappings().all()
+96	    return ResumenSalida(granularidad=granularidad, pasos=pasos, fecha_objetivo=fecha, modelo=modelo["modelo"], version=modelo["version"], total=total,
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: app/routers/riesgo.py:168:30
+167	    clave = {"dia": "fecha_hecho", "semana": "date_trunc('week', fecha_hecho)::date", "mes": "date_trunc('month', fecha_hecho)::date"}[granularidad]
+168	    filas = db.execute(text(f"SELECT {clave} AS periodo, count(*) AS conteo FROM v_accidentes_activos WHERE fecha_hecho BETWEEN :d AND :h "
+169	                            "AND (CAST(:c AS int) IS NULL OR id_colonia = :c) AND (CAST(:t AS int) IS NULL OR id_tipo_robo = :t) GROUP BY 1"),
+170	                       {"d": desde, "h": hasta, "c": id_colonia, "t": id_tipo}).all()
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: app/routers/riesgo.py:199:37
+198	                               "WHERE t.activo GROUP BY t.id_tipo_robo, t.clave, t.nombre ORDER BY conteo DESC, t.nombre"), p).all()
+199	    por_dia = dict(db.execute(text(f"SELECT extract(isodow FROM fecha_hecho)::int, count(*) FROM v_accidentes_activos WHERE {filtro} GROUP BY 1"), p).all())
+200	    top = []
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'su-contraseña'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: app/schemas.py:404:96
+403	class LoginEntrada(Entrada):
+404	    model_config = ConfigDict(json_schema_extra={"examples": [{"correo": "analista@ejemplo.mx", "password": "su-contraseña"}]})
+405	    correo: str = Field(min_length=3, max_length=254)
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'contraseña-actual'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: app/schemas.py:410:63
+409	class CambiarPasswordEntrada(Entrada):
+410	    model_config = ConfigDict(json_schema_extra={"examples": [{"password_actual": "contraseña-actual", "password_nueva": "contraseña-nueva-123"}]})
+411	    password_actual: str = Field(min_length=1, max_length=128)
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'contraseña-nueva-123'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: app/schemas.py:410:104
+409	class CambiarPasswordEntrada(Entrada):
+410	    model_config = ConfigDict(json_schema_extra={"examples": [{"password_actual": "contraseña-actual", "password_nueva": "contraseña-nueva-123"}]})
+411	    password_actual: str = Field(min_length=1, max_length=128)
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: app/schemas.py:424:63
+423	class TokenSalida(BaseModel):
+424	    model_config = ConfigDict(json_schema_extra={"examples": [{"access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", "token_type": "bearer", "expires_in": 1800, "usuario": {"id_usuario": 2, "correo": "analista@ejemplo.mx", "nombre_completo": "Analista de Ejemplo", "rol": "ANALISTA"}}]})
+425	    access_token: str
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'bearer'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: app/schemas.py:424:122
+423	class TokenSalida(BaseModel):
+424	    model_config = ConfigDict(json_schema_extra={"examples": [{"access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", "token_type": "bearer", "expires_in": 1800, "usuario": {"id_usuario": 2, "correo": "analista@ejemplo.mx", "nombre_completo": "Analista de Ejemplo", "rol": "ANALISTA"}}]})
+425	    access_token: str
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/conftest.py:24:4
+23	    pw = os.environ.get("SEED_PASSWORD", "")
+24	    assert pw, "exporta SEED_PASSWORD (la del seed de la base de prueba)"
+25	    salida = {}
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/conftest.py:28:8
+27	        r = cliente.post("/v1/auth/login", json={"correo": f"{correo}@ejemplo.mx", "password": pw})
+28	        assert r.status_code == 200, r.text
+29	        salida[rol] = {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/conftest.py:46:4
+45	        "fecha_hecho": "2026-01-15", "forma_accion": "SIN_VIOLENCIA", **catalogos})
+46	    assert r.status_code == 201, r.text
+47	    return r.json()
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:8:4
+7	def test_sin_token_401(cliente):
+8	    assert cliente.get("/v1/accidentes").status_code == 401
+9	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:12:4
+11	def test_mando_consulta_pero_no_crea(cliente, tokens, catalogos):
+12	    assert cliente.get("/v1/accidentes", headers=tokens["MANDO"]).status_code == 200
+13	    r = cliente.post("/v1/accidentes", headers=tokens["MANDO"], json={
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:15:4
+14	        "fecha_hecho": "2026-01-15", "forma_accion": "SIN_VIOLENCIA", **catalogos})
+15	    assert r.status_code == 403
+16	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:21:4
+20	        "fecha_hecho": "2099-01-01", "forma_accion": "SIN_VIOLENCIA", **catalogos})
+21	    assert r.status_code == 422
+22	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:25:4
+24	def test_salida_sin_calle_ni_datos_personales(robo):
+25	    assert not {"calle", "domicilio", "nombre", "telefono"} & robo.keys()
+26	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:30:4
+29	    url = f"/v1/accidentes/{robo['id_robo']}"
+30	    assert cliente.delete(url, headers=tokens["ANALISTA"], params={"motivo": "duplicado"}).status_code == 403
+31	    assert cliente.delete(url, headers=tokens["ADMIN_DATOS"]).status_code == 422  # sin motivo
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:31:4
+30	    assert cliente.delete(url, headers=tokens["ANALISTA"], params={"motivo": "duplicado"}).status_code == 403
+31	    assert cliente.delete(url, headers=tokens["ADMIN_DATOS"]).status_code == 422  # sin motivo
+32	    assert cliente.delete(url, headers=tokens["ADMIN_DATOS"], params={"motivo": "ab"}).status_code == 422  # motivo corto
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:32:4
+31	    assert cliente.delete(url, headers=tokens["ADMIN_DATOS"]).status_code == 422  # sin motivo
+32	    assert cliente.delete(url, headers=tokens["ADMIN_DATOS"], params={"motivo": "ab"}).status_code == 422  # motivo corto
+33	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:37:4
+36	    url = f"/v1/accidentes/{robo['id_robo']}"
+37	    assert cliente.delete(url, headers=tokens["ADMIN_DATOS"], params={"motivo": "registro duplicado"}).status_code == 204
+38	    assert cliente.get(url, headers=tokens["ANALISTA"]).status_code == 404  # sale del listado
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:38:4
+37	    assert cliente.delete(url, headers=tokens["ADMIN_DATOS"], params={"motivo": "registro duplicado"}).status_code == 204
+38	    assert cliente.get(url, headers=tokens["ANALISTA"]).status_code == 404  # sale del listado
+39	    assert cliente.delete(url, headers=tokens["ADMIN_DATOS"], params={"motivo": "registro duplicado"}).status_code == 409
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:39:4
+38	    assert cliente.get(url, headers=tokens["ANALISTA"]).status_code == 404  # sale del listado
+39	    assert cliente.delete(url, headers=tokens["ADMIN_DATOS"], params={"motivo": "registro duplicado"}).status_code == 409
+40	    r = cliente.post(f"{url}/restaurar", headers=tokens["ADMIN_DATOS"])
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:41:4
+40	    r = cliente.post(f"{url}/restaurar", headers=tokens["ADMIN_DATOS"])
+41	    assert r.status_code == 200 and r.json()["eliminado"] is False
+42	    acciones = [h["accion"] for h in cliente.get(f"{url}/historial", headers=tokens["ANALISTA"]).json()]
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:43:4
+42	    acciones = [h["accion"] for h in cliente.get(f"{url}/historial", headers=tokens["ANALISTA"]).json()]
+43	    assert {"CREAR", "ELIMINAR", "RESTAURAR"} <= set(acciones)
+44	    assert cliente.get(f"{url}/historial", headers=tokens["MANDO"]).status_code == 403
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:44:4
+43	    assert {"CREAR", "ELIMINAR", "RESTAURAR"} <= set(acciones)
+44	    assert cliente.get(f"{url}/historial", headers=tokens["MANDO"]).status_code == 403
+45	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:49:4
+48	    url = f"/v1/accidentes/{robo['id_robo']}"
+49	    assert cliente.patch(url, headers=tokens["ANALISTA"], json={"forma_accion": "CON_VIOLENCIA"}).status_code == 200
+50	    mod = [h for h in cliente.get(f"{url}/historial", headers=tokens["ANALISTA"]).json() if h["accion"] == "MODIFICAR"][0]
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:51:4
+50	    mod = [h for h in cliente.get(f"{url}/historial", headers=tokens["ANALISTA"]).json() if h["accion"] == "MODIFICAR"][0]
+51	    assert mod["valores_anteriores"]["forma_accion"] == "SIN_VIOLENCIA"
+52	    assert mod["valores_nuevos"]["forma_accion"] == "CON_VIOLENCIA"
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:52:4
+51	    assert mod["valores_anteriores"]["forma_accion"] == "SIN_VIOLENCIA"
+52	    assert mod["valores_nuevos"]["forma_accion"] == "CON_VIOLENCIA"
+53	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:61:4
+60	    r = cliente.post("/v1/accidentes/importar-csv?nombre_archivo=sc010.csv", headers=h, content=cuerpo)
+61	    assert r.status_code in (200, 201), r.text
+62	    d = r.json()
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:63:4
+62	    d = r.json()
+63	    assert (d["leidas"], d["insertadas"], d["rechazadas"]) == (3, 1, 2)
+64	    assert "calle" in d["columnas_ignoradas"] and "Secreta" not in r.text
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:64:4
+63	    assert (d["leidas"], d["insertadas"], d["rechazadas"]) == (3, 1, 2)
+64	    assert "calle" in d["columnas_ignoradas"] and "Secreta" not in r.text
+65	    assert cliente.post("/v1/accidentes/importar-csv?nombre_archivo=sc010.csv", headers=h, content=cuerpo).status_code == 409
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:65:4
+64	    assert "calle" in d["columnas_ignoradas"] and "Secreta" not in r.text
+65	    assert cliente.post("/v1/accidentes/importar-csv?nombre_archivo=sc010.csv", headers=h, content=cuerpo).status_code == 409
+66	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_accidentes.py:70:4
+69	def test_mando_no_ve_lotes_ni_modelos_de_gestion(cliente, tokens, ruta):
+70	    assert cliente.get(ruta, headers=tokens["MANDO"]).status_code == 403
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:8:4
+7	def test_sin_token_401(cliente: TestClient) -> None:
+8	    assert cliente.get(URL).status_code == 401
+9	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:13:4
+12	    r = cliente.get(URL, headers=tokens["MANDO"])  # MANDO también consulta
+13	    assert r.status_code == 200, r.text
+14	    j = r.json()
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:15:4
+14	    j = r.json()
+15	    assert j["dias"] == 30 and j["id_colonia"] is None
+16	    assert [d["dia"] for d in j["por_dia_semana"]] == [1, 2, 3, 4, 5, 6, 7]
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:16:4
+15	    assert j["dias"] == 30 and j["id_colonia"] is None
+16	    assert [d["dia"] for d in j["por_dia_semana"]] == [1, 2, 3, 4, 5, 6, 7]
+17	    assert sum(d["conteo"] for d in j["por_dia_semana"]) == j["total"] == sum(t["conteo"] for t in j["por_tipo"])
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:17:4
+16	    assert [d["dia"] for d in j["por_dia_semana"]] == [1, 2, 3, 4, 5, 6, 7]
+17	    assert sum(d["conteo"] for d in j["por_dia_semana"]) == j["total"] == sum(t["conteo"] for t in j["por_tipo"])
+18	    assert len(j["top_colonias"]) <= 5
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:18:4
+17	    assert sum(d["conteo"] for d in j["por_dia_semana"]) == j["total"] == sum(t["conteo"] for t in j["por_tipo"])
+18	    assert len(j["top_colonias"]) <= 5
+19	    assert [c["conteo"] for c in j["top_colonias"]] == sorted((c["conteo"] for c in j["top_colonias"]), reverse=True)
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:19:4
+18	    assert len(j["top_colonias"]) <= 5
+19	    assert [c["conteo"] for c in j["top_colonias"]] == sorted((c["conteo"] for c in j["top_colonias"]), reverse=True)
+20	    assert j["anterior"] is None and j["posicion"] is None
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:20:4
+19	    assert [c["conteo"] for c in j["top_colonias"]] == sorted((c["conteo"] for c in j["top_colonias"]), reverse=True)
+20	    assert j["anterior"] is None and j["posicion"] is None
+21	    assert "calle" not in r.text
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:21:4
+20	    assert j["anterior"] is None and j["posicion"] is None
+21	    assert "calle" not in r.text
+22	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:26:4
+25	    r = cliente.get(URL, params={"id_colonia": catalogos["id_colonia"], "dias": 365}, headers=tokens["MANDO"])
+26	    assert r.status_code == 200, r.text
+27	    j = r.json()
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:28:4
+27	    j = r.json()
+28	    assert j["top_colonias"] == []
+29	    assert j["anterior"] is not None and 1 <= j["posicion"] <= j["total_colonias"]
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:29:4
+28	    assert j["top_colonias"] == []
+29	    assert j["anterior"] is not None and 1 <= j["posicion"] <= j["total_colonias"]
+30	    assert sum(d["conteo"] for d in j["por_dia_semana"]) == j["total"]
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:30:4
+29	    assert j["anterior"] is not None and 1 <= j["posicion"] <= j["total_colonias"]
+30	    assert sum(d["conteo"] for d in j["por_dia_semana"]) == j["total"]
+31	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:34:4
+33	def test_errores(cliente: TestClient, tokens: dict) -> None:
+34	    assert cliente.get(URL, params={"dias": 0}, headers=tokens["MANDO"]).status_code == 422
+35	    assert cliente.get(URL, params={"dias": 366}, headers=tokens["MANDO"]).status_code == 422
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:35:4
+34	    assert cliente.get(URL, params={"dias": 0}, headers=tokens["MANDO"]).status_code == 422
+35	    assert cliente.get(URL, params={"dias": 366}, headers=tokens["MANDO"]).status_code == 422
+36	    assert cliente.get(URL, params={"id_colonia": 999999}, headers=tokens["MANDO"]).status_code == 404
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:36:4
+35	    assert cliente.get(URL, params={"dias": 366}, headers=tokens["MANDO"]).status_code == 422
+36	    assert cliente.get(URL, params={"id_colonia": 999999}, headers=tokens["MANDO"]).status_code == 404
+37	
+
+--------------------------------------------------
+>> Issue: [B101:assert_used] Use of assert detected. The enclosed code will be removed when compiling to optimised byte code.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b101_assert_used.html
+   Location: app/tests/test_resumen_incidencia.py:41:4
+40	    j = cliente.get(URL, params={"hasta": "2026-02-28", "dias": 28}, headers=tokens["MANDO"]).json()
+41	    assert (j["desde"], j["hasta"]) == ("2026-02-01", "2026-02-28")
+
+--------------------------------------------------
+
+Code scanned:
+	Total lines of code: 2123
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 47
+		Medium: 9
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 8
+		Medium: 6
+		High: 42
+Files skipped (0):
+to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 47
+		Medium: 9
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 8
+		Medium: 6
+		High: 42
+Files skipped (0):
+---PIPAUDIT---
+Found 38 known vulnerabilities in 3 packages
+Name      Version ID                  Fix Versions
+--------- ------- ------------------- ------------
+pyjwt     2.10.1  PYSEC-2026-120      2.12.0
+pyjwt     2.10.1  PYSEC-2026-120      2.12.0
+pyjwt     2.10.1  PYSEC-2025-183
+pyjwt     2.10.1  PYSEC-2026-179      2.13.0
+pyjwt     2.10.1  PYSEC-2026-175      2.13.0
+pyjwt     2.10.1  PYSEC-2026-177      2.13.0
+pyjwt     2.10.1  PYSEC-2026-178      2.13.0
+pyjwt     2.10.1  PYSEC-2026-176      2.12.1
+pyjwt     2.10.1  PYSEC-2026-177      2.13.0
+pyjwt     2.10.1  PYSEC-2026-179      2.13.0
+pyjwt     2.10.1  PYSEC-2026-176      2.13.0
+pyjwt     2.10.1  PYSEC-2026-178      2.13.0
+pyjwt     2.10.1  PYSEC-2026-4145     2.14.0
+pyjwt     2.10.1  PYSEC-2026-4149     2.14.0
+pyjwt     2.10.1  PYSEC-2026-4152     2.14.0
+pyjwt     2.10.1  PYSEC-2026-4144     2.14.0
+pyjwt     2.10.1  PYSEC-2026-4148     2.14.0
+pyjwt     2.10.1  PYSEC-2026-4140     2.14.0
+pyjwt     2.10.1  PYSEC-2026-4141     2.15.0
+pyjwt     2.10.1  PYSEC-2026-4147     2.14.0
+pyjwt     2.10.1  PYSEC-2026-4183     2.15.0
+pyjwt     2.10.1  GHSA-pxh4-856f-4h89 2.14.0
+pytest    8.3.4   PYSEC-2026-1845     9.0.3
+pytest    8.3.4   PYSEC-2026-1845     9.0.3
+starlette 0.41.3  PYSEC-2026-1941     0.47.2
+starlette 0.41.3  PYSEC-2026-1942     0.49.1
+starlette 0.41.3  PYSEC-2026-161      1.0.1
+starlette 0.41.3  PYSEC-2026-161      1.0.1
+starlette 0.41.3  PYSEC-2026-2281     1.1.0
+starlette 0.41.3  PYSEC-2026-2280     1.1.0
+starlette 0.41.3  PYSEC-2026-249      1.3.1
+starlette 0.41.3  PYSEC-2026-248      1.3.0
+starlette 0.41.3  PYSEC-2026-249      1.3.1
+starlette 0.41.3  PYSEC-2026-248      1.3.0
+starlette 0.41.3  PYSEC-2026-1942     0.49.1
+starlette 0.41.3  PYSEC-2026-1941     0.47.2
+starlette 0.41.3  PYSEC-2026-2281     1.1.0
+starlette 0.41.3  PYSEC-2026-2280     1.1.0

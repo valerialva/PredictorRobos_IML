@@ -1,0 +1,149 @@
+               
+               
+┌─────────────┐
+│ Scan Status │
+└─────────────┘
+  Scanning 227 files tracked by git with 151 Code rules:
+  Scanning 96 files with 151 python rules.
+                    
+                    
+┌──────────────────┐
+│ 18 Code Findings │
+└──────────────────┘
+                                                                         
+    /src/192118-8_Estrada_Alvarez_2p/04_Codigo/api/app/routers/modelos.py
+   ❯❯❱ python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
+          ❰❰ Blocking ❱❱
+          sqlalchemy.text passes the constructed SQL statement to the database mostly unchanged. This means  
+          that the usual SQL injection protections are not applied and this function is vulnerable to SQL    
+          injection if user input can reach here. Use normal SQLAlchemy operators (such as `or_()`, `and_()`,
+          etc.) to construct SQL.                                                                            
+          Details: https://sg.run/yP1O                                                                       
+                                                                                                             
+           59┆ text(f"SELECT {CAMPOS} FROM version_modelo WHERE id_version_modelo = ANY(:ids)"), {"ids":
+               ids}).mappings()}                                                                        
+            ⋮┆----------------------------------------
+           93┆ versiones = [dict(v) for v in db.execute(text(f"SELECT {CAMPOS} FROM version_modelo WHERE
+               id_version_modelo = ANY(:ids) FOR UPDATE"), {"ids": ids}).mappings()]                    
+            ⋮┆----------------------------------------
+          102┆ previas = [dict(v) for v in db.execute(text(f"SELECT {CAMPOS} FROM version_modelo WHERE
+               es_activa AND granularidad = ANY(:g) FOR UPDATE"),                                     
+                                                                        
+    /src/192118-8_Estrada_Alvarez_2p/04_Codigo/api/app/routers/riesgo.py
+   ❯❯❱ python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
+          ❰❰ Blocking ❱❱
+          sqlalchemy.text passes the constructed SQL statement to the database mostly unchanged. This means  
+          that the usual SQL injection protections are not applied and this function is vulnerable to SQL    
+          injection if user input can reach here. Use normal SQLAlchemy operators (such as `or_()`, `and_()`,
+          etc.) to construct SQL.                                                                            
+          Details: https://sg.run/yP1O                                                                       
+                                                                                                             
+           88┆ niveles = db.execute(text(f"SELECT nivel_prioridad, count(*) AS n, sum(score_riesgo)::float
+               AS suma FROM v_ranking_activo WHERE {donde} AND fecha_objetivo = :f GROUP BY 1"),          
+            ⋮┆----------------------------------------
+           92┆ anterior = db.execute(text(f"SELECT avg(score_riesgo)::float FROM v_ranking_activo WHERE
+               {donde} AND fecha_objetivo = "                                                          
+           93┆                            f"(SELECT max(fecha_objetivo) FROM v_ranking_activo WHERE
+               {donde} AND fecha_objetivo < :f)"), args).scalar()                                  
+            ⋮┆----------------------------------------
+           94┆ top = db.execute(text(f"SELECT id_colonia, colonia, score_riesgo::float AS score_riesgo,
+               nivel_prioridad, posicion_ranking, en_top_k FROM v_ranking_activo "                     
+           95┆                       f"WHERE {donde} AND fecha_objetivo = :f ORDER BY posicion_ranking
+               LIMIT 5"), args).mappings().all()                                                      
+            ⋮┆----------------------------------------
+          168┆ filas = db.execute(text(f"SELECT {clave} AS periodo, count(*) AS conteo FROM
+               v_accidentes_activos WHERE fecha_hecho BETWEEN :d AND :h "                  
+          169┆                         "AND (CAST(:c AS int) IS NULL OR id_colonia = :c) AND (CAST(:t AS
+               int) IS NULL OR id_tipo_robo = :t) GROUP BY 1"),                                         
+            ⋮┆----------------------------------------
+          199┆ por_dia = dict(db.execute(text(f"SELECT extract(isodow FROM fecha_hecho)::int, count(*)
+               FROM v_accidentes_activos WHERE {filtro} GROUP BY 1"), p).all())                       
+                                                                            
+    /src/192118-8_Estrada_Alvarez_2p/04_Codigo/pipeline/pipeline/predecir.py
+   ❯❯❱ python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
+          ❰❰ Blocking ❱❱
+          sqlalchemy.text passes the constructed SQL statement to the database mostly unchanged. This means  
+          that the usual SQL injection protections are not applied and this function is vulnerable to SQL    
+          injection if user input can reach here. Use normal SQLAlchemy operators (such as `or_()`, `and_()`,
+          etc.) to construct SQL.                                                                            
+          Details: https://sg.run/yP1O                                                                       
+                                                                                                             
+          154┆ id_nuevo = conexion.execute(text(f"INSERT INTO version_modelo ({', '.join(fila)}) VALUES
+               ({marcadores}) RETURNING id_version_modelo"), valores).scalar_one()                     
+                                   
+    /src/api/app/routers/modelos.py
+   ❯❯❱ python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
+          ❰❰ Blocking ❱❱
+          sqlalchemy.text passes the constructed SQL statement to the database mostly unchanged. This means  
+          that the usual SQL injection protections are not applied and this function is vulnerable to SQL    
+          injection if user input can reach here. Use normal SQLAlchemy operators (such as `or_()`, `and_()`,
+          etc.) to construct SQL.                                                                            
+          Details: https://sg.run/yP1O                                                                       
+                                                                                                             
+           59┆ text(f"SELECT {CAMPOS} FROM version_modelo WHERE id_version_modelo = ANY(:ids)"), {"ids":
+               ids}).mappings()}                                                                        
+            ⋮┆----------------------------------------
+           93┆ versiones = [dict(v) for v in db.execute(text(f"SELECT {CAMPOS} FROM version_modelo WHERE
+               id_version_modelo = ANY(:ids) FOR UPDATE"), {"ids": ids}).mappings()]                    
+            ⋮┆----------------------------------------
+          102┆ previas = [dict(v) for v in db.execute(text(f"SELECT {CAMPOS} FROM version_modelo WHERE
+               es_activa AND granularidad = ANY(:g) FOR UPDATE"),                                     
+                                  
+    /src/api/app/routers/riesgo.py
+   ❯❯❱ python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
+          ❰❰ Blocking ❱❱
+          sqlalchemy.text passes the constructed SQL statement to the database mostly unchanged. This means  
+          that the usual SQL injection protections are not applied and this function is vulnerable to SQL    
+          injection if user input can reach here. Use normal SQLAlchemy operators (such as `or_()`, `and_()`,
+          etc.) to construct SQL.                                                                            
+          Details: https://sg.run/yP1O                                                                       
+                                                                                                             
+           88┆ niveles = db.execute(text(f"SELECT nivel_prioridad, count(*) AS n, sum(score_riesgo)::float
+               AS suma FROM v_ranking_activo WHERE {donde} AND fecha_objetivo = :f GROUP BY 1"),          
+            ⋮┆----------------------------------------
+           92┆ anterior = db.execute(text(f"SELECT avg(score_riesgo)::float FROM v_ranking_activo WHERE
+               {donde} AND fecha_objetivo = "                                                          
+           93┆                            f"(SELECT max(fecha_objetivo) FROM v_ranking_activo WHERE
+               {donde} AND fecha_objetivo < :f)"), args).scalar()                                  
+            ⋮┆----------------------------------------
+           94┆ top = db.execute(text(f"SELECT id_colonia, colonia, score_riesgo::float AS score_riesgo,
+               nivel_prioridad, posicion_ranking, en_top_k FROM v_ranking_activo "                     
+           95┆                       f"WHERE {donde} AND fecha_objetivo = :f ORDER BY posicion_ranking
+               LIMIT 5"), args).mappings().all()                                                      
+            ⋮┆----------------------------------------
+          168┆ filas = db.execute(text(f"SELECT {clave} AS periodo, count(*) AS conteo FROM
+               v_accidentes_activos WHERE fecha_hecho BETWEEN :d AND :h "                  
+          169┆                         "AND (CAST(:c AS int) IS NULL OR id_colonia = :c) AND (CAST(:t AS
+               int) IS NULL OR id_tipo_robo = :t) GROUP BY 1"),                                         
+            ⋮┆----------------------------------------
+          199┆ por_dia = dict(db.execute(text(f"SELECT extract(isodow FROM fecha_hecho)::int, count(*)
+               FROM v_accidentes_activos WHERE {filtro} GROUP BY 1"), p).all())                       
+                                      
+    /src/pipeline/pipeline/predecir.py
+   ❯❯❱ python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
+          ❰❰ Blocking ❱❱
+          sqlalchemy.text passes the constructed SQL statement to the database mostly unchanged. This means  
+          that the usual SQL injection protections are not applied and this function is vulnerable to SQL    
+          injection if user input can reach here. Use normal SQLAlchemy operators (such as `or_()`, `and_()`,
+          etc.) to construct SQL.                                                                            
+          Details: https://sg.run/yP1O                                                                       
+                                                                                                             
+          154┆ id_nuevo = conexion.execute(text(f"INSERT INTO version_modelo ({', '.join(fila)}) VALUES
+               ({marcadores}) RETURNING id_version_modelo"), valores).scalar_one()                     
+
+                
+                
+┌──────────────┐
+│ Scan Summary │
+└──────────────┘
+✅ Scan completed successfully.
+ • Findings: 18 (18 blocking)
+ • Rules run: 151
+ • Targets scanned: 96
+ • Parsed lines: ~100.0%
+ • Scan skipped: 
+   ◦ Files larger than  files 1.0 MB: 3
+   ◦ Files matching .semgrepignore patterns: 60
+ • Scan was limited to files tracked by git
+ • For a detailed list of skipped files and lines, run semgrep with the --verbose flag
+Ran 151 rules on 96 files: 18 findings.

@@ -1,6 +1,6 @@
 import os
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
@@ -38,13 +38,27 @@ TAGS = [
     {"name": "Sistema", "description": "Estado del servicio."},
 ]
 
+# SC-013: Swagger (/docs, /redoc) y /openapi.json solo con ENTORNO=desarrollo; sin la variable (producción) no existen.
+DOCS_ACTIVOS = os.environ.get("ENTORNO", "produccion") == "desarrollo"
+
 app = FastAPI(
     title="Riesgo Robos en León",
     description=DESCRIPCION,
     version="1.0.0",
     openapi_tags=TAGS,
+    docs_url="/docs" if DOCS_ACTIVOS else None,
+    redoc_url="/redoc" if DOCS_ACTIVOS else None,
+    openapi_url="/openapi.json" if DOCS_ACTIVOS else None,
 )
 registrar_manejadores(app)
+
+
+@app.middleware("http")
+async def cabeceras_seguridad(request: Request, call_next):  # type: ignore[no-untyped-def]
+    respuesta = await call_next(request)
+    respuesta.headers["X-Content-Type-Options"] = "nosniff"
+    respuesta.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    return respuesta
 
 # CORS: orígenes explícitos (nunca "*" con credenciales). CORS_ORIGINS = lista separada por comas.
 ORIGENES = [o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:8080,http://localhost:8000").split(",") if o.strip()]

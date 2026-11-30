@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}
       POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"  # solo el anfitrión (MCP, psql); nunca la red local (SC-016)
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,14 +18,18 @@ services:
   api:
     build: ./api
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      # SC-016: la aplicación usa rol_aplicacion (sin DDL); solo alembic usa el dueño de la base.
+      DATABASE_URL: postgresql+psycopg://rol_aplicacion:${APP_DB_PASSWORD:?define APP_DB_PASSWORD en .env (8-64 caracteres; p. ej. openssl rand -hex 16)}@db:5432/${POSTGRES_DB}
+      MIGRATIONS_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}  # la migración 0011 crea el rol con esta clave
+      ENTORNO: desarrollo  # Swagger y /openapi.json solo aquí (SC-013); Azure lo pone en produccion
       WATCHFILES_FORCE_POLLING: "true"
       CLAUDE_LECTOR_PASSWORD: ${CLAUDE_LECTOR_PASSWORD:-claude_lector_dev}  # rol de solo lectura (migración 0002)
       JWT_SECRET: ${JWT_SECRET:?define JWT_SECRET en .env (mínimo 32 caracteres; p. ej. openssl rand -hex 32)}
       PIPELINE_ML_PASSWORD: ${PIPELINE_ML_PASSWORD:?define PIPELINE_ML_PASSWORD en .env (8-64 caracteres; p. ej. openssl rand -hex 16)}  # rol pipeline_ml (migración 0004)
       SEED_PASSWORD: ${SEED_PASSWORD:-}  # solo la usa `python -m app.seed`, que no corre sin ella (R13)
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"  # solo el anfitrión: el límite de login se apoya en que nginx es la única entrada (SC-016)
     # Un solo comando: migra, crea usuarios de ejemplo y carga los datos reales ya procesados (db/datos_demo; solo si la base está vacía).
     command: sh -c "alembic upgrade head && python -m app.seed --usuarios && python -m app.cargar_demo && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     volumes:
@@ -46,17 +50,23 @@ services:
   # API de prueba (SC-005): misma imagen y código que `api`, contra la base riesgo_robos_test. No arranca con `docker compose up`.
   # La crea y la usa scripts/prueba_riesgo.sh.
   api_test:
-    build: ./api
+    build:
+      context: ./api
+      args:
+        DEV: "1"  # pytest y httpx solo en esta imagen
     profiles: ["test"]
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/riesgo_robos_test
+      DATABASE_URL: postgresql+psycopg://rol_aplicacion:${APP_DB_PASSWORD:?define APP_DB_PASSWORD en .env}@db:5432/riesgo_robos_test
+      MIGRATIONS_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/riesgo_robos_test
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      ENTORNO: desarrollo
       WATCHFILES_FORCE_POLLING: "true"
       CLAUDE_LECTOR_PASSWORD: ${CLAUDE_LECTOR_PASSWORD:-claude_lector_dev}
       JWT_SECRET: ${JWT_SECRET:?define JWT_SECRET en .env}
       PIPELINE_ML_PASSWORD: ${PIPELINE_ML_PASSWORD:?define PIPELINE_ML_PASSWORD en .env}
       SEED_PASSWORD: ${SEED_PASSWORD:-}
     ports:
-      - "8001:8000"
+      - "127.0.0.1:8001:8000"
     command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     volumes:
       - ./api/app:/app/app
@@ -70,7 +80,7 @@ services:
     image: nginx:alpine
     profiles: ["test"]
     ports:
-      - "8081:80"
+      - "127.0.0.1:8081:80"
     volumes:
       - ./web:/usr/share/nginx/html:ro
       - ./web/nginx.test.conf:/etc/nginx/conf.d/default.conf:ro
@@ -97,7 +107,7 @@ services:
   web:
     build: ./web
     ports:
-      - "8080:80"
+      - "8080:8080"
     volumes:
       - ./web:/usr/share/nginx/html:ro
     depends_on:

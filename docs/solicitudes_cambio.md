@@ -303,3 +303,79 @@ Ningún candidato cumplía D21 (promedio de Recall@K y 8 de 12 meses en validaci
 ### Pendiente
 - Activar las versiones de día (acción de `ADMIN_DATOS` vía `POST /v1/modelos/activar`).
 - Semana y septiembre en la base real.
+
+
+## SC-015 · Seguridad: dependencias actualizadas y contenedores sin root
+
+- **Fecha de registro:** 2026-11-24 · **Estado:** Implementada y verificada en local; sin publicar en Azure. **Hallazgos que atiende:** H01, H02, H04 (parcial), H06, H10 de `docs/seguridad.md`.
+
+### Descripción
+La línea base (pip-audit, Trivy) encontró 38 avisos en `pyjwt`, `starlette` y `pytest`, uno de ellos crítico (evasión de autenticación en PyJWT, que firma el token del login). Además `api`, `web` y `pipeline` corrían como root y la imagen de la API incluía `pytest` y `httpx`.
+
+### Impacto por capa
+- **API:** `fastapi` 0.115.6 → 0.165.0 (trae `starlette` 1.10.0) y `PyJWT` 2.10.1 → 2.15.1. `requirements-dev.txt` nuevo con `pytest` 9.2.0 y `httpx`; `requirements.txt` solo lleva lo de producción.
+- **Despliegue:** `api/Dockerfile` con `USER` sin root (uid 10001), build arg `DEV` (solo `api_test` instala pytest y httpx), `PYTHONDONTWRITEBYTECODE` y caché de pytest apagada. `pipeline/Dockerfile` sin root y `pytest` 9.2.0. `web/Dockerfile` pasa a `nginxinc/nginx-unprivileged:1.31-alpine` (versión fijada) con `USER 101`; **nginx ahora escucha en 8080 dentro del contenedor**: `docker-compose.yml` publica `8080:8080` y `docker-compose.azure.yml` publica `80:8080`.
+- **BD y front:** sin cambios.
+- **Pruebas:** sin cambios de código; la suite completa se repitió.
+
+### Verificación (2026-11-24)
+- `scripts/ci.sh`: **CI: TODO OK** (curl por rol, riesgo con base de prueba, front, `pytest` de la API 19 pasadas y del pipeline 349).
+- `docker compose exec api id` → `uid=10001(app)`; `docker compose exec web id` → `uid=101(nginx)`; la API ya no trae `pytest` ni `httpx`.
+- pip-audit (`api/requirements.txt`): 38 → **0**. Trivy: `api/requirements.txt` 17 → **0**, `pipeline/requirements.txt` 1 → **0**; Dockerfile: DS-0002 (alto) resuelto. Queda DS-0026 (`HEALTHCHECK`, bajo): falso positivo, `api` lo declara en `docker-compose.yml`. Evidencia en `docs/evidencias/despues/`.
+
+### Límites y pendientes
+- Sin `--reload` en producción: ya era así (`docker-compose.azure.yml` y el `CMD` de la imagen); solo el compose de desarrollo lo usa.
+- `pipeline` escribe en `artefactos/` y `docs/ml/` (volúmenes). En Docker Desktop (Mac) funciona; en un host Linux cuyo dueño no sea el uid 10001 habría que añadir `user:` en compose.
+- Falta desplegar en Azure con el puerto 80→8080 y volver a escanear allí.
+
+
+## SC-014 · Seguridad: cabeceras, CSP, versión oculta y límite de peticiones en nginx
+
+- **Fecha de registro:** 2026-11-24 · **Estado:** Implementada y verificada en local; sin publicar en Azure. **Hallazgos que atiende:** H03, H04, H05 (y H22, H23 nuevos) de `docs/seguridad.md`.
+
+### Descripción
+ZAP baseline encontró 11 advertencias en el front: sin CSP, `X-Frame-Options`, `X-Content-Type-Options` ni `Permissions-Policy`, versión de nginx visible, y nginx sin límite de peticiones (solo el login tenía límite, dentro de la API).
+
+### Impacto por capa
+- **Despliegue (`web/nginx.conf`, `web/cabeceras_seguridad.conf`, `web/Dockerfile`):** `server_tokens off`; cabeceras CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP, CORP y HSTS en todas las respuestas (cada `location` incluye el archivo, porque `add_header` no se hereda). `limit_req`: 20 peticiones/s por IP (ráfaga 60) en `/api/` y 60/min (ráfaga 30) en `/api/v1/auth/login`, más holgado que el límite de la API (5 fallos/min, R12), que sigue dando su mensaje y su registro en `bitacora_auditoria`. El 429 de nginx responde `{"detail": "…"}` en español, como la API. El archivo de cabeceras no se sirve (404).
+- **Front:** el bloque `<script id="tailwind-config">` de las tres páginas pasó a `js/tailwind-config.js` (login y accidentes) y `js/tailwind-config-dashboard.js` (inicio), porque la CSP no permite scripts en línea. Sin cambios de comportamiento.
+- **API, BD:** sin cambios. **Pruebas:** sin cambios de código.
+
+### Verificación (2026-11-24)
+- `scripts/ci.sh`: **CI: TODO OK** (`pytest` API 19 y pipeline 349; curl por rol, riesgo y front). Una primera corrida falló en R12 porque el límite de nginx (20/min) cortaba antes que el de la API y devolvía HTML; se subió a 60/min y se añadió el 429 en JSON.
+- `curl -I`: cabeceras presentes, `Server: nginx` sin versión. 100 peticiones seguidas al login: 31 pasan y el resto da 429 con JSON. Evidencia: `docs/evidencias/despues/cabeceras-y-limite-sc014.txt`.
+- ZAP baseline local: 11 advertencias → 5, 0 fallos (`zap-base-despues.html/.txt`). La página de login se renderiza sin errores de CSP en la consola.
+
+### Límites y pendientes
+- `style-src 'unsafe-inline'` queda como riesgo aceptado (Tailwind y Leaflet usan estilos en línea).
+- Sin COEP: `require-corp` bloquearía las teselas de OpenStreetMap.
+- HSTS no surte efecto mientras la VM de Azure sirva HTTP; requiere TLS.
+- **No comprobado en navegador con sesión:** el dashboard (Leaflet) y accidentes con la CSP. Revisar F12 tras iniciar sesión.
+
+
+## SC-016 · Seguridad: rol de BD con menos privilegio, puertos solo en el anfitrión y variable nueva
+
+- **Fecha de registro:** 2026-11-24 · **Estado:** Implementada y verificada en el stack aislado de `ci.sh`; **pendiente** aplicarla en tu stack real (hace falta `APP_DB_PASSWORD` en `.env`) y en Azure. **Hallazgos que atiende:** H08, H09 y, en parte, H13 de `docs/seguridad.md`.
+
+### Descripción
+La API se conectaba con `riesgo`, el dueño de la base: ante una inyección SQL podía crear, alterar o borrar tablas y reescribir la bitácora. Además `db` (5433) y `api` (8000) estaban publicados en todas las interfaces; con `:8000` accesible un cliente podía fijar `X-Real-IP` y evadir el límite de login.
+
+### Impacto por capa
+- **BD:** migración `0011_rol_aplicacion`: rol `rol_aplicacion` (sin superusuario, sin crear bases ni roles), `SELECT/INSERT/UPDATE/DELETE` en las tablas y `USAGE/SELECT/UPDATE` en las secuencias, con privilegios por defecto para tablas futuras. **Sin `CREATE` en el esquema.** `historial_robo`, `bitacora_auditoria`, `activacion_modelo` y `corrida_pipeline` solo admiten `SELECT` e `INSERT`; `alembic_version` queda sin acceso. La clave sale de `APP_DB_PASSWORD` (8–64 caracteres). Los roles `claude_lector` y `pipeline_ml` no cambian.
+- **API:** `DATABASE_URL` apunta a `rol_aplicacion` (también seed, ETL y carga de ejemplo). Alembic usa `MIGRATIONS_URL` (el dueño) y, si falta, `DATABASE_URL` (`api/alembic/env.py`).
+- **Despliegue:** `docker-compose.yml` publica `db`, `api`, `api_test` y `web_test` solo en `127.0.0.1`; `web` (8080) sigue abierto. `docker-compose.azure.yml` ya no publicaba `db` ni `api`. `APP_DB_PASSWORD` es obligatoria (`:?`) y está en `.env.example` y en `scripts/ci.sh`.
+- **Pruebas:** `api/app/tests/test_rol_aplicacion.py` (8 casos): la API corre como `rol_aplicacion`; `DROP`, `CREATE`, `ALTER` y `TRUNCATE` fallan; el historial y la bitácora no se pueden actualizar ni borrar.
+- **Front:** sin cambios.
+
+### Verificación (2026-11-24)
+- `scripts/ci.sh`: **CI: TODO OK** (`pytest` API **27** pasadas, antes 19; pipeline 349; curl por rol, riesgo y front). Evidencia: `docs/evidencias/despues/rol-aplicacion-sc016.txt`.
+- `docker compose config`: `db` y `api` con `host_ip: 127.0.0.1`.
+
+### Cómo aplicarla en tu stack real y en Azure
+1. Añade a `.env` una línea `APP_DB_PASSWORD=` con 8–64 caracteres (p. ej. `openssl rand -hex 16`). Es una clave nueva: no reutilices otra.
+2. `docker compose up -d --build`. La API aplica la `0011` al arrancar y crea el rol con esa clave. Si luego cambias la clave en `.env`, el rol conserva la anterior: hay que ejecutar `ALTER ROLE rol_aplicacion PASSWORD '…'` como dueño.
+3. En la VM de Azure, la misma variable en su `.env`; en una Container App, como secreto con `secretref:`.
+
+### Pendiente
+- **H13:** confirmar a mano si `.env.example` (línea 5 actual y línea 4 del commit `253b44f`) contiene un valor real; si lo tiene, rotarlo (local y Azure). No pude leer `.env` ni `.env.example` por permisos.
+- Aplicarla en Azure y repetir allí los escaneos.

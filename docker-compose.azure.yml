@@ -11,6 +11,7 @@ services:
     restart: unless-stopped
     environment:
       CORS_ORIGINS: http://${AZURE_VM_IP:?define AZURE_VM_IP en .env}
+      ENTORNO: produccion  # sin Swagger ni /openapi.json (SC-013); también se alcanzarían por nginx en /api/docs
     # Igual que el base, sin --reload.
     command: sh -c "alembic upgrade head && python -m app.seed --usuarios && python -m app.cargar_demo && uvicorn app.main:app --host 0.0.0.0 --port 8000"
     # Sin montar api/app ni api/alembic: corre el código de la imagen.
@@ -20,6 +21,6 @@ services:
 
   web:
     ports: !override
-      - "80:80"
+      - "80:8080"  # nginx sin root escucha en 8080 dentro del contenedor
     volumes: !reset []
     restart: unless-stopped
