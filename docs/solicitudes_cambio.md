@@ -15,6 +15,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | SC-009 | Front: assets locales, mapa Leaflet con círculos, dashboard general y de colonia, calendario semanal, comparación de modelos, insignia de entrenamiento y CSS compartido del botón | 2026-11-03 | Implementada y verificada con la base de prueba (2026-11-03) |
 | SC-010 | Cierre v1.0: pruebas de API y smoke del front, CI, actualización de docs (reporte de estado, CLAUDE.md, `.drawio`, guía de interpretación), plan v1.2 y reporte académico | 2026-11-03 | Plan aprobado (2026-11-03); sin etiqueta `v1.0` hasta confirmación |
 | SC-012 | Mejorar los modelos para que alguno supere al baseline (D21): memoria larga, candidato HGB_POISSON y confirmación en otra ventana | 2026-11-04 | Implementada y medida en día (2026-11-04); semana conserva el baseline; versiones 87–91 inactivas, sin activar |
+| SC-017 | Front: mapa por zonas hexagonales (por defecto, con interruptor a puntos) y calendario de Día que usa el grupo de 1 paso | 2026-12-01 | Implementada; probada la geometría, pendiente revisión visual con sesión |
 
 ---
 
@@ -379,3 +380,18 @@ La API se conectaba con `riesgo`, el dueño de la base: ante una inyección SQL 
 ### Pendiente
 - **H13:** confirmar a mano si `.env.example` (línea 5 actual y línea 4 del commit `253b44f`) contiene un valor real; si lo tiene, rotarlo (local y Azure). No pude leer `.env` ni `.env.example` por permisos.
 - Aplicarla en Azure y repetir allí los escaneos.
+
+## SC-017 · Mapa por zonas hexagonales y calendario de Día
+
+- **Fecha de registro:** 2026-12-01 · **Estado:** Implementada; falta revisión visual con sesión iniciada.
+
+### Descripción
+El mapa de puntos amontonaba las colonias. No hay cartografía validada (21 de 1118 colonias), así que no se hace coroplético por límites: se agrupan las colonias en hexágonos de ~1.4 km (radio 700 m) y cada zona se pinta con el nivel de su índice promedio (cortes del plan). Son agrupaciones aproximadas, no límites oficiales; el tooltip y la leyenda lo dicen. Clic en una zona lista sus colonias y abre el detalle. «Ver puntos / Ver zonas» alterna la vista.
+Calendario de Día: `cargarModelos` se quedaba con el último grupo de horizonte (29–70 pasos) y el calendario abría en noviembre sin predicciones; ahora usa el grupo de 1 paso (2026-01-01 a 2026-09-01).
+
+### Cambios
+- `web/js/dashboard.js`, `web/index.html`. Sin API, sin dependencias, sin íconos nuevos.
+
+### Pendiente
+- Polígonos oficiales de colonias (IMPLAN/INEGI) con `cartografia_validada` para un coroplético real.
+- Selector de horizonte (pasos 2–70), sin pantalla aún.

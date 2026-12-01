@@ -23,6 +23,7 @@ const estado = {
   historico: null, // /incidencia/resumen de la ciudad: los últimos 30 días con datos
   errorHistorico: null,
   busqueda: "",
+  vistaMapa: "zonas", // "zonas" (hexágonos) o "puntos" (un círculo por colonia)
   cargaPred: 0, // descarta respuestas viejas al cambiar de periodo rápido
 };
 
@@ -66,7 +67,9 @@ function estadoMapa(html) {
 async function cargarModelos() {
   try {
     const r = await Api.modelosActivos();
-    return Object.fromEntries(r.modelos.map((m) => [m.granularidad, m]));
+    // Hay un modelo por grupo de horizonte: la vista usa el de 1 paso (el de menor pasos_desde); el selector de horizonte no existe aún.
+    const porPasos = [...r.modelos].sort((a, b) => b.pasos_desde - a.pasos_desde); // el último en escribirse gana: el de menos pasos
+    return Object.fromEntries(porPasos.map((m) => [m.granularidad, m]));
   } catch (e) {
     if (e.status === 404) return {}; // no hay ningún modelo activo: se muestra solo el histórico
     throw e;
@@ -271,6 +274,102 @@ function renderMapa() {
     limitesMapa = L.latLngBounds(conCoord.map((c) => [c.latitud, c.longitud]));
     verTodoLeon();
   }
+  $("leyendaMapaNota").textContent = estado.vistaMapa === "zonas"
+    ? `Zonas hexagonales de ~${HEX_RADIO_M * 2 / 1000} km (índice promedio de sus colonias). Son agrupaciones aproximadas, no límites oficiales`
+    : "Círculos por colonia (tamaño = índice), no hay cartografía validada";
+  $("btnVistaMapa").querySelector("span:last-child").textContent = estado.vistaMapa === "zonas" ? "Ver puntos" : "Ver zonas";
+  if (estado.vistaMapa === "zonas") dibujarZonas(conCoord);
+  else dibujarPuntos(conCoord);
+}
+
+/* ---------- Zonas hexagonales (SC-017): agrupan colonias por cercanía; no son límites oficiales ---------- */
+const HEX_RADIO_M = 700; // radio del hexágono (del centro a un vértice), en metros
+const M_POR_GRADO_LAT = 110540;
+const M_POR_GRADO_LNG = 111320 * Math.cos((CENTRO_LEON[0] * Math.PI) / 180);
+
+/** Celda hexagonal (de punta plana, coordenadas axiales) que contiene el punto. */
+function celdaHex(lat, lng) {
+  const x = (lng - CENTRO_LEON[1]) * M_POR_GRADO_LNG, y = (lat - CENTRO_LEON[0]) * M_POR_GRADO_LAT;
+  const fq = ((2 / 3) * x) / HEX_RADIO_M, fr = ((-1 / 3) * x + (Math.sqrt(3) / 3) * y) / HEX_RADIO_M;
+  let q = Math.round(fq), r = Math.round(fr);
+  const s = Math.round(-fq - fr), dq = Math.abs(q - fq), dr = Math.abs(r - fr), ds = Math.abs(s - (-fq - fr));
+  if (dq > dr && dq > ds) q = -r - s; else if (dr > ds) r = -q - s;
+  return { q, r };
+}
+
+function verticesHex({ q, r }) {
+  const cx = HEX_RADIO_M * 1.5 * q, cy = HEX_RADIO_M * Math.sqrt(3) * (r + q / 2);
+  return Array.from({ length: 6 }, (_, i) => {
+    const a = (Math.PI / 3) * i;
+    return [CENTRO_LEON[0] + (cy + HEX_RADIO_M * Math.sin(a)) / M_POR_GRADO_LAT, CENTRO_LEON[1] + (cx + HEX_RADIO_M * Math.cos(a)) / M_POR_GRADO_LNG];
+  });
+}
+
+/** Mismos cortes del plan que la API: Bajo <30, Moderado 30–55, Alto 56–70, Muy alto >70 (aquí sobre el promedio de la zona). */
+const nivelDeIndice = (s) => (s < 30 ? "BAJO" : s <= 55 ? "MODERADO" : s <= 70 ? "ALTO" : "MUY_ALTO");
+
+function dibujarZonas(conCoord) {
+  const celdas = new Map();
+  for (const c of conCoord) {
+    const h = celdaHex(c.latitud, c.longitud), k = `${h.q},${h.r}`;
+    if (!celdas.has(k)) celdas.set(k, { ...h, colonias: [] });
+    celdas.get(k).colonias.push({ c, punto: estado.puntos.get(c.id_colonia) });
+  }
+  for (const z of celdas.values()) {
+    const conDato = z.colonias.filter((x) => x.punto);
+    z.promedio = conDato.length ? conDato.reduce((t, x) => t + Number(x.punto.score_riesgo), 0) / conDato.length : null;
+    z.maximo = conDato.length ? Math.max(...conDato.map((x) => Number(x.punto.score_riesgo))) : null;
+    const sel = z.colonias.some((x) => x.c.id_colonia === estado.seleccion);
+    const nivel = z.promedio == null ? NIVEL_SIN_DATO : NIVELES[nivelDeIndice(z.promedio)];
+    const poligono = L.polygon(verticesHex(z), {
+      fillColor: nivel.color, fillOpacity: z.promedio == null ? 0.45 : 0.78,
+      color: sel ? "#172033" : "#FFFFFF", weight: sel ? 3 : 1, dashArray: z.promedio != null && !sel ? "2 2" : null,
+    });
+    poligono.on("click", (e) => abrirZona(z, e.latlng));
+    poligono.on("mouseover mousemove", (e) => mostrarTooltipZona(z, e.originalEvent));
+    poligono.on("mouseout", () => $("mapTooltip").classList.add("hidden"));
+    poligono.addTo(capaCirculos);
+  }
+}
+
+function mostrarTooltipZona(z, evento) {
+  $("tooltipTitle").textContent = `Zona de ${z.colonias.length} colonia${z.colonias.length === 1 ? "" : "s"}`;
+  $("tooltipRiskLevel").textContent = z.promedio == null ? "Sin dato" : `${NIVELES[nivelDeIndice(z.promedio)].etiqueta} (estimado)`;
+  $("tooltipIndex").textContent = z.promedio == null ? "—" : `prom. ${z.promedio.toFixed(1)} · máx. ${z.maximo.toFixed(1)}`;
+  $("tooltipRank").textContent = "clic para ver colonias";
+  const caja = $("heatmapExpandedContent").getBoundingClientRect();
+  const tip = $("mapTooltip");
+  tip.style.left = `${Math.min(evento.clientX - caja.left + 14, caja.width - 240)}px`;
+  tip.style.top = `${Math.max(evento.clientY - caja.top + 14, 60)}px`;
+  tip.classList.remove("hidden");
+}
+
+/** Ventana con las colonias de la zona, de mayor a menor índice; al elegir una se abre su detalle. */
+function abrirZona(z, latlng) {
+  $("mapTooltip").classList.add("hidden");
+  const cont = document.createElement("div");
+  const titulo = document.createElement("strong");
+  titulo.textContent = `Colonias de la zona (${z.colonias.length})`;
+  cont.append(titulo);
+  const orden = [...z.colonias].sort((a, b) => Number(b.punto?.score_riesgo ?? -1) - Number(a.punto?.score_riesgo ?? -1));
+  for (const { c, punto } of orden.slice(0, 10)) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "block w-full text-left py-0.5 text-xs hover:underline";
+    b.textContent = `${c.nombre_oficial} · ${punto ? Number(punto.score_riesgo).toFixed(1) : "sin dato"}`; // textContent: el texto de la API nunca se interpreta como HTML
+    b.addEventListener("click", () => { mapa.closePopup(); seleccionar(c.id_colonia); });
+    cont.append(b);
+  }
+  if (orden.length > 10) {
+    const mas = document.createElement("p");
+    mas.className = "text-[10px] text-subtle mt-1";
+    mas.textContent = `y ${orden.length - 10} más: acerca el mapa o usa el ranking.`;
+    cont.append(mas);
+  }
+  L.popup({ maxWidth: 260 }).setLatLng(latlng).setContent(cont).openOn(mapa);
+}
+
+function dibujarPuntos(conCoord) {
   const capa = (c) => (c.id_colonia === estado.seleccion ? 2 : estado.puntos.has(c.id_colonia) ? 1 : 0); // los círculos con dato quedan encima
   for (const c of [...conCoord].sort((a, b) => capa(a) - capa(b))) {
     const punto = estado.puntos.get(c.id_colonia); // el punto con riesgo viene de /riesgo/mapa
@@ -726,6 +825,7 @@ function iniciar() {
     else if (e.target.closest(".btn-reintentar-historico")) { estado.errorHistorico = null; estado.historico = null; renderResumen(); cargarHistorico(); }
   });
   window.addEventListener("popstate", leerHash);
+  $("btnVistaMapa").addEventListener("click", () => { estado.vistaMapa = estado.vistaMapa === "zonas" ? "puntos" : "zonas"; renderMapa(); });
   $("btnZoomIn").addEventListener("click", () => mapa.zoomIn());
   $("btnZoomOut").addEventListener("click", () => mapa.zoomOut());
   $("btnResetCompass").addEventListener("click", verTodoLeon);
