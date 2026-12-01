@@ -1,0 +1,14 @@
+== CP-11 (parte API) alta valida como ANALISTA (2026-11-30 23:27:58)
+ID_11=56836
+$ GET /accidentes/56836 
+{"id_robo":56836,"fecha_hecho":"2026-08-15","id_tipo_robo":4,"tipo_robo":"ROBO A TRANSEÚNTE","id_colonia":1,"colonia":"Centro Histórico","forma_accion":"SIN_VIOLENCIA","estado_colonia":"VALIDADA","origen":"ENCUESTA","eliminado":false,"requiere_verificacion":false,"creado_en":"2026-12-01T05:27:58.841791Z","actualizado_en":"2026-12-01T05:27:58.841791Z"}
+[HTTP 200]
+claves de la respuesta: ['actualizado_en', 'colonia', 'creado_en', 'eliminado', 'estado_colonia', 'fecha_hecho', 'forma_accion', 'id_colonia', 'id_robo', 'id_tipo_robo', 'origen', 'requiere_verificacion', 'tipo_robo']
+historial:
+CREAR id_usuario 2 2026-12-01T05:27:58.841791Z
+== CP-11 (UI) verificacion del registro creado desde la pantalla (2026-11-30 23:31:35) id 56848
+$ GET /accidentes/56848 
+{"id_robo":56848,"fecha_hecho":"2026-08-15","id_tipo_robo":4,"tipo_robo":"ROBO A TRANSEÚNTE","id_colonia":1,"colonia":"Centro Histórico","forma_accion":"SIN_VIOLENCIA","estado_colonia":"VALIDADA","origen":"ENCUESTA","eliminado":false,"requiere_verificacion":false,"creado_en":"2026-12-01T05:31:00.826701Z","actualizado_en":"2026-12-01T05:31:00.826701Z"}
+[HTTP 200]
+CREAR id_usuario 2 2026-12-01T05:31:00.826701Z
+UI: toast «Accidente registrado.»; formulario sin campo de calle; total 56638 -> 56639; selector de fecha min=2020-01-01 max=2026-11-30 (hoy)

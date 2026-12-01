@@ -1,0 +1,12 @@
+== CP-09 rol ADMIN_DATOS x accion (2026-11-30 23:27:41)
+Listar           -> 200
+Crear            -> ID_M=56835
+Modificar        -> 200
+Eliminar         -> 204
+Restaurar        -> 200
+Ver eliminados   -> 200, total 99 incluye ID_E: True
+Historial        -> 200
+{'accion': 'RESTAURAR', 'motivo': None} ['id_historial', 'id_robo', 'id_usuario', 'accion', 'valores_anteriores', 'valores_nuevos', 'motivo', 'ocurrido_en']
+{'accion': 'ELIMINAR', 'motivo': 'Prueba de permisos'} ['id_historial', 'id_robo', 'id_usuario', 'accion', 'valores_anteriores', 'valores_nuevos', 'motivo', 'ocurrido_en']
+{'accion': 'MODIFICAR', 'motivo': None} ['id_historial', 'id_robo', 'id_usuario', 'accion', 'valores_anteriores', 'valores_nuevos', 'motivo', 'ocurrido_en']
+{'accion': 'CREAR', 'motivo': None} ['id_historial', 'id_robo', 'id_usuario', 'accion', 'valores_anteriores', 'valores_nuevos', 'motivo', 'ocurrido_en']

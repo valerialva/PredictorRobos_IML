@@ -1,0 +1,12 @@
+== CP-30 despliegue (2026-11-30 23:29:28)
+api id -u: 10001  web id -u: 101  db id -u: 0
+SERVICE   PORTS
+api       127.0.0.1:8000->8000/tcp
+db        127.0.0.1:5433->5432/tcp
+web       0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+--- archivos
+-rw-r--r--@ 1 dianavaleriaestradaalvarez  staff   335 Nov  3 15:54 .github/workflows/ci.yml
+-rw-r--r--@ 1 dianavaleriaestradaalvarez  staff  3040 Nov  3 15:57 docs/guia_interpretacion.md
+-rw-r--r--@ 1 dianavaleriaestradaalvarez  staff  6842 Nov  3 15:58 docs/reporte_academico.md
+-rwxr-xr-x@ 1 dianavaleriaestradaalvarez  staff  2111 Nov 23 20:17 scripts/ci.sh
+--- pytest app/tests/test_rol_aplicacion.py (api_test): 8 passed

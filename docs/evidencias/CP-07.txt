@@ -1,0 +1,15 @@
+== CP-07 rol MANDO x accion (2026-11-30 23:27:41) ID_A=56832 ID_E=56833
+Listar           -> 200
+Crear            -> 403
+Modificar        -> 403
+Eliminar         -> 403
+Restaurar        -> 403
+Ver eliminados   -> 403
+Incluir elimin.  -> 403
+Historial        -> 403
+$ DELETE /accidentes/56832?motivo=Prueba%20de%20permisos 
+{"detail":"Su rol no tiene permiso para esta operación."}
+[HTTP 403]
+ID_A tras intentos:
+$ GET /accidentes/56832 
+{"id_robo":56832,"fecha_hecho":"2026-08-15","id_tipo_robo":4,"tipo_robo":"ROBO A TRANSEÚNTE","id_colonia":1,"colonia":"Centro Histórico","forma_accion":"SIN_VIOLENCIA","estado_colonia":"VALIDADA","origen":"ENCUESTA","eliminado":false,"requiere_verificacion":

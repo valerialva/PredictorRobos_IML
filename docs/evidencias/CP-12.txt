@@ -1,0 +1,23 @@
+== CP-12 datos invalidos (2026-11-30 23:27:58) total antes: 56629
+-- sin fecha_hecho
+{"detail":"Campo obligatorio: fecha_hecho."}
+[HTTP 422]
+-- sin id_tipo_robo
+{"detail":"Campo obligatorio: id_tipo_robo."}
+[HTTP 422]
+-- sin id_colonia
+{"detail":"Campo obligatorio: id_colonia."}
+[HTTP 422]
+-- sin forma_accion
+{"detail":"Campo obligatorio: forma_accion."}
+[HTTP 422]
+-- forma AMENAZA
+{"detail":"forma_accion: valor no permitido (se esperaba 'CON_VIOLENCIA' or 'SIN_VIOLENCIA')."}
+[HTTP 422]
+-- colonia 999999
+{"detail":"La colonia 999999 no existe o está inactiva."}
+[HTTP 422]
+-- tipo 999999
+Internal Server Error
+[HTTP 500]
+total despues: 56629

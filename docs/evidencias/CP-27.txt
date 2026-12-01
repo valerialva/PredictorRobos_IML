@@ -1,0 +1,28 @@
+== CP-27 modelos (2026-11-30 23:29:06)
+claves: ['juegos']
+{'id_corrida': 7, 'corrida_en': '2026-11-04T21:42:19.512017Z', 'corte': '2026-08-31', 'activo': True, 'versiones_faltantes': '…', 'versiones': '…'}
+    {'id_version': None, 'granularidad': 'dia', 'nombre_modelo': None, 'es_activa': True, 'pasos': None, 'grupo': None}
+    {'id_version': None, 'granularidad': 'dia', 'nombre_modelo': None, 'es_activa': True, 'pasos': None, 'grupo': None}
+    {'id_version': None, 'granularidad': 'dia', 'nombre_modelo': None, 'es_activa': True, 'pasos': None, 'grupo': None}
+    {'id_version': None, 'granularidad': 'dia', 'nombre_modelo': None, 'es_activa': True, 'pasos': None, 'grupo': None}
+    {'id_version': None, 'granularidad': 'dia', 'nombre_modelo': None, 'es_activa': True, 'pasos': None, 'grupo': None}
+-- MANDO activar:
+$ POST /modelos/activar   cuerpo: {"id_corrida":999999,"motivo":"Prueba de permisos"}
+{"detail":"Su rol no tiene permiso para esta operación."}
+[HTTP 403]
+-- ANALISTA activar:
+$ POST /modelos/activar   cuerpo: {"id_corrida":999999,"motivo":"Prueba de permisos"}
+{"detail":"Su rol no tiene permiso para esta operación."}
+[HTTP 403]
+-- ADMIN motivo corto:
+$ POST /modelos/activar   cuerpo: {"id_corrida":999999,"motivo":"corto"}
+{"detail":"motivo: String should have at least 10 characters"}
+[HTTP 422]
+-- ADMIN corrida inexistente:
+$ POST /modelos/activar   cuerpo: {"id_corrida":999999,"motivo":"Prueba de que no existe"}
+{"detail":"No existe la corrida de predicción 999999 (o no terminó bien)."}
+[HTTP 404]
+-- activaciones:
+$ GET /modelos/activaciones 
+{"activaciones":[{"id_activacion":1,"id_corrida":7,"activada_en":"2026-12-01T00:38:00.718608Z","correo":"admin@ejemplo.mx","motivo":"Supera baseline en D21, confirmado 2024 y prueba 2026","versiones_activadas":[{"version":"dia-527ad602f676","granularidad":"DIA","horizonte_max":null,"horizonte_min":null,"id_version_modelo":87},{"version":"dia2-7-320b7f5f","granularidad":"DIA","horizonte_max":7,"horizonte_min":2,"id_version_modelo":88},{"version":"dia8-14-36654450","granularidad":"DIA","horizonte_
+-- MANDO GET /modelos -> 403; modelos/activo MANDO -> 200

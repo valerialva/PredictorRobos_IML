@@ -1,0 +1,13 @@
+== CP-23 API detenida (2026-11-30 23:34:57)
+docker compose stop api -> Stopped
+GET /api/v1/accidentes: HTTP 504 en 3.006545s
+<html>
+<head><title>504 Gateway Time-out</title></head>
+<body>
+<center><h1>504 Gateway Time-out</h1></center>
+<hr><center>nginx</center>
+</body>
+</html>
+
+cuerpo arriba [HTTP 504] 3.006195s
+UI: «Error del servidor. Intente de nuevo en un momento.» con botón Reintentar (captura CP-23_ui_api_detenida.jpg)

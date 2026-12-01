@@ -1,0 +1,5 @@
+== CP-01 login valido analista (API), token nuevo (2026-11-30 23:27:24)
+me -> 200
+$ GET /auth/me 
+{"id_usuario":2,"correo":"analista@ejemplo.mx","nombre_completo":"Analista Ejemplo","rol":"ANALISTA"}
+[HTTP 200]

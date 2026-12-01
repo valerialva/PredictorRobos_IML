@@ -1,0 +1,2 @@
+== CP-21 (parte API) motivo con HTML (2026-11-30 23:28:54)
+ID_H=56845 (se elimina desde la UI)

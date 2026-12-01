@@ -1,0 +1,28 @@
+== CP-29 cabeceras y rafaga (2026-11-30 23:29:20)
+--- curl -sI http://localhost:8080/
+HTTP/1.1 200 OK
+Server: nginx
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: geolocation=(), camera=(), microphone=(), payment=()
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+--- curl -sI /api/v1/auth/me (API)
+HTTP/1.1 405 Method Not Allowed
+Server: nginx
+x-content-type-options: nosniff
+cross-origin-resource-policy: same-origin
+X-Content-Type-Options: nosniff
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+--- rafaga 100 GET /accidentes sin token
+ 100 401
+--- cuerpo de un 429 (rafaga paralela)
+  19  [HTTP 429]
+  23 {"detail":"Demasiadas peticiones. Espera un momento e inténtalo de nuevo."} [HTTP 429]
+   9 {"detail":"Demasiadas peticiones. Espera un momento e inténtalo de nuevo."}{"detail":"Demasiadas peticiones. Espera un momento e inténtalo de nuevo."} [HTTP 429]
+--- peticion normal tras 5 s -> 401
+--- consola F12 en login.html (local): sin errores de CSP; solo avisos de Tailwind (runtime local) y 401/504 de las pruebas previas
+--- NUBE: rafaga paralela de 60 GET a /api/v1/accidentes -> 60x 401, ningun 429 (en local si hubo 429); ver NUBE_sin_credenciales.txt

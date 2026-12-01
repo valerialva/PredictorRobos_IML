@@ -1,0 +1,7 @@
+== CP-06 logout revoca el token (2026-11-30 23:27:16)
+me antes -> 200
+logout -> 204
+me despues -> 401
+$ GET /auth/me 
+{"detail":"Sesión no válida; inicie sesión de nuevo."}
+[HTTP 401]

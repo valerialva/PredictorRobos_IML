@@ -1,0 +1,8 @@
+== CP-20 (parte API) requiere verificacion (2026-11-30 23:28:54)
+creado ID_20=56844 requiere_verificacion=True
+filtro true : total 3 ID_20 en resultado: True flags: [True]
+filtro false: total 56632 ID_20 en resultado: False flags: [False]
+PATCH quitar marca -> 200
+filtro true tras quitar: total 2 ID_20 en resultado: False flags: [True]
+MODIFICAR requiere_verificacion: True -> False
+CREAR requiere_verificacion: None -> True

@@ -1,0 +1,17 @@
+== CP-02 credenciales invalidas (2026-11-30 23:27:24)
+(a) analista + clave equivocada:
+{"detail":"Correo o contraseña incorrectos."}
+[HTTP 401]
+(b) correo inexistente + clave equivocada:
+{"detail":"Correo o contraseña incorrectos."}
+[HTTP 401]
+(c) vacios:
+{"detail":"correo: String should have at least 3 characters password: String should have at least 1 character"}
+[HTTP 422]
+(d) clave de 129 caracteres:
+{"detail":"password: String should have at most 128 characters"}
+[HTTP 422]
+
+(e) cambiar-password con nueva de 7 caracteres (VAL-10):
+{"detail":"password_nueva: String should have at least 8 characters"}
+[HTTP 422]

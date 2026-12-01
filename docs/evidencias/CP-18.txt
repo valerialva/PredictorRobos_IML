@@ -1,0 +1,15 @@
+== CP-18 campos no permitidos (2026-11-30 23:28:32) ID_A=56832
+$ POST /accidentes   cuerpo: {"fecha_hecho":"2026-08-15","id_tipo_robo":4,"id_colonia":1,"forma_accion":"SIN_VIOLENCIA","calle":"Calle Falsa 123"}
+{"detail":"Campo no permitido: calle."}
+[HTTP 422]
+$ POST /accidentes   cuerpo: {"fecha_hecho":"2026-08-15","id_tipo_robo":4,"id_colonia":1,"forma_accion":"SIN_VIOLENCIA","nombre_victima":"Persona de 
+{"detail":"Campo no permitido: nombre_victima."}
+[HTTP 422]
+$ POST /accidentes   cuerpo: {"fecha_hecho":"2026-08-15","id_tipo_robo":4,"id_colonia":1,"forma_accion":"SIN_VIOLENCIA","origen":"CSV"}
+{"detail":"Campo no permitido: origen."}
+[HTTP 422]
+$ PATCH /accidentes/56832   cuerpo: {"calle":"Calle Falsa 123"}
+{"detail":"Campo no permitido: calle."}
+[HTTP 422]
+claves GET: ['actualizado_en', 'colonia', 'creado_en', 'eliminado', 'estado_colonia', 'fecha_hecho', 'forma_accion', 'id_colonia', 'id_robo', 'id_tipo_robo', 'origen', 'requiere_verificacion', 'tipo_robo']
+listado contiene calle o nombre_victima: 0

@@ -1,0 +1,12 @@
+== CP-08 rol ANALISTA x accion (2026-11-30 23:27:41)
+Listar           -> 200
+Crear            -> ID_N=56834 (201)
+Modificar        -> 200
+Eliminar         -> 403
+Restaurar        -> 403
+Ver eliminados   -> 403
+Incluir elimin.  -> 403
+Historial        -> 200
+ID_N sigue vigente:
+$ GET /accidentes/56834 
+{"id_robo":56834,"fecha_hecho":"2026-08-15","id_tipo_robo":4,"tipo_robo":"ROBO A TRANSEÚNTE","id_colonia":1,"colonia":"Centro Histórico","forma_accion":"CON_VIOLENCIA","estado_colonia":"VALIDADA","origen":"ENCUESTA","eliminado":false,"requiere_verificacion":

@@ -1,0 +1,13 @@
+== CP-13 limites de fecha (2026-11-30 23:27:59 CST) hoy=2026-11-30 manana=2026-12-01
+-- fecha 2026-12-01
+{"detail":"fecha_hecho: no puede ser una fecha futura."}
+[HTTP 422]
+
+-- fecha 2026-11-30
+{"id_robo":56837,"fecha_hecho":"2026-11-30","id_tipo_robo":4,"tipo_robo":"ROBO A TRANSEÚNTE","id_colonia":1,"colonia":"Centro Histórico","forma_accion":"SIN_VIOLENCIA","estado_colonia":"VALIDADA","origen":"ENCUESTA","eliminado":false,"requiere_verificacion":false,"creado_en":"2026-12-01T05:27:59.4
+-- fecha 2019-12-31
+{"detail":"fecha_hecho: no puede ser anterior a 2020-01-01."}
+[HTTP 422]
+
+-- fecha 2020-01-01
+{"id_robo":56838,"fecha_hecho":"2020-01-01","id_tipo_robo":4,"tipo_robo":"ROBO A TRANSEÚNTE","id_colonia":1,"colonia":"Centro Histórico","forma_accion":"SIN_VIOLENCIA","estado_colonia":"VALIDADA","origen":"ENCUESTA","eliminado":false,"requiere_verificacion":false,"creado_en":"2026-12-01T05:27:59.4

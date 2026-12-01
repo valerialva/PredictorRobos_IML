@@ -1,0 +1,10 @@
+== CP-25 sin modelo activo: NO ejecutable tal cual (2026-11-30 23:38:44)
+La base local tiene modelo activo (activacion 1, corrida 7); no se desactivo ningun modelo.
+-- Aproximacion: fecha sin predicciones
+$ GET /riesgo/ranking?fecha=2030-01-01 
+{"granularidad":"dia","pasos":1,"fecha_objetivo":"2026-09-01","modelo":"POISSON_GLM","version":"dia-527ad602f676","total":966,"colonias":[{"id_colonia":1128,"colonia":"Zona Centro","score_riesgo":100.0,"nivel_prioridad":"MUY_ALTO","posicion_ranking":1,"en_top_k":true},{"id_colonia":10,"colonia":"Jar
+$ GET /riesgo/colonias/999999 
+{"detail":"No existe la colonia 999999."}
+[HTTP 404]
+$ GET /modelos/activo 
+{"modelos":[{"granularidad":"dia","pasos_desde":1,"pasos_hasta":1,"modelo":"POISSON_GLM","version":"dia-527ad602f676","entrenado_en":"2026-11-04T20:58:17.941886Z","fecha_corte_datos":"2026-08-31","datos_modificados_desde_entrenamiento":true,"predicciones":{"desde":"2026-01-01","hasta":"2026-09-01"},

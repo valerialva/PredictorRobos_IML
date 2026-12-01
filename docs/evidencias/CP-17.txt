@@ -1,0 +1,15 @@
+== CP-17 restaurar con colonia inactiva (2026-11-30 23:28:31)
+crear colonia: {"id_colonia":1227,"nombre_oficial":"Colonia Prueba CP-17","nombre_normalizado":"colonia prueba cp-17","latitud":21.12,"longitud":-101.68,"clave_cartografica":n
+accidente en colonia nueva ID_R=56843
+eliminar -> 204
+desactivar colonia -> 204
+$ POST /accidentes/56843/restaurar 
+{"detail":"No se puede restaurar el accidente 56843: reactive la colonia 1227 primero."}
+[HTTP 409]
+estado: eliminado=
+$ POST /accidentes   cuerpo: {"fecha_hecho":"2026-08-15","id_tipo_robo":4,"id_colonia":1227,"forma_accion":"SIN_VIOLENCIA"}
+{"detail":"La colonia 1227 no existe o está inactiva."}
+[HTTP 422]
+reactivar colonia (PATCH activa=true) -> 200
+restaurar tras reactivar -> 200
+dejar la colonia inactiva -> 204

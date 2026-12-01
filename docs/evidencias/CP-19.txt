@@ -1,0 +1,14 @@
+== CP-19 PATCH vacio / null (2026-11-30 23:28:32) ID_A=56832
+$ PATCH /accidentes/56832   cuerpo: {}
+{"detail":"Indique al menos un campo a modificar."}
+[HTTP 422]
+$ PATCH /accidentes/56832   cuerpo: {"fecha_hecho":null}
+{"detail":"fecha_hecho no admite null."}
+[HTTP 422]
+$ PATCH /accidentes/56832   cuerpo: {"requiere_verificacion":null}
+{"detail":"requiere_verificacion no admite null."}
+[HTTP 422]
+$ PATCH /accidentes/56832   cuerpo: {"forma_accion":"CON_VIOLENCIA"}
+{"id_robo":56832,"fecha_hecho":"2026-08-15","id_tipo_robo":4,"tipo_robo":"ROBO A TRANSEÚNTE","id_colonia":1,"colonia":"
+{'fecha_hecho': '2026-08-15', 'id_tipo_robo': 4, 'id_colonia': 1, 'forma_accion': 'CON_VIOLENCIA', 'requiere_verificacion': False}
+MODIFICAR anterior: {'eliminado': False, 'id_colonia': 1, 'fecha_hecho': '2026-08-15', 'forma_accion': 'SIN_VIOLENCIA', 'id_tipo_robo': 4, 'estado_colonia': 'VALIDADA', 'requiere_verificacion': False} nuevo: {'eliminado': False, 'id_colonia': 1, 'fecha_hecho': '2026-08-15', 'forma_accion': 'CON_VIOLENCIA', 'id_tipo_robo': 4, 'estado_colonia': 'VALIDADA', 'requiere_verificacion': False} usuario 3

@@ -1,0 +1,15 @@
+== CP-05 sin token / token inválido (2026-11-30 23:27:16)
+GET /accidentes sin token -> 401
+GET /colonias sin token -> 401
+GET /riesgo/ranking sin token -> 401
+GET /lotes sin token -> 401
+POST /accidentes sin token -> 401
+GET /accidentes Bearer basura -> 401
+GET /colonias Bearer basura -> 401
+GET /riesgo/ranking Bearer basura -> 401
+GET /lotes Bearer basura -> 401
+GET /accidentes firma alterada -> 401
+$ GET /accidentes 
+{"detail":"Inicie sesión para continuar."}
+[HTTP 401]
+GET /health publico (nginx /api/health) -> 200; directo :8000/health -> 200

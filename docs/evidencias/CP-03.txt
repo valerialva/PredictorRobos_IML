@@ -1,0 +1,22 @@
+== CP-03 limite de intentos de login (2026-11-30 23:36:12)
+intento 1 (clave incorrecta): {"detail":"Correo o contraseña incorrectos."} [HTTP 401]
+intento 2 (clave incorrecta): {"detail":"Correo o contraseña incorrectos."} [HTTP 401]
+intento 3 (clave incorrecta): {"detail":"Correo o contraseña incorrectos."} [HTTP 401]
+intento 4 (clave incorrecta): {"detail":"Correo o contraseña incorrectos."} [HTTP 401]
+intento 5 (clave incorrecta): {"detail":"Correo o contraseña incorrectos."} [HTTP 401]
+intento 6 (clave incorrecta): {"detail":"Demasiados intentos; espere un minuto e intente de nuevo."} [HTTP 429]
+intento 7 (clave incorrecta): {"detail":"Demasiados intentos; espere un minuto e intente de nuevo."} [HTTP 429]
+clave correcta dentro del minuto: HTTP 422 clave correcta dentro del minuto: HTTP 422
+(esperando 65 s)
+clave correcta tras 65 s: HTTP 422 clave correcta tras 65 s: HTTP 422
+== CP-03 (repeticion con clave correcta bien formada) (2026-11-30 23:37:29)
+ventana limpia: clave correcta -> 200
+intento fallido 1 -> 401
+intento fallido 2 -> 401
+intento fallido 3 -> 401
+intento fallido 4 -> 401
+intento fallido 5 -> 401
+intento fallido 6 -> 429
+clave correcta inmediatamente despues -> 429
+(esperando 65 s)
+clave correcta tras 65 s -> 200

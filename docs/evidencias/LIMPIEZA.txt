@@ -1,0 +1,18 @@
+== LIMPIEZA de registros de prueba (2026-11-30 23:39:24) — baja logica con motivo, nada se borra
+id 56832 -> 204
+id 56834 -> 204
+id 56835 -> 204
+id 56836 -> 204
+id 56837 -> 204
+id 56838 -> 204
+id 56841 -> 204
+id 56842 -> 204
+id 56843 -> 204
+id 56844 -> 204
+id 56845 -> 204
+id 56846 -> 204
+id 56847 -> 204
+id 56848 -> 204
+id 56851 -> 204
+Ya eliminados por las propias pruebas: 56833 56839 56840 56849 56850. Colonia 1227 «Colonia Prueba CP-17» queda inactiva. Lote 18 (CSV) queda registrado.
+total vigentes ahora: 56625

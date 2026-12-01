@@ -1,0 +1,24 @@
+== CP-26 importar CSV (2026-11-30 23:28:54)
+fecha_hecho,tipo_robo,colonia,forma_accion,calle
+2026-08-10,TRANSEUNTE,Centro Histórico,SIN_VIOLENCIA,Calle X
+2999-01-01,TRANSEUNTE,Centro Histórico,SIN_VIOLENCIA,
+2026-08-11,INEXISTENTE,Centro Histórico,SIN_VIOLENCIA,
+2026-08-12,NEGOCIO,Las Joyas,CON_VIOLENCIA,
+--- 1a carga (ADMIN)
+{"id_lote":18,"nombre_archivo":"importacion.csv","leidas":4,"insertadas":2,"rechazadas":2,"rechazos":[{"fila":2,"motivo":"fecha futura"},{"fila":3,"motivo":"tipo de robo desconocido: INEXISTENTE"}],"rechazos_omitidos":0,"columnas_ignoradas":["calle"]}
+[HTTP 201]
+--- 2a carga identica (ADMIN)
+{"detail":"Ese archivo ya se importó (lote 18, el 2026-12-01 05:28); no se vuelve a cargar."}
+[HTTP 409]
+--- MANDO
+{"detail":"Su rol no tiene permiso para esta operación."}
+[HTTP 403]
+--- ANALISTA
+[HTTP 409]
+--- registros CSV mas recientes:
+56837 2026-11-30 ENCUESTA Centro Histórico ROBO A TRANSEÚNTE 0
+56768 2026-11-02 ENCUESTA La Piscina ROBO A CASA HABITACIÓN 0
+56767 2026-11-02 ENCUESTA La Piscina ROBO A MOTOCICLETA 0
+56698 2026-11-02 ENCUESTA Zona Centro ROBO A NEGOCIO 0
+56697 2026-11-02 ENCUESTA Las Joyas ROBO A TRANSEÚNTE 0
+-- registros creados por la importacion: 56846 y 56847 (origen CSV)

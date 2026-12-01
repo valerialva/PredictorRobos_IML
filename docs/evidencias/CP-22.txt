@@ -1,0 +1,19 @@
+== CP-22 404 en espanol (2026-11-30 23:28:54)
+$ GET /accidentes/999999999 
+{"detail":"No existe el accidente 999999999."}
+[HTTP 404]
+$ GET /accidentes/999999999/historial 
+{"detail":"No existe el accidente 999999999."}
+[HTTP 404]
+$ POST /accidentes/999999999/restaurar 
+{"detail":"No existe el accidente 999999999."}
+[HTTP 404]
+$ DELETE /accidentes/999999999?motivo=Prueba%20404 
+{"detail":"No existe el accidente 999999999."}
+[HTTP 404]
+$ GET /colonias/999999 
+{"detail":"No existe la colonia 999999."}
+[HTTP 404]
+$ GET /accidentes/abc 
+{"detail":"id_robo: Input should be a valid integer, unable to parse string as an integer"}
+[HTTP 422]

@@ -1,0 +1,27 @@
+== CP-28 (pasada ENTORNO=desarrollo) (2026-11-30 23:29:27)
+/api/docs (web:8080) -> 200
+/api/redoc (web:8080) -> 200
+/api/openapi.json (web:8080) -> 200
+/docs (web:8080) -> 404
+/redoc (web:8080) -> 404
+/openapi.json (web:8080) -> 404
+/docs (api:8000) -> 200
+/redoc (api:8000) -> 200
+/openapi.json (api:8000) -> 200
+--- cabeceras API
+x-content-type-options: nosniff
+cross-origin-resource-policy: same-origin
+desarrollo
+== CP-28 (pasada ENTORNO=produccion) (2026-11-30 23:35:47)
+ENTORNO en el contenedor: produccion
+/api/docs (web:8080) -> 404
+/api/redoc (web:8080) -> 404
+/api/openapi.json (web:8080) -> 404
+/docs (api:8000) -> 404
+/redoc (api:8000) -> 404
+/openapi.json (api:8000) -> 404
+--- cabeceras API
+x-content-type-options: nosniff
+cross-origin-resource-policy: same-origin
+--- /api/health -> 200
+--- restaurado: ENTORNO=desarrollo; /api/docs -> 200

@@ -1,0 +1,20 @@
+== NUBE (sin credenciales) 2026-11-30 23:29:53 http://68.211.149.2
+GET / -> 200
+HTTP/1.1 200 OK
+Server: nginx
+Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+/login.html -> 200
+/accidentes.html -> 200
+/index.html -> 200
+/api/health -> 200
+/api/docs -> 200
+/api/redoc -> 200
+/api/openapi.json -> 200
+/api/v1/accidentes -> 401
+/api/v1/riesgo/ranking -> 401
+/api/v1/lotes -> 401
+login con clave invalida (1 intento): {"detail":"Correo o contraseña incorrectos."} [HTTP 401]
+ráfaga paralela 60 a /api/v1/accidentes:
+  60 401
