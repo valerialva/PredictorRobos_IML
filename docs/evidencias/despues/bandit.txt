@@ -1,0 +1,169 @@
+[main]	INFO	profile include tests: None
+[main]	INFO	profile exclude tests: None
+[main]	INFO	cli include tests: None
+[main]	INFO	cli exclude tests: None
+[main]	INFO	running on Python 3.12.16
+Run started:2026-12-02 03:53:18.584516+00:00
+
+Test results:
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Medium
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: /src/app/cargar_demo.py:40:31
+39	            if serie:
+40	                conn.execute(f"SELECT setval(%s, (SELECT max({columnas.split(',')[0]}) FROM {tabla}))", (serie,))
+41	            print(f"{tabla}: cargada")
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: /src/app/routers/modelos.py:59:15
+58	    por_id = {v["id_version_modelo"]: v for v in db.execute(
+59	        text(f"SELECT {CAMPOS} FROM version_modelo WHERE id_version_modelo = ANY(:ids)"), {"ids": ids}).mappings()}
+60	    juegos = []
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: /src/app/routers/modelos.py:93:52
+92	        raise ErrorNegocio(409, f"La corrida {entrada.id_corrida} no tiene versiones de modelo que activar.")
+93	    versiones = [dict(v) for v in db.execute(text(f"SELECT {CAMPOS} FROM version_modelo WHERE id_version_modelo = ANY(:ids) FOR UPDATE"), {"ids": ids}).mappings()]
+94	    faltan = sorted(set(ids) - {v["id_version_modelo"] for v in versiones})
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: /src/app/routers/modelos.py:102:50
+101	    granularidades = sorted({v["granularidad"] for v in versiones})
+102	    previas = [dict(v) for v in db.execute(text(f"SELECT {CAMPOS} FROM version_modelo WHERE es_activa AND granularidad = ANY(:g) FOR UPDATE"),
+103	                                           {"g": granularidades}).mappings()]
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: /src/app/routers/riesgo.py:88:32
+87	    args = {"h": granularidad.upper(), "p": pasos, "f": fecha}
+88	    niveles = db.execute(text(f"SELECT nivel_prioridad, count(*) AS n, sum(score_riesgo)::float AS suma FROM v_ranking_activo WHERE {donde} AND fecha_objetivo = :f GROUP BY 1"),
+89	                         args).mappings().all()
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: /src/app/routers/riesgo.py:92:33
+91	    promedio = sum(n["suma"] for n in niveles) / total
+92	    anterior = db.execute(text(f"SELECT avg(score_riesgo)::float FROM v_ranking_activo WHERE {donde} AND fecha_objetivo = "
+93	                               f"(SELECT max(fecha_objetivo) FROM v_ranking_activo WHERE {donde} AND fecha_objetivo < :f)"), args).scalar()
+94	    top = db.execute(text(f"SELECT id_colonia, colonia, score_riesgo::float AS score_riesgo, nivel_prioridad, posicion_ranking, en_top_k FROM v_ranking_activo "
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: /src/app/routers/riesgo.py:94:28
+93	                               f"(SELECT max(fecha_objetivo) FROM v_ranking_activo WHERE {donde} AND fecha_objetivo < :f)"), args).scalar()
+94	    top = db.execute(text(f"SELECT id_colonia, colonia, score_riesgo::float AS score_riesgo, nivel_prioridad, posicion_ranking, en_top_k FROM v_ranking_activo "
+95	                          f"WHERE {donde} AND fecha_objetivo = :f ORDER BY posicion_ranking LIMIT 5"), args).mappings().all()
+96	    return ResumenSalida(granularidad=granularidad, pasos=pasos, fecha_objetivo=fecha, modelo=modelo["modelo"], version=modelo["version"], total=total,
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: /src/app/routers/riesgo.py:168:30
+167	    clave = {"dia": "fecha_hecho", "semana": "date_trunc('week', fecha_hecho)::date", "mes": "date_trunc('month', fecha_hecho)::date"}[granularidad]
+168	    filas = db.execute(text(f"SELECT {clave} AS periodo, count(*) AS conteo FROM v_accidentes_activos WHERE fecha_hecho BETWEEN :d AND :h "
+169	                            "AND (CAST(:c AS int) IS NULL OR id_colonia = :c) AND (CAST(:t AS int) IS NULL OR id_tipo_robo = :t) GROUP BY 1"),
+170	                       {"d": desde, "h": hasta, "c": id_colonia, "t": id_tipo}).all()
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: /src/app/routers/riesgo.py:199:37
+198	                               "WHERE t.activo GROUP BY t.id_tipo_robo, t.clave, t.nombre ORDER BY conteo DESC, t.nombre"), p).all()
+199	    por_dia = dict(db.execute(text(f"SELECT extract(isodow FROM fecha_hecho)::int, count(*) FROM v_accidentes_activos WHERE {filtro} GROUP BY 1"), p).all())
+200	    top = []
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'su-contraseña'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: /src/app/schemas.py:404:96
+403	class LoginEntrada(Entrada):
+404	    model_config = ConfigDict(json_schema_extra={"examples": [{"correo": "analista@ejemplo.mx", "password": "su-contraseña"}]})
+405	    correo: str = Field(min_length=3, max_length=254)
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'contraseña-actual'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: /src/app/schemas.py:410:63
+409	class CambiarPasswordEntrada(Entrada):
+410	    model_config = ConfigDict(json_schema_extra={"examples": [{"password_actual": "contraseña-actual", "password_nueva": "contraseña-nueva-123"}]})
+411	    password_actual: str = Field(min_length=1, max_length=128)
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'contraseña-nueva-123'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: /src/app/schemas.py:410:104
+409	class CambiarPasswordEntrada(Entrada):
+410	    model_config = ConfigDict(json_schema_extra={"examples": [{"password_actual": "contraseña-actual", "password_nueva": "contraseña-nueva-123"}]})
+411	    password_actual: str = Field(min_length=1, max_length=128)
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: /src/app/schemas.py:424:63
+423	class TokenSalida(BaseModel):
+424	    model_config = ConfigDict(json_schema_extra={"examples": [{"access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", "token_type": "bearer", "expires_in": 1800, "usuario": {"id_usuario": 2, "correo": "analista@ejemplo.mx", "nombre_completo": "Analista de Ejemplo", "rol": "ANALISTA"}}]})
+425	    access_token: str
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'bearer'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: /src/app/schemas.py:424:122
+423	class TokenSalida(BaseModel):
+424	    model_config = ConfigDict(json_schema_extra={"examples": [{"access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...", "token_type": "bearer", "expires_in": 1800, "usuario": {"id_usuario": 2, "correo": "analista@ejemplo.mx", "nombre_completo": "Analista de Ejemplo", "rol": "ANALISTA"}}]})
+425	    access_token: str
+
+--------------------------------------------------
+
+Code scanned:
+	Total lines of code: 1997
+	Total lines skipped (#nosec): 0
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 5
+		Medium: 9
+		High: 0
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 8
+		Medium: 6
+		High: 0
+Files skipped (0):

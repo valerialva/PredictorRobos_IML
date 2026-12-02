@@ -157,3 +157,17 @@ La carpeta de pruebas de la API es `api/app/tests/`. Cifras no verificadas hoy: 
 18. H13 (¿`.env.example` contiene un valor real?) y H15 (atributo HTML controlable, ZAP 10031) siguen «por confirmar»; afectan NF-05 y la seguridad de despliegue. No leí `.env` ni `.env.example` (acceso denegado).
 19. Las contraseñas cambiadas con `POST /auth/cambiar-password` no se restauran solas: si `prueba_api.sh` falla a medias, la base queda con otra clave.
 20. El estado real de la base (versiones activas, colonias activas, residuos de prueba) es de principios de noviembre; hay que consultarlo antes de fijar datos de entrada exactos.
+
+## 5. Dudas resueltas (actualizado 2026-12-02)
+
+| Duda | Resolución | Dónde queda |
+|---|---|---|
+| 1. Swagger en la nube | Público en Azure (`ENTORNO=desarrollo`) porque el examen pide la URL de documentación; sigue cerrado por defecto | `solicitudes_cambio.md` (SC-013); CP-28 |
+| 2. Entorno que se prueba | Los dos: local para todo y nube para lo que no altera el servicio (CP-23 no se ejecuta en la nube) | columnas «en la nube» de la matriz |
+| 4. SC-013 sin sección | Registrada en `docs/solicitudes_cambio.md` con su decisión | `solicitudes_cambio.md` |
+| 17. SC-012 (versiones 87–91) | Se prueba con el baseline y no se activa ningún modelo | CP-27 |
+| 18. H13 y H15 | H13: valor rotado y `SEED_PASSWORD` vaciado en `.env.example`; H15: falso positivo (radio estático de `accidentes.html`, sin reflejo) | `seguridad.md` |
+| H20 (BD caída) | Comprobado: 500 genérico sin traza; `/health` 503 | `docs/evidencias/despues/h20-bd-detenida.txt` |
+| Cobertura de CP-25 (sin modelo activo) | La parte API se repitió con `scripts/prueba_riesgo.sh`; la parte UI (aviso en el dashboard) sigue sin probarse | `docs/evidencias/CP-25_prueba_riesgo.txt` |
+
+Siguen abiertas, sin afectar la matriz: 3 (zona horaria, R10), 5 a 16, 19 y 20.

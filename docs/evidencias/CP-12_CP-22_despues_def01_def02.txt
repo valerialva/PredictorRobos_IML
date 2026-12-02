@@ -1,0 +1,14 @@
+== DEF-01 / DEF-02 tras la corrección (base de prueba, 2026-12-02) ==
+-- POST tipo 999999 (antes: 500)
+{"detail":"Un valor numérico está fuera del rango permitido."}
+[HTTP 422]
+-- GET /accidentes/abc (antes: «id_robo: Input should be a valid integer…»)
+{"detail":"El campo id_robo debe ser un número entero."}
+[HTTP 422]
+-- POST cambiar-password con 5 caracteres
+{"detail":"El campo password_nueva debe tener al menos 8 caracteres."}
+[HTTP 422]
+-- POST login sin correo
+{"detail":"Campo obligatorio: correo."}
+[HTTP 422]
+-- pytest (base recreada con scripts/prueba_riesgo.sh, «TODO OK»): 60 passed (56 previas + 4 nuevas de DEF-01/DEF-02)

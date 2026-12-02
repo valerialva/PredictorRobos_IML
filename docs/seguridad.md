@@ -2,7 +2,7 @@
 
 Revisión de seguridad según la guía del Tema 9 (Ing. Ricardo Medrano). Línea base tomada el **2026-11-24** sobre la rama `feat/entrega-2p`, con el stack local (`web` :8080, `api` :8000, `db` :5433). Evidencia cruda en [`docs/evidencias/antes/`](evidencias/antes/); la de después irá en `docs/evidencias/despues/`.
 
-Estado: **Fase 0 (línea base) y Fase 1 (matriz) hechas. Fase 2 en curso: SC-015, SC-014 y SC-016 implementadas y verificadas (2026-11-24, stack aislado de `ci.sh`); SC-013 pendiente; H13 por confirmar.** Sin publicar en Azure.
+Estado: **Fase 0 (línea base) y Fase 1 (matriz) hechas. Fase 2 en curso: SC-015, SC-014 y SC-016 implementadas y verificadas (2026-11-24, stack aislado de `ci.sh`); SC-013 implementada (registrada en `solicitudes_cambio.md`); H13, H15 y H20 resueltos.** SC-013 a SC-016 desplegadas en Azure (comprobado 2026-12-02: cabeceras SC-014 y API con `rol_aplicacion`).
 
 Alcance: solo la aplicación propia. No se usó el escaneo activo de ZAP. ZAP contra Azure aún no se corre (falta la URL pública).
 
@@ -59,14 +59,14 @@ Categorías OWASP Top 10:2025. Riesgo: Alto = explotable sin credenciales y con 
 | H10 | Imagen de producción con `--reload` (compose) y con `pytest` y `httpx` en `requirements.txt`. | A02 | Revisión de `Dockerfile`, compose y `requirements.txt` | Bajo | Corregir: **hecho** (`requirements-dev.txt` y build arg `DEV`). `--reload` solo está en el compose de desarrollo; Azure y el `CMD` de la imagen no lo usan. | SC-015 |
 | H11 | Gitleaks: `generic-api-key` en `.env` local (líneas 2, 5, 7). | A02 | Gitleaks `dir` | Bajo | Falso positivo: `.env` está en `.gitignore`, no se versiona. Mitigación: nunca subirlo. | — |
 | H12 | Gitleaks y Bandit B105: JWT de ejemplo en `schemas.py:424` y `openapi.json` de la entrega (commit `747e1fb`); contraseñas de ejemplo en `schemas.py:404,410`. | A02 | Gitleaks `dir` y `git`; Bandit B105 | Bajo | Falso positivo: son ejemplos de Swagger (truncados con `...`), sin firma válida de la app. | — |
-| H13 | Gitleaks en `.env.example` (línea 5 actual y línea 4 del commit `253b44f`). | A02 | Gitleaks `dir` y `git` | **Por confirmar** | **Pendiente (lo confirma la persona dueña del repo):** revisar a mano si es un valor real. Si lo es, rotarlo (local y Azure) y dejar un valor de plantilla. Mientras tanto, la plantilla ya incluye `APP_DB_PASSWORD=` vacía. | SC-016 |
+| H13 | Gitleaks en `.env.example` (línea 5 actual y línea 4 del commit `253b44f`). | A02 | Gitleaks `dir` y `git` | **Por confirmar** | Resuelto (2026-12-02). La persona dueña del repo confirmó que el valor era una contraseña real; se rotó en los 3 usuarios locales y se vació `SEED_PASSWORD` de `.env.example`. La VM de Azure usa otra, generada al desplegar (`02_desplegar_vm.sh`), así que no estaba afectada. **Riesgo aceptado:** el valor anterior sigue en el historial de git (commit `253b44f`) de un repo público; no se reescribe el historial | SC-016 |
 | H14 | Bandit B608 y Semgrep: SQL armado con f-strings en `routers/riesgo.py`, `routers/modelos.py`, `cargar_demo.py` y `pipeline/predecir.py`. | A05 | Bandit; Semgrep | Bajo | Falso positivo: lo interpolado son constantes del código (`CAMPOS`, `donde`, `filtro`, `clave` de un diccionario fijo, nombres de columna del pipeline). Todos los valores del usuario van como parámetros (`:d`, `:c`, `:ids`). | — |
-| H15 | ZAP 10031: atributo HTML controlable por el usuario (posible XSS), 1 caso. | A05 | ZAP baseline | **Por confirmar** | **Pendiente:** revisar en `web/` qué página es y si el texto de la API se escapa (regla del proyecto). | por definir |
+| H15 | ZAP 10031: atributo HTML controlable por el usuario (posible XSS), 1 caso. | A05 | ZAP baseline | Informativo | Falso positivo (2026-12-02). ZAP tomó `aForma=CON_VIOLENCIA` de la URL y lo halló en el `value` de un radio estático de `web/accidentes.html:160`. `curl 'accidentes.html?aForma=XQZ"><b>7777'` no refleja el valor (0 coincidencias) y `accidentes.js` no lee la URL; el texto de la API se escapa con `esc()` en `util.js` | por definir |
 | H16 | ZAP 10049 (contenido cacheable) y 10027 (comentarios sospechosos) en el front. | A02 | ZAP baseline | Bajo | Aceptar: el front es estático y sin datos personales; `Cache-Control: no-cache` ya fuerza revalidación. Revisar los comentarios al corregir H03. | — |
 | H17 | `importar-csv` recibe archivos no confiables. | A05 | Revisión | Bajo | Aceptar: límite de 1 MB, hash único por archivo, validación fila por fila, solo `ANALISTA`+, y el sistema no exporta CSV (no hay inyección de fórmulas). | — |
 | H18 | Token JWT en `sessionStorage` (R14 en `docs/pendientes.md`). | A07 | Revisión | Bajo | Aceptar: lo reduce la CSP de H03 y la expiración de 30 min; la cookie `HttpOnly` con CSRF queda como límite documentado. | — |
 | H19 | ZAP API: faltan `X-Content-Type-Options` y `Cross-Origin-Resource-Policy` en respuestas de la API. | A02 | ZAP API | Bajo | Corregir (middleware en FastAPI) | SC-013 |
-| H20 | Comportamiento de la API cuando la BD está caída: sin probar. | A10 | Revisión | **Por confirmar** | **Pendiente:** `docker compose stop db` y revisar la respuesta. | por definir |
+| H20 | Comportamiento de la API cuando la BD está caída: sin probar. | A10 | Revisión | Bajo | Comprobado (2026-12-02). Con `db` detenida, `POST /auth/login` da 500 con el texto genérico «Internal Server Error» (sin traza, rutas ni SQL) y `/health` da 503 `{"status":"error","db":"error"}`. Mejora posible, no aplicada: devolver el 500 en JSON en español. Evidencia: `docs/evidencias/despues/h20-bd-detenida.txt` | por definir |
 | H22 | HSTS configurado, pero la VM de Azure sirve HTTP: el navegador lo ignora sin TLS. | A04 | Revisión del despliegue | Medio | Aceptar: sin dominio ni certificado en la entrega (`docker-compose.azure.yml` publica el puerto 80). Mitigación: la sesión dura 30 min y no hay datos personales. Con TLS, HSTS ya está listo. | SC-014 |
 | H23 | ZAP 10055 (`style-src 'unsafe-inline'`) y 90004 (COEP). | A02 | ZAP baseline | Bajo | Aceptar: Tailwind y Leaflet usan estilos en línea, como prevé la guía; COEP `require-corp` bloquearía las teselas de OpenStreetMap. Mitiga que `script-src` es solo `'self'`. | SC-014 |
 | H21 | Servicio de IA con texto del usuario (OWASP LLM). | — | Revisión | — | No aplica: no hay LLM ni texto libre hacia el modelo. | — |
@@ -92,17 +92,17 @@ Se llena al terminar las SC y repetir los escaneos (Fase 4).
 
 | Herramienta | Antes (2026-11-24) | Después | Comentario |
 |---|---|---|---|
-| pip-audit | 38 vulnerabilidades en 3 paquetes | **0** | Actualización de PyJWT, FastAPI/Starlette y pytest (SC-015) |
+| pip-audit | 38 vulnerabilidades en 3 paquetes | **0** (repetido 2026-12-02: `despues/pip-audit.txt`) | Actualización de PyJWT, FastAPI/Starlette y pytest (SC-015) |
 | Trivy `api/requirements.txt` | 17 (1 crítica, 5 altas, 10 medias, 1 baja) | **0** | SC-015. `pipeline/requirements.txt`: 1 → 0 |
 | Trivy Dockerfile | DS-0002 (alto) y DS-0026 (bajo) en cada uno de los 3 | DS-0002 resuelto; queda DS-0026 (bajo) | `USER` sin root (SC-015). `HEALTHCHECK`: falso positivo en `api` (lo declara compose) |
-| Bandit | B608 ×9 (falso positivo), B105 (ejemplos de `schemas.py`) | — | H14, H12 |
-| Semgrep | 18 hallazgos (incluye la copia del código en `192118-8_Estrada_Alvarez_2p/`) | — | H14 |
-| Gitleaks | 7 en archivos, 2 en historial | — | H11 a H13 |
+| Bandit | B608 ×9 (falso positivo), B105 (ejemplos de `schemas.py`) | B608 ×9 y B105 ×5: los mismos (14 hallazgos, 0 altos) | Sin cambio; ambos falsos positivos (H14, H12). `despues/bandit.txt` |
+| Semgrep | 18 hallazgos (incluye la copia del código en `192118-8_Estrada_Alvarez_2p/`) | 9 (solo código real: `routers/modelos.py`, `routers/riesgo.py`, `pipeline/predecir.py`) | Todos el SQL con f-strings de H14 (falso positivo). `despues/semgrep.txt` |
+| Gitleaks | 7 en archivos, 2 en historial | 15 en archivos y 6 en historial, **todos `generic-api-key`** | Más hallazgos porque los propios informes de `docs/evidencias/` (bandit, revision-manual) contienen el JWT de ejemplo, más `.env` local (H11), `schemas.py:424` (H12) y `.env.example` (H13, sigue por confirmar). Sin claves de nube ni tokens reales identificados. `despues/gitleaks-*.json` |
 | ZAP baseline (local) | 0 fallos, 11 advertencias | 0 fallos, 5 advertencias | Cerradas: CSP, anti-clickjacking, `nosniff`, `Permissions-Policy`, versión del servidor. Quedan: 10027 y 10049 (H16, aceptados), 10031 (H15, por confirmar), 10055 y 90004 (H23, aceptados) |
-| ZAP API (local) | 0 fallos, 2 advertencias | — | SC-013 |
-| ZAP baseline (Azure) | pendiente | — | falta URL pública |
+| ZAP API (local) | 0 fallos, 2 advertencias | **pendiente** | SC-013: sin repetir (falta stack local con `ENTORNO` de producción) |
+| ZAP baseline (Azure) | pendiente | 0 fallos, 5 advertencias, 63 pasan (2026-12-02, solo pasivo, `http://68.211.149.2`) | Quedan 10027, 10031, 10049, 10055 y 90004 (los mismos que en local). Cabeceras SC-014 presentes en la VM: `despues/cabeceras-azure.txt`. `despues/zap-base-azure.html/.txt` |
 | Revisión manual: DELETE sin sesión | 401 | 401 | Ya estaba corregido; evidencia en `revision-manual.md` |
-| Revisión manual: `/docs` sin sesión | 200 | — | SC-013 |
+| Revisión manual: `/docs` sin sesión | 200 | 200 en Azure (público a propósito) | Decisión aceptada: Swagger público en la VM (`ENTORNO=desarrollo`) porque el examen pide la URL de documentación; sin datos sensibles. Fuera de desarrollo se mantiene cerrado |
 | Revisión manual: `Server` y cabeceras en `curl -I` | `nginx/1.31.7`, sin cabeceras | `nginx` sin versión; 8 cabeceras de seguridad | SC-014 |
 | Revisión manual: usuario de BD de la API | `riesgo` (dueño de la base) | `rol_aplicacion` (sin DDL) | SC-016; `test_rol_aplicacion.py` |
 | Revisión manual: puertos publicados | `8000` y `5433` en todas las interfaces | `127.0.0.1` | SC-016 |

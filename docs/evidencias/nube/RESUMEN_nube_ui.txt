@@ -1,0 +1,19 @@
+== Pruebas de UI en la nube http://68.211.149.2 (2026-12-01 ~09:58-10:02 hora de México), sesión de admin@ejemplo.mx iniciada por la persona usuaria en el panel (el asistente no escribió credenciales)
+CP-10 admin: botones Ver detalle / Modificar / Ver historial / Eliminar, «Registrar accidente» y «Solo eliminados»; 56621 resultados al empezar.
+CP-12 UI: «Indique la fecha del hecho.» / «Seleccione el tipo de robo.» / «Seleccione la colonia.» / «Seleccione la forma de acción.»
+CP-13 UI: selector de fecha min=2020-01-01, max=2026-12-01 (hoy).
+CP-11: «Accidente registrado.»; #56697, fecha 2026-08-15, ROBO A TRANSEÚNTE, Centro Histórico, SIN violencia; historial: Alta, Usuario #3, 1 dic 2026 09:58.
+CP-14: motivo «abcd» (4) -> «El motivo es obligatorio: mínimo 5 caracteres.» y no elimina; «abcde» (5) -> «Accidente #56698 eliminado (borrado lógico).»; textarea maxlength=200.
+CP-21: motivo «<img src=x onerror=alert(1)><b>negrita</b>» sobre #56697 -> historial lo muestra literal; alertas=0, img[src=x]=0, <b>negrita</b>=0.
+CP-15: #56699 eliminado (motivo «Duplicado de prueba CP-15») -> fuera del listado normal, en «Solo eliminados»; diálogo «Restaurar accidente #56699» -> vuelve al listado normal; historial: Alta, Baja lógica (con motivo), Restauración.
+CP-20: la nube no tenía registros marcados (filtro: 0 resultados); se creó #56700 con «Requiere verificación» -> aparece con la etiqueta y con el filtro; al quitar la marca el filtro devuelve 0; historial: Modificación «Requiere verificación: Sí → No».
+CP-24: BASELINE_PROMEDIO versión dia-3c1aeb46b9be (Día) y semana-cb03d89c11cf (Semana), entrenado 3 nov 2026, datos hasta 31 ago 2026, predicciones 1 ene–1 sep 2026 (día) y 5 ene–31 ago 2026 (semana); aviso «Posiblemente desactualizado»; subregistro; «prioridad relativa… no la probabilidad»; niveles Bajo/Moderado/Alto/Muy alto; semana 31 ago–6 sep 2026; elegir la colonia #1 abre el detalle (#colonia=1128) y Esc vuelve al resumen.
+CP-06: «Cerrar sesión» -> login; «Atrás» -> login.html?volver=index.html sin mostrar datos.
+LIMPIEZA en la nube: #56697, #56698, #56699 y #56700 con baja lógica (motivos «abcde», HTML de CP-21, «Duplicado de prueba CP-15»→restaurado→«Limpieza matriz de pruebas nube 2026-12-01», y el mismo de limpieza). «Solo eliminados» muestra exactamente esos 4.
+
+== Sesión de mando@ejemplo.mx (iniciada por la persona usuaria) 2026-12-01
+CP-10 mando: accidentes.html sin «Registrar accidente», sin «Solo eliminados» y con solo «Ver detalle» por fila; 56621 resultados.
+CP-24 mando: el dashboard muestra la ficha del modelo (BASELINE_PROMEDIO dia-3c1aeb46b9be, entrenado 3 nov 2026, datos hasta 31 ago 2026), subregistro, prioridad relativa, aviso de desactualizado y «Resumen del periodo»; sin botones de registrar, eliminar o restaurar.
+
+== Sesión de analista@ejemplo.mx (iniciada por la persona usuaria) 2026-12-01
+CP-10 analista: «Registrar accidente» visible; por fila Ver detalle, Modificar y Ver historial; sin «Eliminar» ni «Solo eliminados»; 56621 resultados. No se creó ningún registro con este rol (no puede darlo de baja).

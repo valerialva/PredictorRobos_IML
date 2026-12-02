@@ -1,0 +1,13 @@
+== CP-25 (parte API): sin modelo activo, extraído de scripts/prueba_riesgo.sh en la base riesgo_robos_test (2026-12-02) ==
+Se ejecutó el script completo: resultado final «TODO OK».
+== Sin modelo activo
+ok    GET /modelos/activo (404)
+ok      contiene No hay un modelo activo
+ok    GET /riesgo/ranking (404)
+ok      contiene No hay un modelo activo
+ok    GET /riesgo/mapa (404)
+ok    GET /riesgo/resumen (404)
+ok      contiene No hay un modelo activo
+ok    GET /riesgo/colonias/{id} (404)
+
+-- total de líneas ok: 391; FALLA: 0

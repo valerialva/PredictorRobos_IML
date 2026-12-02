@@ -21,6 +21,23 @@ def test_fecha_futura_422(cliente, tokens, catalogos):
     assert r.status_code == 422
 
 
+@pytest.mark.parametrize("campo,valor", [("id_tipo_robo", 999999), ("id_tipo_robo", 99999999999), ("id_colonia", 99999999999)])
+def test_id_inexistente_o_fuera_de_rango_422_no_500(cliente, tokens, catalogos, campo, valor):
+    """DEF-01: tipo_robo.id_tipo_robo es smallint; un id fuera de rango daba 500."""
+    r = cliente.post("/v1/accidentes", headers=tokens["ANALISTA"], json={
+        "fecha_hecho": "2026-01-15", "forma_accion": "SIN_VIOLENCIA", **{**catalogos, campo: valor}})
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"]
+
+
+def test_errores_de_validacion_en_espanol(cliente, tokens):
+    """DEF-02: los 422 de tipo y de largo no salen en inglés."""
+    r = cliente.get("/v1/accidentes/abc", headers=tokens["ANALISTA"])
+    assert r.status_code == 422 and r.json()["detail"] == "El campo id_robo debe ser un número entero."
+    r = cliente.post("/v1/auth/cambiar-password", headers=tokens["ANALISTA"], json={"password_actual": "x", "password_nueva": "corta"})
+    assert r.status_code == 422 and r.json()["detail"] == "El campo password_nueva debe tener al menos 8 caracteres."
+
+
 def test_salida_sin_calle_ni_datos_personales(robo):
     assert not {"calle", "domicilio", "nombre", "telefono"} & robo.keys()
 

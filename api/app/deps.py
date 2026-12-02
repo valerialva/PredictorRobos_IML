@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from .db import engine
@@ -91,6 +91,26 @@ def _mensaje_validacion(err: dict) -> str:
         return f"Campo obligatorio: {campo}."
     if tipo == "literal_error":
         return f"{campo}: valor no permitido (se esperaba {err['ctx']['expected']})."
+    # DEF-02: los errores de tipo y de largo de Pydantic salían en inglés
+    ctx = err.get("ctx", {})
+    sujeto = f"El campo {campo}" if campo else "El valor"
+    if tipo in ("int_parsing", "int_type", "int_from_float"):
+        return f"{sujeto} debe ser un número entero."
+    if tipo in ("float_parsing", "float_type"):
+        return f"{sujeto} debe ser un número."
+    if tipo in ("date_parsing", "date_type", "date_from_datetime_parsing"):
+        return f"{sujeto} debe ser una fecha válida (AAAA-MM-DD)."
+    if tipo == "string_too_short":
+        return f"{sujeto} debe tener al menos {ctx.get('min_length')} caracteres."
+    if tipo == "string_too_long":
+        return f"{sujeto} debe tener como máximo {ctx.get('max_length')} caracteres."
+    limites = {"greater_than_equal": ("ge", "al menos"), "greater_than": ("gt", "mayor que"),
+               "less_than_equal": ("le", "como máximo"), "less_than": ("lt", "menor que")}
+    if tipo in limites:
+        clave, texto = limites[tipo]
+        return f"{sujeto} debe ser {texto} {ctx.get(clave)}."
+    if tipo == "json_invalid":
+        return "El cuerpo de la petición no es un JSON válido."
     return f"{campo}: {msg}" if campo else msg
 
 
@@ -102,6 +122,11 @@ def registrar_manejadores(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def _validacion(_: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse({"detail": " ".join(_mensaje_validacion(e) for e in exc.errors())}, status_code=422)
+
+    @app.exception_handler(DataError)
+    async def _fuera_de_rango(_: Request, __: DataError) -> JSONResponse:
+        # DEF-01: un id fuera del rango de la columna (p. ej. smallint) daba 500; es un dato inválido
+        return JSONResponse({"detail": "Un valor numérico está fuera del rango permitido."}, status_code=422)
 
     @app.exception_handler(IntegrityError)
     async def _integridad(_: Request, __: IntegrityError) -> JSONResponse:

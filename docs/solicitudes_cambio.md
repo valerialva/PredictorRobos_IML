@@ -16,6 +16,7 @@ Registro de cambios pedidos por el cliente que no están en `docs/planProyecto.d
 | SC-010 | Cierre v1.0: pruebas de API y smoke del front, CI, actualización de docs (reporte de estado, CLAUDE.md, `.drawio`, guía de interpretación), plan v1.2 y reporte académico | 2026-11-03 | Plan aprobado (2026-11-03); sin etiqueta `v1.0` hasta confirmación |
 | SC-012 | Mejorar los modelos para que alguno supere al baseline (D21): memoria larga, candidato HGB_POISSON y confirmación en otra ventana | 2026-11-04 | Implementada y medida en día (2026-11-04); semana conserva el baseline; versiones 87–91 inactivas, sin activar |
 | SC-017 | Front: mapa por zonas hexagonales (por defecto, con interruptor a puntos) y calendario de Día que usa el grupo de 1 paso | 2026-12-01 | Implementada; probada la geometría, pendiente revisión visual con sesión |
+| SC-018 | API: los ids fuera de rango ya no dan 500 y los errores 422 de tipo y de largo salen en español (DEF-01 y DEF-02 de la matriz de pruebas) | 2026-12-02 | Implementada y verificada con la base de prueba; sin publicar en Azure |
 
 ---
 
@@ -306,6 +307,25 @@ Ningún candidato cumplía D21 (promedio de Recall@K y 8 de 12 meses en validaci
 - Semana y septiembre en la base real.
 
 
+## SC-013 · Seguridad: Swagger solo en desarrollo y cabeceras en la API
+
+- **Fecha de registro:** 2026-12-02 (implementada en el commit `3804596`, 2026-11-24) · **Estado:** Implementada; desplegada en Azure. **Hallazgos que atiende:** H07, H19 de `docs/seguridad.md`.
+
+### Descripción
+`/docs`, `/redoc` y `/openapi.json` estaban abiertos sin sesión y ZAP API marcó la falta de `X-Content-Type-Options` y `Cross-Origin-Resource-Policy` en las respuestas de la API.
+
+### Impacto por capa
+- **API (`api/app/main.py`):** `/docs`, `/redoc` y `/openapi.json` solo existen con `ENTORNO=desarrollo` (`DOCS_ACTIVOS`); sin la variable (producción) devuelven 404. Un middleware añade `X-Content-Type-Options: nosniff` y `Cross-Origin-Resource-Policy: same-origin`.
+- **Pruebas:** se conservan `test_sin_token_401` y las de roles en `api/app/tests`.
+- **BD, front:** sin cambios.
+
+### Decisión aceptada (examen final)
+La VM de Azure corre con `ENTORNO=desarrollo` para publicar Swagger (`/api/docs`), porque el examen pide la URL de documentación. Es una excepción deliberada: Swagger no expone datos y los endpoints exigen sesión. Fuera de la VM el valor por defecto sigue cerrando la documentación.
+
+### Verificación
+- 2026-12-02: `curl http://68.211.149.2/api/docs` → 200 (esperado, por la decisión anterior); respuestas de la API con `x-content-type-options: nosniff` y `cross-origin-resource-policy: same-origin` (`docs/evidencias/despues/h20-bd-detenida.txt`).
+- **No repetido:** ZAP API contra la API con `ENTORNO` de producción (404 en `/docs`) ni las pruebas de 401/403 en esta fecha.
+
 ## SC-015 · Seguridad: dependencias actualizadas y contenedores sin root
 
 - **Fecha de registro:** 2026-11-24 · **Estado:** Implementada y verificada en local; sin publicar en Azure. **Hallazgos que atiende:** H01, H02, H04 (parcial), H06, H10 de `docs/seguridad.md`.
@@ -395,3 +415,23 @@ Calendario de Día: `cargarModelos` se quedaba con el último grupo de horizonte
 ### Pendiente
 - Polígonos oficiales de colonias (IMPLAN/INEGI) con `cartografia_validada` para un coroplético real.
 - Selector de horizonte (pasos 2–70), sin pantalla aún.
+
+## SC-018 · API: errores de validación en español y sin 500 por ids fuera de rango
+
+- **Fecha de registro:** 2026-12-02 · **Estado:** Implementada y verificada con la base de prueba (`scripts/prueba_riesgo.sh` y `pytest`: 60 pasadas); sin publicar en Azure. **Defectos que atiende:** DEF-01 y DEF-02 de `docs/pruebas/matriz_pruebas_sistema.xlsx` (CP-12 y CP-22).
+
+### Descripción
+- **DEF-01:** `POST /accidentes` con `id_tipo_robo` inexistente grande (999999) respondía 500. `tipo_robo.id_tipo_robo` es `smallint` y Postgres lanza `NumericValueOutOfRange`; ningún manejador lo atrapaba. Pasaba igual con un `id_colonia` mayor que un `integer`.
+- **DEF-02:** los 422 de tipo y de largo de Pydantic salían en inglés y con el prefijo del campo («id_robo: Input should be a valid integer…»), contra NF-02.
+
+### Cambios
+- `api/app/deps.py`: manejador de `DataError` (422 «Un valor numérico está fuera del rango permitido.») y traducción en `_mensaje_validacion` de número entero, número, fecha, largo mínimo y máximo, límites numéricos y JSON inválido. Los demás mensajes no cambian.
+- `api/app/tests/test_accidentes.py`: 4 pruebas nuevas (ids fuera de rango y mensajes en español).
+- Sin migración, sin dependencias, sin cambios de front.
+
+### Verificación (2026-12-02)
+`docs/evidencias/CP-12_CP-22_despues_def01_def02.txt`: tipo 999999 → 422; `/accidentes/abc` → «El campo id_robo debe ser un número entero.»; contraseña corta → «El campo password_nueva debe tener al menos 8 caracteres.»; `pytest` con la base recreada: 60 pasadas.
+
+### Pendiente
+- Desplegar en Azure (`04_actualizar_vm.sh`) y repetir `curl` contra la URL pública.
+- Otros mensajes de Pydantic poco comunes siguen en inglés (caen al texto genérico).

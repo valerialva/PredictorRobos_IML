@@ -1,0 +1,8 @@
+# Verificación URL pública (2026-12-02 UTC, desde el Mac con Wi-Fi)
+GET http://68.211.149.2/ -> 200
+GET http://68.211.149.2/api/health -> 200
+GET http://68.211.149.2/api/docs -> 200
+
+/api/health: {"status":"ok","db":"ok","version":"0.1"}
+Puerto 80: abierto. Puerto 443: timeout (no hay HTTPS).
+Regla NSG: az vm open-port --port 80 (sin restricción de origen, ver azure/scripts/01_crear_vm.sh).
